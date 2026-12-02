@@ -58,6 +58,10 @@ describe("Today", () => {
     // A scrolling area nobody can see scrolls is a trap: the bar is drawn, thin, in a colour of the palette.
     expect(r).toMatch(/scrollbar-width:\s*thin/);
     expect(r).toMatch(/scrollbar-color:\s*var\(--field\)\s+transparent/);
+    // Systems that hide scrollbars until you scroll show nothing at rest, so the edges carry the cue: `local` layers cover the shadows at the ends.
+    expect((r.match(/no-repeat local/g) ?? []).length).toBe(2);
+    expect((r.match(/no-repeat scroll/g) ?? []).length).toBe(2);
+    expect(r).toMatch(/var\(--surface\);\s*$/);
     // Only while the details are open, and only in two columns: closed, the list is as tall as it is.
     expect(rule(wide.body, 'main[data-screen="today"] > .card')).not.toMatch(/sticky/);
   });
