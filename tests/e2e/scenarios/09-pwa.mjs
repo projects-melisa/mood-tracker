@@ -36,7 +36,7 @@ export async function run(s, ctx) {
       const sizes = manifest.icons.map((i) => `${i.sizes}/${i.purpose}`);
       s.check("has 192×192 and 512×512 icons of purpose 'any'", ["192x192/any", "512x512/any"].every((x) => sizes.includes(x)), sizes.join(", "));
       s.check("has a 512×512 'maskable' icon", sizes.includes("512x512/maskable"), sizes.join(", "));
-      s.check("2 shortcuts (Check in now, Insights)", manifest.shortcuts?.length === 2);
+      s.check("2 shortcuts (check-in now, Insights)", manifest.shortcuts?.length === 2);
       const parsed = await page.send("Page.getAppManifest", {});
       s.json("manifest.json", manifest);
       void parsed;
@@ -96,7 +96,7 @@ export async function run(s, ctx) {
         appleTouch: /rel="apple-touch-icon" href="\/icons\/apple-touch-icon\.png"/.test(ind),
         appleCapable: /name="apple-mobile-web-app-capable" content="yes"/.test(ind),
         appleTitle: /name="apple-mobile-web-app-title" content="Rasa"/.test(ind),
-        lang: /<html lang="en"/.test(ind),
+        lang: /<html lang="id"/.test(ind),
       };
       s.json("index-meta.json", metas);
       for (const [k, v] of Object.entries(metas)) s.check(`index.html has ${k}`, v);
@@ -104,17 +104,17 @@ export async function run(s, ctx) {
 
     await s.step("deep links used by the manifest shortcuts and by notifications", async () => {
       await page.goto(`${ctx.origin}/?source=pwa`);
-      await page.waitFor(`/^Good (morning|afternoon|evening)$/.test(document.querySelector("main h1")?.innerText ?? "")`, { message: "start_url opens Today" });
+      await page.waitFor(`/^Selamat (pagi|siang|malam)$/.test(document.querySelector("main h1")?.innerText ?? "")`, { message: "start_url opens Today" });
       s.check("start_url /?source=pwa opens the Today screen", true);
       await page.goto(`${ctx.origin}/?checkin=1`);
       await page.waitFor(`document.activeElement?.closest?.("section.checkin") !== null && document.activeElement?.tagName === "INPUT"`, { message: "check-in focused" });
       s.check("shortcut /?checkin=1 puts focus on the first mood in the form", true);
       await page.goto(`${ctx.origin}/?tab=insights`);
-      await page.waitFor(`document.title.startsWith("Insights")`, { message: "insights tab" });
+      await page.waitFor(`document.title.startsWith("Wawasan")`, { message: "insights tab" });
       s.check("shortcut /?tab=insights opens Insights", true);
-      await openTab(page, "Settings");
+      await openTab(page, "Pengaturan");
       await page.eval(`navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { type: "open", url: location.origin + "/?checkin=1" } }))`);
-      await page.waitFor(`document.title.startsWith("Today")`, { timeout: 5000, message: "notification click message" });
+      await page.waitFor(`document.title.startsWith("Hari ini")`, { timeout: 5000, message: "notification click message" });
       s.check("a notification click (service worker message 'open' → /?checkin=1) brings an open Settings screen back to Today", true);
     });
 
@@ -123,7 +123,7 @@ export async function run(s, ctx) {
         await page.setViewport(w, 740, true);
         await page.goto(`${ctx.origin}/`);
         await page.waitFor(`document.querySelector("main.page")?.innerText.length > 0`);
-        for (const tab of ["Today", "History", "Insights", "Settings"]) {
+        for (const tab of ["Hari ini", "Riwayat", "Wawasan", "Pengaturan"]) {
           await openTab(page, tab);
           await sleep(200);
           const over = await page.eval(`({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth })`);
@@ -136,14 +136,14 @@ export async function run(s, ctx) {
 
   const installed = await ctx.browser.newContext({ origin: ctx.origin });
   try {
-    await s.step("simulated installed app (display-mode: standalone reported to the page): Settings says 'Installed' and offers no install button", async () => {
+    await s.step("simulated installed app (display-mode: standalone reported to the page): Settings says 'Terpasang' (installed) and offers no install button", async () => {
       await installed.send("Page.addScriptToEvaluateOnNewDocument", { source: ANDROID_STANDALONE });
       await openApp(installed, ctx.origin);
       s.check("the page sees (display-mode: standalone)", await installed.eval(`matchMedia("(display-mode: standalone)").matches`));
-      await openTab(installed, "Settings");
-      await installed.waitForText("Installed");
-      s.check("'✓ Installed' is shown", (await installed.text()).includes("✓ Installed"));
-      s.check("no 'Install app' button and no 'Add Rasa to your home screen' hint", !(await installed.exists("button", "Install app")) && !(await installed.hasText("Add Rasa to your home screen")));
+      await openTab(installed, "Pengaturan");
+      await installed.waitForText("Terpasang");
+      s.check("'Terpasang' (installed) is shown", (await installed.text()).includes("Terpasang"));
+      s.check("no 'Pasang aplikasi' (install app) button and no 'Tambahkan Rasa ke Layar Utama' (add to home screen) hint", !(await installed.exists("button", "Pasang aplikasi")) && !(await installed.hasText("Tambahkan Rasa ke Layar Utama")));
       await s.shot(installed, "03-settings-standalone");
     });
   } finally { await installed.close(); }
@@ -152,8 +152,8 @@ export async function run(s, ctx) {
   try {
     await s.step("in a normal browser tab (not installed) Settings explains how to install", async () => {
       await openApp(tab, ctx.origin);
-      await openTab(tab, "Settings");
-      s.check("'Install app' card with the 'Add Rasa to your home screen' hint", (await tab.hasText("Add Rasa to your home screen")) && !(await tab.hasText("✓ Installed")));
+      await openTab(tab, "Pengaturan");
+      s.check("'Pasang aplikasi' (install app) card with the 'Tambahkan Rasa ke Layar Utama' hint", (await tab.hasText("Tambahkan Rasa ke Layar Utama")) && !(await tab.hasText("Terpasang")));
     });
   } finally { await tab.close(); }
 
@@ -166,24 +166,24 @@ export async function run(s, ctx) {
       await ios.setViewport(390, 844, true);
       await openApp(ios, ctx.origin);
       s.check("the simulation holds: PushManager is absent and the UA is an iPhone", (await ios.eval(`typeof window.PushManager === "undefined" && /iPhone/.test(navigator.userAgent)`)) === true);
-      await openTab(ios, "Settings");
-      await ios.waitForText("On iPhone and iPad, add Rasa to your Home Screen first, then open it from there to turn on reminders.");
-      s.check("reminders: 'On iPhone and iPad, add Rasa to your Home Screen first…'", true);
-      s.check("install card: 'In Safari, tap Share, then \"Add to Home Screen\".'", await ios.hasText("In Safari, tap Share, then \"Add to Home Screen\"."));
-      s.check("no 'Turn on reminders' button while not installed", !(await ios.exists("button", "Turn on reminders")));
+      await openTab(ios, "Pengaturan");
+      await ios.waitForText("Di iPhone dan iPad, tambahkan Rasa ke Layar Utama dulu, lalu buka dari sana untuk menyalakan pengingat.");
+      s.check("reminders: 'Di iPhone dan iPad, tambahkan Rasa ke Layar Utama dulu…'", true);
+      s.check("install card: 'Di Safari, ketuk Bagikan, lalu \"Tambahkan ke Layar Utama\".'", await ios.hasText("Di Safari, ketuk Bagikan, lalu \"Tambahkan ke Layar Utama\"."));
+      s.check("no 'Nyalakan pengingat' (turn on reminders) button while not installed", !(await ios.exists("button", "Nyalakan pengingat")));
       await s.shot(ios, "04-ios-safari-tab");
     });
-    await s.step("iOS installed simulation (navigator.standalone = true, PushManager present): no iOS warnings, 'Installed' is shown", async () => {
+    await s.step("iOS installed simulation (navigator.standalone = true, PushManager present): no iOS warnings, 'Terpasang' (installed) is shown", async () => {
       const p2 = await ctx.browser.newContext({ origin: ctx.origin });
       try {
         await p2.send("Emulation.setUserAgentOverride", { userAgent: IOS_UA, platform: "iPhone" });
         await p2.send("Page.addScriptToEvaluateOnNewDocument", { source: IOS_STANDALONE });
         await p2.setViewport(390, 844, true);
         await openApp(p2, ctx.origin);
-        await openTab(p2, "Settings");
-        await p2.waitForText("Installed");
-        s.check("'✓ Installed' and no 'Add to Home Screen' instructions", (await p2.hasText("✓ Installed")) && !(await p2.hasText("Add to Home Screen")));
-        s.check("reminders show the sign-in requirement instead of the iOS install note", !(await p2.hasText("add Rasa to your Home Screen first")));
+        await openTab(p2, "Pengaturan");
+        await p2.waitForText("Terpasang");
+        s.check("'Terpasang' (installed) and no 'Tambahkan ke Layar Utama' (add to home screen) instructions", (await p2.hasText("Terpasang")) && !(await p2.hasText("Tambahkan ke Layar Utama")));
+        s.check("reminders show the sign-in requirement instead of the iOS install note", !(await p2.hasText("tambahkan Rasa ke Layar Utama dulu")));
         await s.shot(p2, "05-ios-standalone");
       } finally { await p2.close(); }
     });

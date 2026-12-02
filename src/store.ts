@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import { STRINGS, type Lang, type Mode, type Strings } from "./i18n";
+import { STRINGS, type Mode, type Strings } from "./i18n";
 import type { AuthState } from "./lib/auth";
 import type { Entry } from "./lib/db";
 
@@ -12,7 +12,6 @@ export const modeOf = (auth: AuthState): Mode => (auth.status === "signed-in" &&
 
 export type Store = {
   t: Strings;
-  lang: Lang;
   mode: Mode;
   go: (tab: Tab) => void;
   /** Back to the tab the user was on before Privacy or the summary. */
@@ -29,5 +28,5 @@ export const StoreContext = createContext<Store | null>(null);
 export const useStore = () => {
   const s = useContext(StoreContext);
   if (!s) throw new Error("no store");
-  return { ...s, t: s.t ?? STRINGS.en };
+  return { ...s, t: s.t ?? STRINGS };
 };

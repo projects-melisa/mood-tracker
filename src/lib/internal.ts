@@ -3,7 +3,6 @@
 import type { Entry, StoredEntry } from "./db";
 import type { Prefs } from "./prefs";
 import type { RemoteEntry } from "./sync";
-import { detectLang } from "../i18n";
 import { DEFAULT_TAGS, type Energy, type Mood, type Tag } from "../moods";
 
 export const EVENTS = {
@@ -100,7 +99,7 @@ export function notifyEntriesChanged() {
 }
 
 export function defaultPrefs(): Prefs {
-  return { lang: detectLang(), theme: "auto", tags: DEFAULT_TAGS, reminderTimes: ["20:00"], skipIfLogged: true };
+  return { lang: "id", theme: "auto", tags: DEFAULT_TAGS, reminderTimes: ["20:00"], skipIfLogged: true };
 }
 
 /** Keeps each field of `raw` that is valid and takes the rest from `base`. */

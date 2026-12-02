@@ -1,11 +1,12 @@
 import { useId, useMemo, useState } from "react";
-import { tpl, word } from "../i18n";
+import { tpl, word, LOCALE } from "../i18n";
 import { useEntries } from "../lib/data";
 import { dayKey } from "../lib/db";
 import { usePrefs } from "../lib/prefs";
 import { moodOf, type Quadrant } from "../moods";
 import { lastDays, summarize } from "../stats";
 import { useStore } from "../store";
+import BackButton from "./BackButton";
 
 type Range = "7" | "30" | "custom";
 
@@ -14,7 +15,7 @@ const keyToUtc = (k: string) => { const [y, m, d] = k.split("-").map(Number); re
 
 /** A one-page overview of a period that prints cleanly (see @media print). Notes only appear when asked for. */
 export default function Summary() {
-  const { t, lang, goBack } = useStore();
+  const { t } = useStore();
   const { entries } = useEntries();
   const [prefs] = usePrefs();
   const ids = useId();
@@ -28,9 +29,9 @@ export default function Summary() {
   const valid = Boolean(from) && Boolean(to) && from <= to;
   const sum = useMemo(() => (valid ? summarize(entries, from, to) : null), [entries, from, to, valid]);
 
-  const date = (k: string) => new Date(`${k}T12:00`).toLocaleDateString(lang, { day: "numeric", month: "short", year: "numeric" });
-  const dayLabel = (k: string) => new Date(`${k}T12:00`).toLocaleDateString(lang, { weekday: "short", day: "numeric", month: "short" });
-  const tagName = (id: string) => { const tg = prefs.tags.find((x) => x.id === id); return tg ? `${tg.icon} ${word(lang, tg.label)}` : id; };
+  const date = (k: string) => new Date(`${k}T12:00`).toLocaleDateString(LOCALE, { day: "numeric", month: "short", year: "numeric" });
+  const dayLabel = (k: string) => new Date(`${k}T12:00`).toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "short" });
+  const tagName = (id: string) => { const tg = prefs.tags.find((x) => x.id === id); return tg ? `${tg.icon} ${word(tg.label)}` : id; };
   const spanDays = valid ? Math.round((keyToUtc(to) - keyToUtc(from)) / DAY) + 1 : 0;
   const quadTotal = sum ? Object.values(sum.quadrants).reduce((a, b) => a + b, 0) : 0;
   const noted = sum ? sum.entries.filter((e) => e.note.trim() !== "").sort((a, b) => a.ts - b.ts) : [];
@@ -40,7 +41,7 @@ export default function Summary() {
     <>
       <div className="no-print">
         <header className="head row-between">
-          <button className="btn ghost small" onClick={goBack}>← {t.back}</button>
+          <BackButton />
           <button className="btn primary small" disabled={!sum || sum.checkins === 0} onClick={() => window.print()}>{t.printSummary}</button>
         </header>
         <section className="card">
@@ -85,7 +86,7 @@ export default function Summary() {
               {sum.topEmotions.length > 0 && (
                 <section>
                   <h2>{t.summaryTopEmotions}</h2>
-                  <ul className="summary-list">{sum.topEmotions.map(([w, n]) => <li key={w}>{word(lang, w)} <b>{n}</b></li>)}</ul>
+                  <ul className="summary-list">{sum.topEmotions.map(([w, n]) => <li key={w}>{word(w)} <b>{n}</b></li>)}</ul>
                 </section>
               )}
               {quadTotal > 0 && (
@@ -121,7 +122,7 @@ export default function Summary() {
                   <ul className="summary-notes">
                     {noted.map((e) => (
                       <li key={e.id}>
-                        <time dateTime={new Date(e.ts).toISOString()}>{new Date(e.ts).toLocaleString(lang, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</time>
+                        <time dateTime={new Date(e.ts).toISOString()}>{new Date(e.ts).toLocaleString(LOCALE, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</time>
                         <span className="note-text">{e.note}</span>
                       </li>
                     ))}

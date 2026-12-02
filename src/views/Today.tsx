@@ -1,3 +1,4 @@
+import { LOCALE } from "../i18n";
 import { useEntries } from "../lib/data";
 import { dayKey } from "../lib/db";
 import { stats } from "../stats";
@@ -6,7 +7,7 @@ import CheckIn from "./CheckIn";
 import EntryRow from "./EntryRow";
 
 export default function Today() {
-  const { t, lang, openHelp } = useStore();
+  const { t, openHelp } = useStore();
   const { ready, entries } = useEntries();
   const h = new Date().getHours();
   const greet = h < 11 ? t.greetMorning : h < 17 ? t.greetAfternoon : t.greetEvening;
@@ -17,11 +18,11 @@ export default function Today() {
   return (
     <>
       <header className="head">
-        <p className="eyebrow">{new Date().toLocaleDateString(lang, { weekday: "long", day: "numeric", month: "long" })}</p>
         <h1>{greet}</h1>
-        {entries.length > 0 && (
-          <p className="sub"><strong>{s.streak}</strong> {t.streak} · <strong>{entries.length}</strong> {t.entries}</p>
-        )}
+        <p className="sub">
+          <time dateTime={today}>{new Date().toLocaleDateString(LOCALE, { weekday: "long", day: "numeric", month: "long" })}</time>
+          {entries.length > 0 && <> · <strong>{s.streak}</strong> {t.streak} · <strong>{entries.length}</strong> {t.entries}</>}
+        </p>
       </header>
 
       {s.lowStretch && (

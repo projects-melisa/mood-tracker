@@ -19,18 +19,18 @@ export async function run(s, ctx) {
       s.check("before: rows exist in entries, settings, consents, push, log, and auth", before.entries === 2 && before.user_settings === 1 && before.consents === 1 && before.push_subscriptions === 1 && before.reminder_log === 1 && before.auth_users === 1, JSON.stringify(before));
     });
 
-    await s.step("Settings → Delete account → the typed word DELETE is required → confirm", async () => {
+    await s.step("Settings → Hapus akun (delete account) → the typed word HAPUS is required → confirm", async () => {
       const page = dev.page;
-      await openTab(page, "Settings");
-      await page.waitForText("Up to date");
-      await page.click("button", "Delete account");
-      await page.waitForRole("alertdialog", "Delete your Rasa account?");
-      s.check("dialog warns it is permanent and offers an export first", /permanently erases/.test(await page.text()) && (await page.exists("button", "Export a copy first")));
-      s.check("confirm is disabled until DELETE is typed", (await page.isDisabled("button", "Delete account")) === true);
-      await page.type(/^Type DELETE to confirm$/, "delete");
-      s.check("typing is case-insensitive and enables the button", (await page.isDisabled("button", "Delete account")) === false);
+      await openTab(page, "Pengaturan");
+      await page.waitForText("Sudah terbaru");
+      await page.click("button", "Hapus akun");
+      await page.waitForRole("alertdialog", "Hapus akun Rasa?");
+      s.check("dialog warns it is permanent and offers an export first", /dihapus permanen/.test(await page.text()) && (await page.exists("button", "Ekspor salinan dulu")));
+      s.check("confirm is disabled until HAPUS is typed", (await page.isDisabled("button", "Hapus akun")) === true);
+      await page.type(/^Ketik HAPUS untuk mengonfirmasi$/, "hapus");
+      s.check("typing is case-insensitive and enables the button", (await page.isDisabled("button", "Hapus akun")) === false);
       await s.shot(page, "01-delete-dialog");
-      await page.click("button", "Delete account");
+      await page.click("button", "Hapus akun");
     });
 
     await s.step("server: the user and every row are gone; no row is left under the id", async () => {
@@ -42,14 +42,14 @@ export async function run(s, ctx) {
 
     await s.step("device: signed out and Rasa's data cleared; the app still opens in local mode", async () => {
       const page = dev.page;
-      await page.waitFor(`!document.body.innerText.includes("Signed in as")`, { message: "signed out" });
+      await page.waitFor(`!document.body.innerText.includes("Masuk sebagai")`, { message: "signed out" });
       await page.waitFor(`localStorage.getItem("rasa.auth") === null`, { message: "session removed" });
       const rows = (await idbRows(page)).rows.filter((r) => r.deletedAt == null);
       s.check("0 check-ins left on the device", rows.length === 0, `n=${rows.length}`);
       await openApp(page, ctx.origin);
-      s.check("the app opens signed-out and empty", await page.exists("radio", "good"));
-      await openTab(page, "Settings");
-      s.check("the sign-in form is back", await page.exists("textbox", "Email address"));
+      s.check("the app opens signed-out and empty", await page.exists("radio", "baik"));
+      await openTab(page, "Pengaturan");
+      s.check("the sign-in form is back", await page.exists("textbox", "Alamat email"));
       await s.shot(page, "02-after-delete");
     });
   } finally {

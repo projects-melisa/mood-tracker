@@ -20,7 +20,7 @@ import { captureDownloads } from "./downloads";
 
 afterEach(() => vi.restoreAllMocks());
 
-const ta = stringsFor("en", "account");
+const ta = stringsFor("account");
 
 describe("Account card: not signed in", () => {
   it("shows the email sign-in with an optional-account explanation", () => {
@@ -54,8 +54,8 @@ describe("Account card: signed in", () => {
     renderWithStore(<Account />);
     expect(screen.getByText(tpl(ta.signedInAs, { email: "ada@example.com" }))).toBeInTheDocument();
     expect(screen.getByText(ta.syncIdle)).toBeInTheDocument();
-    expect(screen.getByText(tpl(ta.pendingSync, { count: "3 check-ins" }))).toBeInTheDocument();
-    expect(screen.getByText(/Last synced/)).toBeInTheDocument();
+    expect(screen.getByText(tpl(ta.pendingSync, { count: "3 check-in" }))).toBeInTheDocument();
+    expect(screen.getByText(/Terakhir sinkron/)).toBeInTheDocument();
   });
 
   it("names the problem for each sync error code", () => {
@@ -129,9 +129,9 @@ describe("Account card: signed in", () => {
     fake.signIn({ localDecision: "pending" });
     fn.localDataCount.mockResolvedValue(7);
     renderWithStore(<Account />);
-    expect(await screen.findByText(tpl(ta.localDataNote, { count: "7 check-ins" }))).toBeInTheDocument();
+    expect(await screen.findByText(tpl(ta.localDataNote, { count: "7 check-in" }))).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: ta.handleLocalData }));
-    expect(await screen.findByRole("dialog", { name: tpl(ta.uploadTitle, { count: "7 check-ins" }) })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: tpl(ta.uploadTitle, { count: "7 check-in" }) })).toBeInTheDocument();
   });
 });
 
@@ -165,7 +165,7 @@ describe("Account card: sign out (PR-24)", () => {
     const d = await open();
     await user.click(within(d).getByRole("button", { name: t.signOut }));
     const warn = await screen.findByRole("alertdialog", { name: t.pendingTitle });
-    expect(warn).toHaveTextContent(tpl(t.pendingBody, { count: "4 check-ins" }));
+    expect(warn).toHaveTextContent(tpl(t.pendingBody, { count: "4 check-in" }));
 
     await user.click(within(warn).getByRole("button", { name: t.exportFirst }));
     await waitFor(() => expect(files).toHaveLength(1));
@@ -178,14 +178,14 @@ describe("Account card: sign out (PR-24)", () => {
   // While the upload question is open the engine has queued nothing (pending is 0), yet nothing is on the server either:
   // the warning must count what is on the device, not the empty queue.
   describe.each([["pending"], ["foreign"]] as const)("sign-out warning while the device-data question is %s", (decision) => {
-    it.each([["en", "3 check-ins"], ["id", "3 check-in"]] as const)("counts the device's entries in %s even though the sync queue is empty", async (lang, count) => {
+    it("counts the device's entries even though the sync queue is empty", async () => {
+      const count = "3 check-in";
       const user = userEvent.setup();
-      fake.prefs.set((p) => ({ ...p, lang }));
       fake.signIn({ localDecision: decision });
       fake.setEntries([1, 2, 3].map((i) => entry(at(`2026-11-2${i}T10:00`))));
       fake.sync.set({ state: "disabled", pending: 0, lastSyncedAt: null, errorCode: null, paused: false });
       fn.signOut.mockRejectedValueOnce(new AccountError("pending_changes"));
-      const s = stringsFor(lang, "account");
+      const s = stringsFor("account");
       renderWithStore(<Account />);
       await user.click(screen.getByRole("button", { name: s.signOut }));
       await user.click(within(await screen.findByRole("dialog", { name: s.signOutTitle })).getByRole("button", { name: s.signOut }));
@@ -261,7 +261,7 @@ describe("Account card: delete account (PR-27)", () => {
 
     const confirmBtn = within(d).getByRole("button", { name: ta.deleteAccount });
     expect(confirmBtn).toBeDisabled();
-    await user.type(within(d).getByRole("textbox", { name: tpl(ta.typeToConfirm, { word: "DELETE" }) }), "DELETE");
+    await user.type(within(d).getByRole("textbox", { name: tpl(ta.typeToConfirm, { word: ta.deleteWord }) }), ta.deleteWord);
     await user.click(confirmBtn);
     expect(fn.deleteAccount).toHaveBeenCalledTimes(1);
     expect(prompt).not.toHaveBeenCalled();
@@ -270,7 +270,7 @@ describe("Account card: delete account (PR-27)", () => {
 
   it("asks for the Indonesian word in Indonesian", async () => {
     fake.prefs.set((p) => ({ ...p, lang: "id" }));
-    const id = stringsFor("id", "account");
+    const id = stringsFor("account");
     renderWithStore(<Account />);
     await userEvent.click(screen.getByRole("button", { name: id.deleteAccount }));
     const d = await screen.findByRole("alertdialog", { name: id.deleteAccountTitle });
@@ -283,7 +283,7 @@ describe("Account card: delete account (PR-27)", () => {
       fn.deleteAccount.mockRejectedValueOnce(new AccountError(code));
       renderWithStore(<Account />);
       const d = await openDialog();
-      await userEvent.type(within(d).getByRole("textbox"), "DELETE");
+      await userEvent.type(within(d).getByRole("textbox"), ta.deleteWord);
       await userEvent.click(within(d).getByRole("button", { name: ta.deleteAccount }));
       expect(await within(d).findByRole("alert")).toHaveTextContent(ta.accountErr[code]);
       expect(within(d).getByRole("button", { name: ta.deleteAccount })).toBeEnabled();
@@ -306,7 +306,7 @@ describe("Account card: change email (PR-26)", () => {
   it("says before sending that a confirmation goes to the old address AND the new one (double_confirm_changes)", () => {
     renderWithStore(<Account />);
     expect(screen.getByText(t.changeEmailNote)).toBeInTheDocument();
-    for (const s of [stringsFor("en", "local"), stringsFor("id", "local")]) {
+    for (const s of [stringsFor("local"), stringsFor("local")]) {
       expect(s.changeEmailNote).toMatch(/current|saat ini|lama/i);
       expect(s.changeEmailNote).toMatch(/new|baru/i);
       expect(s.emailChangeSent).toMatch(/both|kedua/i);

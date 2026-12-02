@@ -659,22 +659,23 @@ describe("POST /api/push/test", () => {
     expect(sent).toHaveLength(0);
   });
 
-  it("writes the test push in the language of the user's settings (t08 F5)", async () => {
+  // The app is Indonesian only, so every push is too, whatever language an older version stored.
+  it("writes the test push in Indonesian, even for an account that stored English", async () => {
     const { call, db, sent } = setup();
     db.signIn("t");
-    db.tables.user_settings.push({ user_id: USER, lang: "id" });
+    db.tables.user_settings.push({ user_id: USER, lang: "en" });
     db.addSub({ endpoint: FCM });
     await call("POST", "/api/push/test", { token: "t", body: { endpoint: FCM } });
     expect(JSON.parse(sent[0].payload).title).toBe("Lagi merasa apa?");
   });
 
-  it("falls back to English when no language is stored", async () => {
+  it("writes it in Indonesian when no language is stored", async () => {
     const { call, db, sent } = setup();
     db.signIn("t");
     db.consent();
     db.addSub({ endpoint: FCM });
     await call("POST", "/api/push/test", { token: "t", body: { endpoint: FCM } });
-    expect(JSON.parse(sent[0].payload).title).toBe("How are you feeling?");
+    expect(JSON.parse(sent[0].payload).title).toBe("Lagi merasa apa?");
   });
 
   it("never sends to a stored endpoint outside the allowlist", async () => {
@@ -983,12 +984,9 @@ describe("POST /api/cron/reminders", () => {
 });
 
 describe("push payload (PR-15)", () => {
-  const BODIES = {
-    en: ["Take ten seconds to check in.", "A quick check-in helps you see patterns later.", "Pause for a moment. What's your mood right now?"],
-    id: ["Luangkan sepuluh detik untuk check-in.", "Check-in singkat membantumu melihat pola nanti.", "Berhenti sejenak. Bagaimana suasana hatimu sekarang?"],
-  };
+  const BODIES = ["Luangkan sepuluh detik untuk check-in.", "Check-in singkat membantumu melihat pola nanti.", "Berhenti sejenak. Bagaimana suasana hatimu sekarang?"];
 
-  it.each(["en", "id"] as const)("%s reminders carry only title, body, url, tag, with a body from the fixed set", async (lang) => {
+  it.each(["en", "id"] as const)("reminders for a stored %s account carry only title, body, url, tag, with an Indonesian body from the fixed set", async (lang) => {
     for (const r of [0, 0.34, 0.99]) {
       const { call, db, sent } = setup({ random: () => r });
       db.rpcs.claim_due_reminders = () => ({ data: [{ user_id: USER, lang, local_date: "2026-12-02", slot: "08:00" }], error: null });
@@ -996,18 +994,19 @@ describe("push payload (PR-15)", () => {
       await call("POST", "/api/cron/reminders", { headers: { Authorization: `Bearer ${ENV.CRON_SECRET}` } });
       const payload = JSON.parse(sent[0].payload) as PushPayload;
       expect(Object.keys(payload).sort()).toEqual(["body", "tag", "title", "url"]);
-      expect(BODIES[lang]).toContain(payload.body);
+      expect(BODIES).toContain(payload.body);
+      expect(payload.title).toBe("Lagi merasa apa?");
       expect(payload.tag).toBe("checkin");
       expect(payload.url).toBe("/?checkin=1");
     }
   });
 
-  it("falls back to English for an unknown language", async () => {
+  it("is Indonesian for an unknown language too", async () => {
     const { call, db, sent } = setup();
     db.rpcs.claim_due_reminders = () => ({ data: [{ user_id: USER, lang: "xx", local_date: "2026-12-02", slot: "08:00" }], error: null });
     db.addSub({ endpoint: FCM });
     await call("POST", "/api/cron/reminders", { headers: { Authorization: `Bearer ${ENV.CRON_SECRET}` } });
-    expect(JSON.parse(sent[0].payload).title).toBe("How are you feeling?");
+    expect(JSON.parse(sent[0].payload).title).toBe("Lagi merasa apa?");
   });
 
   it("the test push has the same shape with tag test", async () => {

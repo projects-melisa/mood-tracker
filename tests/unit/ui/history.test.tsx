@@ -25,7 +25,7 @@ describe("History", () => {
     const past = entry(at("2026-11-20T09:00"), { mood: 2, note: "rough morning" });
     fake.setEntries([past, entry(at("2026-12-02T08:00"), { mood: 5, note: "good today" })]);
     renderWithStore(<History />);
-    await userEvent.click(screen.getByRole("gridcell", { name: new RegExp(`November 20: ${t.bad}`) }));
+    await userEvent.click(screen.getByRole("gridcell", { name: new RegExp(`20 November: ${t.bad}`) }));
     const list = screen.getByRole("list");
     expect(within(list).getByText("rough morning")).toBeInTheDocument();
     expect(within(list).queryByText("good today")).not.toBeInTheDocument();
@@ -37,20 +37,20 @@ describe("History", () => {
     renderWithStore(<History />);
     const stops = screen.getAllByRole("gridcell").filter((c) => c.getAttribute("tabindex") === "0");
     expect(stops).toHaveLength(1);
-    expect(stops[0]).toHaveAccessibleName(/December 2\b/); // starts on today
+    expect(stops[0]).toHaveAccessibleName(/^2 Desember/); // starts on today
 
     stops[0].focus();
     await user.keyboard("{ArrowUp}");
-    expect(screen.getByRole("gridcell", { name: /December 1\b/ })).toHaveFocus();
+    expect(screen.getByRole("gridcell", { name: /^1 Desember/ })).toHaveFocus();
     await user.keyboard("{ArrowLeft}");
-    expect(screen.getByRole("gridcell", { name: /November 1\b/ })).toHaveFocus();
+    expect(screen.getByRole("gridcell", { name: /^1 November/ })).toHaveFocus();
     await user.keyboard("{ArrowDown}{End}");
-    expect(screen.getByRole("gridcell", { name: /December 2\b/ })).toHaveFocus();
+    expect(screen.getByRole("gridcell", { name: /^2 Desember/ })).toHaveFocus();
   });
 
   it("days without a check-in are not selectable but can be reached by keyboard", async () => {
     renderWithStore(<History />);
-    const empty = screen.getByRole("gridcell", { name: /March 5\b/ });
+    const empty = screen.getByRole("gridcell", { name: /^5 Maret/ });
     expect(empty).toHaveAttribute("aria-disabled", "true");
     await userEvent.click(empty);
     expect(screen.getByText(t.noData)).toBeInTheDocument();

@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
-import { countCheckins, tpl, type Lang } from "../i18n";
+import { countCheckins, LOCALE, tpl } from "../i18n";
 import { AccountError, deleteAccount, forgetServerData, localDataCount, requestEmailChange, signOut, useAuth } from "../lib/auth";
 import { useEntries } from "../lib/data";
 import { setSyncPaused, syncNow, useSyncStatus } from "../lib/sync";
@@ -11,9 +11,9 @@ import LocalDataDialog from "./LocalData";
 import Login from "./Login";
 import PrivacyLink from "./PrivacyLink";
 
-function ago(ts: number, lang: Lang) {
+function ago(ts: number) {
   const minutes = Math.round((ts - Date.now()) / 60_000);
-  const rtf = new Intl.RelativeTimeFormat(lang, { numeric: "auto" });
+  const rtf = new Intl.RelativeTimeFormat(LOCALE, { numeric: "auto" });
   if (Math.abs(minutes) < 60) return rtf.format(minutes, "minute");
   if (Math.abs(minutes) < 60 * 24) return rtf.format(Math.round(minutes / 60), "hour");
   return rtf.format(Math.round(minutes / 1440), "day");
@@ -37,7 +37,7 @@ export default function Account() {
 type DialogName = "signout" | "withdraw" | "delete" | "local" | null;
 
 function SignedIn() {
-  const { t, lang, openConsent } = useStore();
+  const { t, openConsent } = useStore();
   const auth = useAuth();
   const sync = useSyncStatus();
   const { entries } = useEntries();
@@ -119,7 +119,7 @@ function SignedIn() {
                 : t.syncIdle}
             </p>
             {sync.state === "error" && sync.errorCode && <p className="note">{t.syncErr[sync.errorCode]}</p>}
-            {sync.lastSyncedAt && <p className="hint">{tpl(t.lastSynced, { time: ago(sync.lastSyncedAt, lang) })}</p>}
+            {sync.lastSyncedAt && <p className="hint">{tpl(t.lastSynced, { time: ago(sync.lastSyncedAt) })}</p>}
             {sync.pending > 0 && <p className="note">{tpl(t.pendingSync, { count: countCheckins(t, sync.pending) })}</p>}
             {paused && <p className="hint">{t.pauseHint}</p>}
             <div className="actions start wrap">

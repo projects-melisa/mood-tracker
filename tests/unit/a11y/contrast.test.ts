@@ -112,7 +112,16 @@ describe("rules that cannot be checked in jsdom", () => {
     expect(Number(/min-height:\s*(\d+)px/.exec(rule)?.[1] ?? 0)).toBeGreaterThanOrEqual(24);
   });
 
-  it("stops animation and transitions when the person asks for reduced motion (2.3.3)", () => {
-    expect(css).toMatch(/prefers-reduced-motion:\s*reduce\)\s*\{[^}]*animation:\s*none\s*!important[^}]*transition:\s*none\s*!important/);
+  // Reduced motion removes movement (slides, scaling, growing bars, smooth scrolling) and keeps plain fades, which do not move anything.
+  it("removes movement when the person asks for reduced motion (2.3.3)", () => {
+    const block = css.match(/@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n\}/)?.[1] ?? "";
+    expect(block).toMatch(/html \{ scroll-behavior: auto; \}/);
+    expect(block).toMatch(/\.details \{ animation-name: fade; \}/);
+    expect(css).toMatch(/@keyframes fade \{ from \{ opacity: 0; \} \}/);
+    expect(block).toMatch(/\.toast, \.toast\.show \{ transform: translate\(-50%, 0\); \}/);
+    expect(block).toMatch(/\.mood:active, \.btn:active, \.mood\.on \.face \{ transform: none; \}/);
+    expect(block).toMatch(/\.bar \{ transition: none; \}/);
+    // Every keyframe animation outside this block is one of the two above, so nothing else can move.
+    expect([...css.matchAll(/@keyframes (\w+)/g)].map((m) => m[1]).sort()).toEqual(["fade", "rise"]);
   });
 });

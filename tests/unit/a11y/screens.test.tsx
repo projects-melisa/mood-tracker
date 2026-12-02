@@ -4,7 +4,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../../../src/App";
-import { stringsFor, word, type Lang } from "../../../src/i18n";
+import { stringsFor, word } from "../../../src/i18n";
 import { AccountError } from "../../../src/lib/auth";
 import { EVENTS } from "../../../src/lib/internal";
 import Account from "../../../src/views/Account";
@@ -27,7 +27,6 @@ vi.mock("../../../src/lib/auth", async () => (await import("../ui/fakeLib")).aut
 vi.mock("../../../src/lib/sync", async () => (await import("../ui/fakeLib")).syncModule());
 vi.mock("../../../src/lib/push", async () => (await import("../ui/fakeLib")).pushModule());
 
-const LANGS: Lang[] = ["en", "id"];
 const now = Date.now();
 /** A month of check-ins with emotions, tags, notes and a few low days, so every chart and list has something in it. */
 const month = () => Array.from({ length: 40 }, (_, i) => entry(now - i * 9 * 3600_000, {
@@ -37,13 +36,12 @@ const month = () => Array.from({ length: 40 }, (_, i) => entry(now - i * 9 * 360
 }));
 const lowStretch = () => Array.from({ length: 8 }, (_, i) => entry(now - i * DAY, { mood: 1, energy: 3, emotions: ["anxious"] }));
 
-describe.each(LANGS)("axe: no WCAG 2.2 A/AA violations [%s]", (lang) => {
-  const local = stringsFor(lang, "local"), acct = stringsFor(lang, "account");
+describe("axe: no WCAG 2.2 A/AA violations", () => {
+  const local = stringsFor("local"), acct = stringsFor("account");
   beforeEach(() => {
     fake.reset();
     window.scrollTo = vi.fn();
     history.replaceState(null, "", "/");
-    fake.prefs.set((p) => ({ ...p, lang }));
     fake.setEntries(month());
   });
 
@@ -83,7 +81,7 @@ describe.each(LANGS)("axe: no WCAG 2.2 A/AA violations [%s]", (lang) => {
       renderWithStore(<Today />);
       await user.click(screen.getAllByRole("radio")[0]);
       await user.click(screen.getByRole("radio", { name: local.energyHigh }));
-      await user.click(screen.getByRole("button", { name: word(lang, "anxious") }));
+      await user.click(screen.getByRole("button", { name: word("anxious") }));
       await user.click(screen.getByRole("button", { name: local.save }));
       await screen.findByText(local.tipsTitle);
       await expectNoAxeViolations();

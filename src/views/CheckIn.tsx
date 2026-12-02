@@ -5,6 +5,7 @@ import { usePrefs } from "../lib/prefs";
 import { EMOTIONS, MOODS, quadrants, strategyQuadrant, type Energy, type Mood } from "../moods";
 import { useStore } from "../store";
 import { dataMessage } from "./errors";
+import { Icon } from "./Icon";
 
 function toLocalInput(ts: number) {
   const d = new Date(ts - new Date(ts).getTimezoneOffset() * 60000);
@@ -15,7 +16,7 @@ function toLocalInput(ts: number) {
 const scrollBehavior = (): ScrollBehavior => (matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
 
 export default function CheckIn() {
-  const { t, lang, editing, edit, openHelp } = useStore();
+  const { t, editing, edit, openHelp } = useStore();
   const ids = useId();
   const [prefs] = usePrefs();
   const [mood, setMood] = useState<Mood | null>(editing?.mood ?? null);
@@ -111,15 +112,15 @@ export default function CheckIn() {
               {shown.flatMap((q) => EMOTIONS[q].map((em) => (
                 <span key={em} className="chip-wrap">
                   <button className={`chip q-${q} ${emotions.includes(em) ? "on" : ""}`} aria-pressed={emotions.includes(em)} onClick={() => toggle(emotions, setEmotions, em)}>
-                    {word(lang, em)}
+                    {word(em)}
                   </button>
-                  <button className="chip-info" aria-label={tpl(t.defButton, { word: word(lang, em) })} aria-expanded={openDef === em} aria-controls={`${ids}-def`}
-                    onClick={() => setOpenDef(openDef === em ? null : em)}>ⓘ</button>
+                  <button className="chip-info" aria-label={tpl(t.defButton, { word: word(em) })} aria-expanded={openDef === em} aria-controls={`${ids}-def`}
+                    onClick={() => setOpenDef(openDef === em ? null : em)}><Icon name="info" /></button>
                 </span>
               )))}
             </div>
             <div id={`${ids}-def`} className="def" aria-live="polite">
-              {openDef && <p><strong>{word(lang, openDef)}</strong> {EMOTION_DEFS[lang][openDef]}</p>}
+              {openDef && <p><strong>{word(openDef)}</strong> {EMOTION_DEFS[openDef]}</p>}
             </div>
           </fieldset>
 
@@ -128,7 +129,7 @@ export default function CheckIn() {
             <div className="chips">
               {prefs.tags.map((tag) => (
                 <button key={tag.id} className={`chip ${tags.includes(tag.id) ? "on" : ""}`} aria-pressed={tags.includes(tag.id)} onClick={() => toggle(tags, setTags, tag.id)}>
-                  <span aria-hidden="true">{tag.icon}</span> {word(lang, tag.label)}
+                  <span aria-hidden="true">{tag.icon}</span> {word(tag.label)}
                 </button>
               ))}
             </div>
@@ -154,7 +155,7 @@ export default function CheckIn() {
           </div>
         </div>
       )}
-      <div className={`toast ${flash ? "show" : ""}`} role="status" aria-live="polite">{flash ? `✓ ${t.saved}` : ""}</div>
+      <div className={`toast ${flash ? "show" : ""}`} role="status" aria-live="polite">{flash ? <><Icon name="check" />{t.saved}</> : ""}</div>
       {tipsFor && (
         <section className="tips" aria-labelledby={`${ids}-tips`}>
           <h3 id={`${ids}-tips`} ref={tipsHeading} tabIndex={-1}>{t.tipsTitle}</h3>

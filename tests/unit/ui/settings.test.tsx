@@ -20,7 +20,7 @@ import { at, entry } from "../helpers";
 import { captureDownloads } from "./downloads";
 
 afterEach(() => vi.restoreAllMocks());
-const ta = stringsFor("en", "account");
+const ta = stringsFor("account");
 
 describe("Settings: text that depends on the mode (PR-10)", () => {
   it("local mode says check-ins are stored only on this device", () => {
@@ -61,7 +61,7 @@ describe("Settings: deleting data uses a dialog, never confirm() or prompt()", (
     const d = await screen.findByRole("alertdialog", { name: t.wipeTitle });
     expect(d).toHaveTextContent(t.wipeBody);
     expect(fn.wipeDevice).not.toHaveBeenCalled();
-    await user.type(within(d).getByRole("textbox", { name: tpl(t.typeToConfirm, { word: "DELETE" }) }), "DELETE");
+    await user.type(within(d).getByRole("textbox", { name: tpl(t.typeToConfirm, { word: t.deleteWord }) }), t.deleteWord);
     await user.click(within(d).getByRole("button", { name: t.deleteAll }));
     expect(fn.wipeDevice).toHaveBeenCalledTimes(1);
     expect(prompt).not.toHaveBeenCalled();
@@ -74,7 +74,7 @@ describe("Settings: deleting data uses a dialog, never confirm() or prompt()", (
     renderWithStore(<Settings />);
     await user.click(screen.getByRole("button", { name: t.deleteAll }));
     const d = await screen.findByRole("alertdialog", { name: t.wipeTitle });
-    await user.type(within(d).getByRole("textbox"), "DELETE");
+    await user.type(within(d).getByRole("textbox"), t.deleteWord);
     await user.click(within(d).getByRole("button", { name: t.deleteAll }));
     expect(await within(d).findByRole("alert")).toHaveTextContent(t.dataErr.storage_full);
     expect(within(d).getByRole("button", { name: t.deleteAll })).toBeEnabled();
@@ -108,8 +108,9 @@ describe("Settings: export and import", () => {
     await userEvent.click(screen.getByRole("button", { name: t.exportCsv }));
     await waitFor(() => expect(files).toHaveLength(1));
     const lines = (await files[0].text()).split("\n");
-    expect(lines[0]).toBe("date,time,mood,mood_label,energy,emotions,activities,note");
-    expect(lines[1]).toBe('2026-11-20,10:00,2,bad,low,tired,work,"long, ""hard"" day"');
+    // In Indonesian, like the rest of the app: a CSV is read by people in a spreadsheet. The JSON export keeps the stored keys.
+    expect(lines[0]).toBe("tanggal,jam,mood,label_mood,energi,emosi,aktivitas,catatan");
+    expect(lines[1]).toBe('2026-11-20,10:00,2,kurang baik,rendah,lelah,kerja,"long, ""hard"" day"');
   });
 
   const upload = (json: string) => {
@@ -121,7 +122,7 @@ describe("Settings: export and import", () => {
     fn.importFile.mockResolvedValueOnce({ imported: 3, skipped: 1, tagsAdded: 2 });
     renderWithStore(<Settings />);
     upload(JSON.stringify({ app: "rasa", version: 1, entries: [] }));
-    const status = await screen.findByText(/Imported 3, skipped 1\./);
+    const status = await screen.findByText(tpl(t.importDone, { imported: 3, skipped: 1 }), { exact: false });
     expect(status).toHaveTextContent(tpl(t.importTags, { n: 2 }));
     expect(fn.importFile).toHaveBeenCalledWith({ app: "rasa", version: 1, entries: [] });
   });
@@ -196,13 +197,12 @@ describe("Settings: a failing push check does not leak a rejection", () => {
 });
 
 describe("Settings: language, theme, activities", () => {
-  it("switches language and theme as pressed buttons", async () => {
+  it("switches the theme as pressed buttons, and offers no language choice", async () => {
     renderWithStore(<Settings />);
-    expect(screen.getByRole("button", { name: "English" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: t.themeAuto })).toHaveAttribute("aria-pressed", "true");
     await userEvent.click(screen.getByRole("button", { name: t.themeDark }));
     expect(fn.setPrefs).toHaveBeenCalledWith({ theme: "dark" });
-    await userEvent.click(screen.getByRole("button", { name: "Bahasa Indonesia" }));
-    expect(fn.setPrefs).toHaveBeenCalledWith({ lang: "id" });
+    expect(screen.queryByRole("button", { name: "English" })).not.toBeInTheDocument();
   });
 
   it("adds a custom activity from 'emoji label' text", async () => {

@@ -48,7 +48,7 @@ export default function App() {
   const auth = useAuth();
   const sync = useSyncStatus();
   const mode = modeOf(auth);
-  const t = useMemo(() => stringsFor(prefs.lang, mode), [prefs.lang, mode]);
+  const t = useMemo(() => stringsFor(mode), [mode]);
   const [tab, setTab] = useState<Tab>(tabFromUrl);
   const previous = useRef<Tab>("today");
   const [editing, setEditing] = useState<Entry | null>(null);
@@ -89,12 +89,11 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    document.documentElement.lang = prefs.lang;
     if (prefs.theme === "auto") delete document.documentElement.dataset.theme;
     else document.documentElement.dataset.theme = prefs.theme;
-  }, [prefs.lang, prefs.theme]);
+  }, [prefs.theme]);
 
-  // Every screen has its own title (WCAG 2.4.2), in the language of the app.
+  // Every screen has its own title (WCAG 2.4.2).
   const screenTitle = showConsent ? t.consentTitle : tab === "privacy" ? t.privacyLink : tab === "summary" ? t.summaryTitle : t[tab];
   useEffect(() => { document.title = `${screenTitle} · Rasa`; }, [screenTitle]);
 
@@ -160,8 +159,8 @@ export default function App() {
   const openHelp = useCallback(() => setHelpOpen(true), []);
 
   const store = useMemo<Store>(
-    () => ({ t, lang: prefs.lang, mode, go, goBack, edit, editing, openConsent, openHelp }),
-    [t, prefs.lang, mode, go, goBack, edit, editing, openConsent, openHelp],
+    () => ({ t, mode, go, goBack, edit, editing, openConsent, openHelp }),
+    [t, mode, go, goBack, edit, editing, openConsent, openHelp],
   );
 
   return (

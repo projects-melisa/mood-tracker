@@ -347,7 +347,7 @@ describe("settings (§2.3 step 4)", () => {
   it("ignores malformed server settings instead of writing them to the device", async () => {
     server.seedSettings({ lang: "fr" as never, tz: "UTC", reminder_times: ["99:99"], skip_if_logged: "x" as never, tags: "no" as never, client_updated_at: new Date(t(100)).toISOString() });
     await engine().syncNow();
-    expect(readPrefs()).toEqual({ ...readPrefs(), lang: "en", reminderTimes: ["20:00"], skipIfLogged: true });
+    expect(readPrefs()).toEqual({ ...readPrefs(), lang: "id", reminderTimes: ["20:00"], skipIfLogged: true });
   });
 });
 

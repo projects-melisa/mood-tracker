@@ -1,7 +1,7 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { STRINGS } from "../../../src/i18n";
+import { STRINGS, word } from "../../../src/i18n";
 import CheckIn from "../../../src/views/CheckIn";
 import { fake } from "./fakeLib";
 import { renderWithStore, t } from "./render";
@@ -16,7 +16,7 @@ beforeEach(() => fake.reset());
 
 async function checkIn(user: ReturnType<typeof userEvent.setup>, moodName: string, emotions: string[] = []) {
   await user.click(screen.getByRole("radio", { name: moodName }));
-  for (const e of emotions) await user.click(screen.getByRole("button", { name: new RegExp(`^${e}$`, "i") }));
+  for (const e of emotions) await user.click(screen.getByRole("button", { name: word(e) }));
   await user.click(screen.getByRole("button", { name: t.save }));
 }
 const tips = () => screen.queryByRole("region", { name: t.tipsTitle });
@@ -59,7 +59,7 @@ describe("Strategy suggestions after a hard check-in (P1)", () => {
     const user = userEvent.setup();
     renderWithStore(<CheckIn />);
     await checkIn(user, t.great, ["joyful"]);
-    await screen.findByText(`✓ ${t.saved}`);
+    await screen.findByText(t.saved);
     expect(tips()).not.toBeInTheDocument();
   });
 
@@ -71,11 +71,9 @@ describe("Strategy suggestions after a hard check-in (P1)", () => {
     expect(openHelp).toHaveBeenCalled();
   });
 
-  it("makes no claim of proof in either language", () => {
-    for (const lang of ["en", "id"] as const) {
-      const s = STRINGS[lang];
-      const text = [s.tipsTitle, s.tipsIntro, s.tipsMore, ...[...s.tips.red, ...s.tips.blue].flatMap((x) => [x.title, x.body])].join(" ");
-      expect(text).not.toMatch(/proven|terbukti/i);
-    }
+  it("makes no claim of proof", () => {
+    const s = STRINGS;
+    const text = [s.tipsTitle, s.tipsIntro, s.tipsMore, ...[...s.tips.red, ...s.tips.blue].flatMap((x) => [x.title, x.body])].join(" ");
+    expect(text).not.toMatch(/terbukti/i);
   });
 });

@@ -42,34 +42,34 @@ export async function run(s, ctx) {
       await page.waitFor(`document.querySelector("main.page")?.innerText.length > 0`, { message: "app shell offline" });
       s.check("navigator.onLine is false", (await page.eval("navigator.onLine")) === false);
       s.check("the offline notice is announced in a status region", /offline/i.test(await statusText(page)), await statusText(page));
-      s.check("the check-in form is usable", await page.exists("radio", "good"));
+      s.check("the check-in form is usable", await page.exists("radio", "baik"));
       await page.goto(`${ctx.origin}/?tab=history`).catch(() => undefined);
-      await page.waitFor(`document.title.startsWith("History")`, { message: "deep link offline" });
+      await page.waitFor(`document.title.startsWith("Riwayat")`, { message: "deep link offline" });
       s.check("a deep link (?tab=history) also opens offline", true);
       await s.shot(page, "01-offline-shell");
     });
 
     await s.step("offline check-in: stored on the device, shown as waiting to sync, not on the server; signing out warns about it", async () => {
       const page = dev.page;
-      await openTab(page, "Today");
+      await openTab(page, "Hari ini");
       await checkIn(page, { mood: "good", note: "e2e-offline-note" });
       s.check("saved locally", (await liveEntries(page)).some((r) => r.note === "e2e-offline-note"));
-      await page.waitFor(`/1 check-in waiting to sync|1 waiting to sync/.test(document.body.innerText)`, { message: "pending pill" });
-      s.check("'1 waiting to sync' is shown", true);
+      await page.waitFor(`/\\b1 check-in menunggu disinkronkan/.test(document.body.innerText)`, { message: "pending pill" });
+      s.check("'1 check-in menunggu disinkronkan' (1 waiting to sync) is shown", true);
       await sleep(1500);
       s.check("the server does not have it yet", (await serverEntries(dev.userId)).length === 0);
       await s.shot(page, "02-offline-pending");
-      await openTab(page, "Settings");
-      await page.click("button", "Sign out");
-      await page.waitForRole("dialog", "Sign out of Rasa?");
-      await page.click("button", "Sign out", { index: 0 });
-      await page.waitForRole("alertdialog", "Some check-ins aren't saved yet");
+      await openTab(page, "Pengaturan");
+      await page.click("button", "Keluar");
+      await page.waitForRole("dialog", "Keluar dari Rasa?");
+      await page.click("button", "Keluar", { index: 0 });
+      await page.waitForRole("alertdialog", "Sebagian check-in belum tersimpan");
       s.check("signing out with an unsynced check-in warns instead of losing it", true);
-      s.check("the warning offers to export first", await page.exists("button", "Export first"));
+      s.check("the warning offers to export first", await page.exists("button", "Ekspor dulu"));
       await s.shot(page, "03-signout-warning");
-      await page.click("button", "Cancel");
-      await page.waitForNoRole("alertdialog", "Some check-ins aren't saved yet");
-      s.check("still signed in after cancelling", (await page.text()).includes("Signed in as"));
+      await page.click("button", "Batal");
+      await page.waitForNoRole("alertdialog", "Sebagian check-in belum tersimpan");
+      s.check("still signed in after cancelling", (await page.text()).includes("Masuk sebagai"));
     });
 
     await s.step("back online: the check-in syncs by itself and the waiting count disappears", async () => {
@@ -80,11 +80,11 @@ export async function run(s, ctx) {
       await eventually(async () => (await serverEntries(dev.userId)).some((r) => r.note === "e2e-offline-note"), { timeout: 60_000, message: "the offline check-in on the server" });
       const secs = ((Date.now() - t0) / 1000).toFixed(1);
       s.check(`reached the server ${secs} s after reconnecting`, true);
-      await page.waitFor(`!/waiting to sync/.test(document.body.innerText)`, { message: "pending pill gone" });
+      await page.waitFor(`!/menunggu disinkronkan/.test(document.body.innerText)`, { message: "pending pill gone" });
       s.check("waiting count cleared", true);
-      await openTab(page, "Settings");
-      await page.waitForText("Up to date");
-      s.check("Settings reads 'Up to date'", true);
+      await openTab(page, "Pengaturan");
+      await page.waitForText("Sudah terbaru");
+      s.check("Settings reads 'Sudah terbaru' (up to date)", true);
       await s.shot(page, "04-back-online-synced");
     });
   } finally {

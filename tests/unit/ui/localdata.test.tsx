@@ -20,7 +20,7 @@ describe("'Upload N check-ins?' (PR-06)", () => {
 
   it("asks with the number of check-ins and does nothing until the user answers", async () => {
     renderWithStore(<LocalDataDialog open onClose={() => {}} />);
-    expect(await screen.findByRole("dialog", { name: "Upload 132 check-ins from this device to your account?" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: tpl(t.uploadTitle, { count: "132 check-in" }) })).toBeInTheDocument();
     expect(fn.uploadLocalData).not.toHaveBeenCalled();
   });
 
@@ -87,6 +87,6 @@ describe("'Upload N check-ins?' (PR-06)", () => {
     fn.localDataCount.mockResolvedValue(132);
     renderWithStore(<LocalDataDialog open onClose={() => {}} />);
     expect(await screen.findByRole("dialog", { name: "Unggah 132 check-in dari perangkat ini ke akunmu?" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: stringsFor("id", "local").notNow })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: stringsFor("local").notNow })).toBeInTheDocument();
   });
 });

@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { capitalize, word } from "../../../src/i18n";
 import EntryRow from "../../../src/views/EntryRow";
 import { at, entry } from "../helpers";
 import { fake, fn } from "./fakeLib";
@@ -21,8 +22,8 @@ const row = () => <ul><EntryRow e={e} /></ul>;
 describe("EntryRow", () => {
   it("shows the mood, emotions, activities and note", () => {
     renderWithStore(row());
-    expect(screen.getByText(t.good)).toBeInTheDocument();
-    expect(screen.getByText(/calm/)).toBeInTheDocument();
+    expect(screen.getByText(capitalize(t.good))).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(word("calm")))).toBeInTheDocument();
     expect(screen.getByText("fine")).toBeInTheDocument();
   });
 

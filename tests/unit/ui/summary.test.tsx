@@ -1,7 +1,7 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { STRINGS, tpl } from "../../../src/i18n";
+import { STRINGS, tpl, word } from "../../../src/i18n";
 import { emotionCounts, stats } from "../../../src/stats";
 import Insights from "../../../src/views/Insights";
 import Summary from "../../../src/views/Summary";
@@ -86,7 +86,7 @@ describe("Printable summary (P1)", () => {
     const emo = emotionCounts(week);
     const list = screen.getByRole("heading", { name: t.summaryTopEmotions }).parentElement!;
     expect(within(list).getAllByRole("listitem")).toHaveLength(emo.top.length);
-    expect(within(list).getByText(/sad/i).textContent).toMatch(/2/);
+    expect(within(list).getByText(new RegExp(word("sad"), "i")).textContent).toMatch(/2/);
     const quads = screen.getByRole("heading", { name: t.summaryQuadrants }).parentElement!;
     expect(within(quads).getByText(t.quad.red).closest("li")!.textContent).toContain(String(emo.quadrants.red));
   });
@@ -119,8 +119,8 @@ describe("Printable summary (P1)", () => {
     fake.prefs.set((p) => ({ ...p, lang: "id" }));
     renderWithStore(<Summary />);
     expect(screen.getByText(/bukan rekam medis/)).toBeInTheDocument();
-    expect(screen.getByText(STRINGS.id.summaryCheckins)).toBeInTheDocument();
-    expect(tpl(STRINGS.id.summaryFooter, { date: "x" })).toMatch(/Rasa/);
+    expect(screen.getByText(STRINGS.summaryCheckins)).toBeInTheDocument();
+    expect(tpl(STRINGS.summaryFooter, { date: "x" })).toMatch(/Rasa/);
   });
 });
 

@@ -1,3 +1,4 @@
+import { LOCALE } from "../i18n";
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useEntries } from "../lib/data";
 import { dayKey } from "../lib/db";
@@ -10,7 +11,7 @@ type Cell = { m: number; d: number };
 const daysIn = (year: number, m: number) => new Date(year, m + 1, 0).getDate();
 
 export default function History() {
-  const { t, lang } = useStore();
+  const { t } = useStore();
   const { ready, entries } = useEntries();
   const thisYear = new Date().getFullYear();
   const years = useMemo(() => {
@@ -23,8 +24,8 @@ export default function History() {
   const [roving, setRoving] = useState<Cell | null>(null);
   const cells = useRef(new Map<string, HTMLButtonElement>());
   const days = useMemo(() => byDay(entries), [entries]);
-  const months = Array.from({ length: 12 }, (_, m) => new Date(year, m, 1).toLocaleDateString(lang, { month: "narrow" }));
-  const monthNames = Array.from({ length: 12 }, (_, m) => new Date(year, m, 1).toLocaleDateString(lang, { month: "long" }));
+  const months = Array.from({ length: 12 }, (_, m) => new Date(year, m, 1).toLocaleDateString(LOCALE, { month: "narrow" }));
+  const monthNames = Array.from({ length: 12 }, (_, m) => new Date(year, m, 1).toLocaleDateString(LOCALE, { month: "long" }));
   const today = dayKey(Date.now());
 
   // The grid is one tab stop; arrow keys move between days (down/up) and months (right/left).
@@ -54,6 +55,16 @@ export default function History() {
   }
 
   const shown = picked ? entries.filter((e) => dayKey(e.ts) === picked).reverse() : entries.slice(-30).reverse();
+  // The list reads by day: one date heading per day instead of the same date on every row.
+  const groups: { key: string; items: typeof shown }[] = [];
+  for (const e of shown) {
+    const key = dayKey(e.ts);
+    if (groups.at(-1)?.key === key) groups.at(-1)!.items.push(e);
+    else groups.push({ key, items: [e] });
+  }
+  const dayHeading = (k: string) => new Date(`${k}T12:00`).toLocaleDateString(LOCALE, {
+    weekday: "long", day: "numeric", month: "long", ...(k.startsWith(String(thisYear)) ? {} : { year: "numeric" }),
+  });
 
   return (
     <>
@@ -82,7 +93,7 @@ export default function History() {
                   if (date.getMonth() !== m) return <span key={m} className="pixel void" role="gridcell" aria-hidden="true" />;
                   const k = dayKey(date);
                   const day = days.get(k);
-                  const label = `${date.toLocaleDateString(lang, { day: "numeric", month: "long" })}${day ? `: ${t[moodOf(day.avg).key as keyof typeof t] as string}` : ""}`;
+                  const label = `${date.toLocaleDateString(LOCALE, { day: "numeric", month: "long" })}${day ? `: ${t[moodOf(day.avg).key as keyof typeof t] as string}` : ""}`;
                   const cell = { m, d: d + 1 };
                   return (
                     <button key={m} role="gridcell" aria-label={label} title={label} aria-disabled={day ? undefined : true} aria-selected={k === picked}
@@ -101,8 +112,15 @@ export default function History() {
       </section>
 
       <section className="card">
-        <h2>{picked ? new Date(picked + "T12:00").toLocaleDateString(lang, { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : t.history}</h2>
-        {!ready ? <p className="muted">{t.loading}</p> : shown.length === 0 ? <p className="muted">{t.noData}</p> : <ul className="entries">{shown.map((e) => <EntryRow key={e.id} e={e} showDate />)}</ul>}
+        <h2>{picked ? new Date(picked + "T12:00").toLocaleDateString(LOCALE, { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : t.history}</h2>
+        {!ready ? <p className="muted">{t.loading}</p> : shown.length === 0 ? <p className="muted">{t.noData}</p> : picked ? (
+          <ul className="entries">{shown.map((e) => <EntryRow key={e.id} e={e} />)}</ul>
+        ) : groups.map((g) => (
+          <section key={g.key} className="day-group" aria-labelledby={`day-${g.key}`}>
+            <h3 id={`day-${g.key}`} className="day-head">{dayHeading(g.key)}</h3>
+            <ul className="entries">{g.items.map((e) => <EntryRow key={e.id} e={e} />)}</ul>
+          </section>
+        ))}
       </section>
     </>
   );

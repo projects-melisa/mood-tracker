@@ -9,7 +9,7 @@ import PrivacyLink from "./PrivacyLink";
  * server before "Agree and sync" (PR-01); "Keep on this device only" keeps the whole app usable (PR-03).
  */
 export default function Consent({ onDone }: { onDone: (result: "agreed" | "declined") => void }) {
-  const { t, lang } = useStore();
+  const { t } = useStore();
   const auth = useAuth();
   const [age, setAge] = useState(false);
   const [agree, setAgree] = useState(false);
@@ -24,7 +24,7 @@ export default function Consent({ onDone }: { onDone: (result: "agreed" | "decli
   async function accept() {
     setBusy(true); setError(null);
     try {
-      await giveConsent({ locale: lang, ageConfirmed: age });
+      await giveConsent({ locale: "id", ageConfirmed: age });
       onDone("agreed");
     } catch (e) {
       setError(accountMessage(t, e));

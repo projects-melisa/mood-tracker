@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { tpl, word, type Lang } from "../i18n";
+import { tpl, word } from "../i18n";
 import { useAuth } from "../lib/auth";
 import { importFile, useEntries, wipeDevice } from "../lib/data";
 import { usePrefs } from "../lib/prefs";
@@ -7,12 +7,13 @@ import { disablePush, enablePush, isIos, isStandalone, pushState, testPush, type
 import { useStore } from "../store";
 import Account from "./Account";
 import { ConfirmDialog } from "./Dialog";
+import { Icon } from "./Icon";
 import { dataMessage, pushMessage } from "./errors";
 import { saveExport } from "./exportFiles";
 import PrivacyLink from "./PrivacyLink";
 
 export default function Settings() {
-  const { t, lang } = useStore();
+  const { t } = useStore();
   const [prefs, setPrefs] = usePrefs();
   const { entries } = useEntries();
   const auth = useAuth();
@@ -107,12 +108,12 @@ export default function Settings() {
             <div key={i} className="time">
               <input type="time" value={time} aria-label={`${t.reminders} ${i + 1}`} onChange={(e) => e.target.value && setTime(i, e.target.value)} />
               {prefs.reminderTimes.length > 1 && (
-                <button className="icon-btn" aria-label={`${t.remove} ${time}`} onClick={() => setPrefs({ reminderTimes: prefs.reminderTimes.filter((_, j) => j !== i) })}>×</button>
+                <button className="icon-btn" aria-label={`${t.remove} ${time}`} onClick={() => setPrefs({ reminderTimes: prefs.reminderTimes.filter((_, j) => j !== i) })}><Icon name="close" /></button>
               )}
             </div>
           ))}
           {prefs.reminderTimes.length < 6 && (
-            <button className="btn ghost small" onClick={() => setPrefs({ reminderTimes: [...prefs.reminderTimes, "12:30"] })}>+ {t.addTime}</button>
+            <button className="btn ghost small with-icon" onClick={() => setPrefs({ reminderTimes: [...prefs.reminderTimes, "12:30"] })}><Icon name="plus" />{t.addTime}</button>
           )}
         </div>
         <label className="check">
@@ -140,7 +141,7 @@ export default function Settings() {
 
       <section className="card">
         <h2>{t.install}</h2>
-        {isStandalone() ? <p className="muted">✓ {t.installed}</p> : (
+        {isStandalone() ? <p className="muted with-icon"><Icon name="check" />{t.installed}</p> : (
           <>
             <p className="hint">{t.installHint}</p>
             {canInstall ? (
@@ -151,11 +152,8 @@ export default function Settings() {
       </section>
 
       <section className="card">
-        <h2>{t.language} · {t.theme}</h2>
+        <h2>{t.theme}</h2>
         <div className="seg">
-          {(["en", "id"] as Lang[]).map((l) => <button key={l} lang={l} aria-pressed={prefs.lang === l} className={prefs.lang === l ? "on" : ""} onClick={() => setPrefs({ lang: l })}>{l === "en" ? "English" : "Bahasa Indonesia"}</button>)}
-        </div>
-        <div className="seg mt">
           {(["auto", "light", "dark"] as const).map((th) => (
             <button key={th} aria-pressed={prefs.theme === th} className={prefs.theme === th ? "on" : ""} onClick={() => setPrefs({ theme: th })}>
               {{ auto: t.themeAuto, light: t.themeLight, dark: t.themeDark }[th]}
@@ -169,8 +167,8 @@ export default function Settings() {
         <div className="chips">
           {prefs.tags.map((tag) => (
             <span key={tag.id} className="chip static">
-              {tag.icon} {word(lang, tag.label)}
-              <button className="chip-x" aria-label={`${t.remove} ${word(lang, tag.label)}`} onClick={() => setPrefs({ tags: prefs.tags.filter((x) => x.id !== tag.id) })}>×</button>
+              {tag.icon} {word(tag.label)}
+              <button className="chip-x" aria-label={`${t.remove} ${word(tag.label)}`} onClick={() => setPrefs({ tags: prefs.tags.filter((x) => x.id !== tag.id) })}><Icon name="close" /></button>
             </span>
           ))}
         </div>

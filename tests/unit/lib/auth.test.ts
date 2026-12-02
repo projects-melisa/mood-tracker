@@ -1063,10 +1063,10 @@ describe("settings are merged field by field (review G2, D21)", () => {
   const prefsModule = () => import("../../../src/lib/prefs");
 
   it("a device that only changed the language leaves the account's times, skip and tags alone (P11)", async () => {
-    seed({ lang: "en" });
-    (await prefsModule()).setPrefs({ lang: "id" });
+    seed({ lang: "id" });
+    (await prefsModule()).setPrefs({ lang: "en" });
     await upload();
-    expect(settings().lang).toBe("id");
+    expect(settings().lang).toBe("en");
     expect(settings().reminder_times).toEqual(["21:00"]);
     expect(settings().skip_if_logged).toBe(false);
     expect(tagIds()).toEqual(["server-tag"]);
@@ -1153,20 +1153,20 @@ describe("consent that does not touch the account's settings (review N-fake, P4c
   });
 
   it("giving consent again for an account that has settings merges: the field the device chose goes up, the account's others stay", async () => {
-    server.seedSettings({ lang: "en", tz: "UTC", reminder_times: ["21:00"], skip_if_logged: false, tags: [{ id: "server-tag", label: "Server tag", icon: "", group: "health" }], client_updated_at: "2026-11-01T00:00:00.000Z" });
+    server.seedSettings({ lang: "id", tz: "UTC", reminder_times: ["21:00"], skip_if_logged: false, tags: [{ id: "server-tag", label: "Server tag", icon: "", group: "health" }], client_updated_at: "2026-11-01T00:00:00.000Z" });
     server.state.consents.push(consentRow(0));
     await db.setMeta("ownerId", ME.id);
-    (await import("../../../src/lib/prefs")).setPrefs({ lang: "id" });
+    (await import("../../../src/lib/prefs")).setPrefs({ lang: "en" });
     await signedIn();
     expect(auth.getAuthState().consent).toBe("outdated");
     await auth.giveConsent({ locale: "en", ageConfirmed: true });
     const row = server.state.settings!;
-    expect(row.lang).toBe("id");
+    expect(row.lang).toBe("en");
     expect(row.reminder_times).toEqual(["21:00"]);
     expect(row.skip_if_logged).toBe(false);
     expect(row.tags.map((t) => t.id)).toEqual(["server-tag"]);
     const prefs = JSON.parse(localStorage.getItem("rasa.prefs") ?? "{}") as { lang?: string; reminderTimes?: string[] };
-    expect(prefs).toMatchObject({ lang: "id", reminderTimes: ["21:00"] });
+    expect(prefs).toMatchObject({ lang: "en", reminderTimes: ["21:00"] });
   });
 
   it("a device that changed its settings sends them with their own stamp", async () => {

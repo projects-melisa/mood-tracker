@@ -17,7 +17,7 @@ import { AccountError } from "../../../src/lib/auth";
 import Consent from "../../../src/views/Consent";
 
 const age = () => screen.getByRole("checkbox", { name: t.consentAge });
-const agree = () => screen.getByRole("checkbox", { name: /I agree that Rasa stores and syncs/ });
+const agree = () => screen.getByRole("checkbox", { name: /Saya setuju Rasa menyimpan dan menyinkronkan/ });
 const accept = () => screen.getByRole("button", { name: t.consentAccept });
 
 describe("Consent screen (PR-03, PR-04, PR-08)", () => {
@@ -66,7 +66,7 @@ describe("Consent screen (PR-03, PR-04, PR-08)", () => {
     const onDone = vi.fn();
     renderWithStore(<Consent onDone={onDone} />);
     await user.click(age()); await user.click(agree()); await user.click(accept());
-    expect(fn.giveConsent).toHaveBeenCalledWith({ locale: "en", ageConfirmed: true });
+    expect(fn.giveConsent).toHaveBeenCalledWith({ locale: "id", ageConfirmed: true });
     await waitFor(() => expect(onDone).toHaveBeenCalledWith("agreed"));
   });
 
@@ -99,7 +99,7 @@ describe("Consent screen (PR-03, PR-04, PR-08)", () => {
 
   it("is in Indonesian for an Indonesian user, with the consent text of the notice", async () => {
     fake.prefs.set((p) => ({ ...p, lang: "id" }));
-    const id = stringsFor("id", "local");
+    const id = stringsFor("local");
     renderWithStore(<Consent onDone={() => {}} />);
     expect(screen.getByRole("heading", { name: id.consentTitle })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("checkbox", { name: id.consentAge }));

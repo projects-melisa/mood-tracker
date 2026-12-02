@@ -1,10 +1,18 @@
-// Helpers that know about Rasa's own screens and storage. Selectors are roles and visible labels (English UI).
+// Helpers that know about Rasa's own screens and storage. Selectors are roles and visible labels (the UI is Indonesian only, src/i18n.ts).
 import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sleep } from "./cdp.mjs";
 
-export const GREETING = /^Good (morning|afternoon|evening)$/;
+export const GREETING = /^Selamat (pagi|siang|malam)$/;
+
+// Stored values are English keys and numbers; the form shows them in Indonesian (src/i18n.ts: awful..great, energyLow..energyHigh, EMOTION_ID).
+export const MOOD_LABEL = { awful: "buruk sekali", bad: "kurang baik", okay: "biasa", good: "baik", great: "sangat baik" };
+export const ENERGY_LABEL = { 1: "Rendah", 2: "Sedang", 3: "Tinggi" };
+// Only the emotion and activity keys the scenarios use; add a word here (copied from EMOTION_ID) before using it.
+const WORD = { calm: "tenang", anxious: "cemas", excited: "bersemangat", exercise: "olahraga" };
+const label = (table, key, what) => { if (!(key in table)) throw new Error(`no Indonesian label for ${what} "${key}" in tests/e2e/lib/app.mjs`); return table[key]; };
+export const word = (key) => label(WORD, key, "word");
 
 /** Live and deleted rows of the local IndexedDB "rasa", read the way the app stores them (no personal data is logged by callers). */
 export const idbRows = (page, store = "entries") => page.eval(`new Promise((resolve, reject) => {
@@ -37,28 +45,29 @@ export async function openTab(page, name) {
   await page.waitFor(`document.querySelector("main h1")?.innerText.length > 0`);
 }
 
-/** Fills and saves one check-in on the Today screen. Returns once it is stored and the form has reset (the toast of an earlier save may still be on screen, so it is not used as the signal). */
+/** Fills and saves one check-in on the Today screen. `mood`, `energy` (1-3), `emotions` and `tags` are the stored keys; the labels are looked up here.
+ * Returns once it is stored and the form has reset (the toast of an earlier save may still be on screen, so it is not used as the signal). */
 export async function checkIn(page, { mood, energy, emotions = [], tags = [], note, when, expectSaved = true }) {
   const before = (await liveEntries(page)).length;
-  await page.click("radio", mood);
-  if (energy) await page.click("radio", energy);
-  for (const e of emotions) await page.click("button", e);
-  for (const t of tags) await page.click("button", t);
-  if (note) await page.type("Note", note);
-  if (when) await page.setValue("When", when);
-  await page.click("button", /^Save check-in$/);
+  await page.click("radio", label(MOOD_LABEL, mood, "mood"));
+  if (energy) await page.click("radio", label(ENERGY_LABEL, energy, "energy"));
+  for (const e of emotions) await page.click("button", word(e));
+  for (const t of tags) await page.click("button", word(t));
+  if (note) await page.type("Catatan", note);
+  if (when) await page.setValue("Kapan", when);
+  await page.click("button", /^Simpan check-in$/);
   if (!expectSaved) return;
   await eventually(async () => (await liveEntries(page)).length === before + 1, { timeout: 10_000, interval: 100, message: "the check-in to be stored" });
-  await page.waitFor(`[...document.querySelectorAll('input[name=mood]')].every((i) => !i.checked) && /Saved/.test(document.querySelector(".toast")?.innerText ?? "")`, { message: "form reset and Saved toast" });
+  await page.waitFor(`[...document.querySelectorAll('input[name=mood]')].every((i) => !i.checked) && /Tersimpan/.test(document.querySelector(".toast")?.innerText ?? "")`, { message: "form reset and the Tersimpan (saved) toast" });
 }
 
 /** Types the 8-digit code on the sign-in form. The request that would send the email is answered locally (see mockOtpRequests). */
 export async function signInWithCode(page, email, code) {
-  await page.type("Email address", email);
-  await page.click("button", "Send me a code");
-  await page.waitForRole("button", "Sign in");
-  await page.type(/^8-digit code$/, code);
-  await page.click("button", "Sign in");
+  await page.type("Alamat email", email);
+  await page.click("button", "Kirim kode");
+  await page.waitForRole("button", "Masuk");
+  await page.type(/^Kode 8 digit$/, code);
+  await page.click("button", "Masuk");
 }
 
 export function downloadDir() { return mkdtempSync(join(tmpdir(), "rasa-e2e-dl-")); }
@@ -91,12 +100,12 @@ export const serverCounts = async (userId) => {
 };
 export const serverEntries = (userId) => rowsOf("entries", userId, "id, mood, note, deleted_at");
 
-/** Accepts the consent screen: both boxes, then "Agree and sync". */
+/** Accepts the consent screen: both boxes, then "Setuju dan sinkronkan" (agree and sync). */
 export async function agreeToSync(page) {
-  await page.waitForRole("heading", "Sync your check-ins?");
-  await page.click("checkbox", "I'm 18 or older.");
-  await page.click("checkbox", /^I agree that Rasa stores and syncs/);
-  await page.click("button", "Agree and sync");
+  await page.waitForRole("heading", "Sinkronkan check-in-mu?");
+  await page.click("checkbox", "Saya berusia 18 tahun atau lebih.");
+  await page.click("checkbox", /^Saya setuju Rasa menyimpan dan menyinkronkan/);
+  await page.click("button", "Setuju dan sinkronkan");
 }
 
 /** A new simulated device. `how`: "code" types the 8-digit code on the form, "link" opens the token_hash link. Returns after the account is signed in. */
@@ -107,7 +116,7 @@ export async function signInOnNewDevice(ctx, { email = randomEmail(), how = "cod
   for (let i = 1; i <= seedLocal; i++) await checkIn(page, { mood: "okay", note: `${notePrefix}-local-${i}` });
   const mat = await signInMaterial(email);
   if (how === "code") {
-    await openTab(page, "Settings");
+    await openTab(page, "Pengaturan");
     await signInWithCode(page, email, mat.code);
   } else {
     await page.goto(`${ctx.origin}/?auth=link&token_hash=${encodeURIComponent(mat.tokenHash)}&type=email`);
@@ -121,13 +130,13 @@ export async function setUpAccount(ctx, { seedLocal = 0, how = "link", grant = [
   const dev = await signInOnNewDevice(ctx, { how, grant, seedLocal, notePrefix, email, defaultContext });
   await agreeToSync(dev.page);
   if (seedLocal > 0) {
-    await dev.page.waitForRole("dialog", new RegExp(`^Upload ${seedLocal} check-ins? from this device`));
-    await dev.page.click("button", "Upload");
+    await dev.page.waitForRole("dialog", new RegExp(`^Unggah ${seedLocal} check-in dari perangkat ini`));
+    await dev.page.click("button", "Unggah");
     await eventually(async () => (await serverEntries(dev.userId)).length === seedLocal, { message: `${seedLocal} entries on the server` });
   } else {
     await eventually(async () => (await serverCounts(dev.userId)).consents === 1, { message: "consent stored" });
   }
-  await dev.page.waitFor(`!document.body.innerText.includes("Sync your check-ins?")`);
+  await dev.page.waitFor(`!document.body.innerText.includes("Sinkronkan check-in-mu?")`);
   return dev;
 }
 

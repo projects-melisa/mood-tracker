@@ -12,8 +12,8 @@ beforeEach(async () => { await wipeLocal(); requestSync.mockClear(); });
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
 describe("getPrefs", () => {
-  it("returns the defaults on a fresh device: language from the browser, one reminder at 20:00, skip if logged", () => {
-    expect(getPrefs()).toEqual({ lang: "en", theme: "auto", tags: DEFAULT_TAGS, reminderTimes: ["20:00"], skipIfLogged: true });
+  it("returns the defaults on a fresh device: one reminder at 20:00, skip if logged", () => {
+    expect(getPrefs()).toEqual({ lang: "id", theme: "auto", tags: DEFAULT_TAGS, reminderTimes: ["20:00"], skipIfLogged: true });
   });
 
   it("reads what the old app stored under the same key", () => {
@@ -35,7 +35,7 @@ describe("getPrefs", () => {
 
   it("replaces malformed fields one by one instead of trusting them", () => {
     localStorage.setItem("rasa.prefs", JSON.stringify({ lang: "fr", theme: "neon", tags: [{ id: "x" }, 3], reminderTimes: ["25:99", 4], skipIfLogged: "yes" }));
-    expect(getPrefs()).toEqual({ lang: "en", theme: "auto", tags: [], reminderTimes: ["20:00"], skipIfLogged: true });
+    expect(getPrefs()).toEqual({ lang: "id", theme: "auto", tags: [], reminderTimes: ["20:00"], skipIfLogged: true });
   });
 
   it("returns the same object until something changes (safe for useSyncExternalStore)", () => {
@@ -45,14 +45,14 @@ describe("getPrefs", () => {
 
 describe("setPrefs", () => {
   it("merges the patch, persists it under rasa.prefs, and keeps the other fields", () => {
-    setPrefs({ lang: "id" });
-    expect(JSON.parse(localStorage.getItem("rasa.prefs")!)).toMatchObject({ lang: "id", theme: "auto", reminderTimes: ["20:00"] });
-    expect(getPrefs().lang).toBe("id");
+    setPrefs({ lang: "en" });
+    expect(JSON.parse(localStorage.getItem("rasa.prefs")!)).toMatchObject({ lang: "en", theme: "auto", reminderTimes: ["20:00"] });
+    expect(getPrefs().lang).toBe("en");
   });
 
   it("ignores invalid values in the patch", () => {
     setPrefs({ reminderTimes: ["7pm"], lang: "xx" as never });
-    expect(getPrefs()).toMatchObject({ lang: "en", reminderTimes: ["20:00"] });
+    expect(getPrefs()).toMatchObject({ lang: "id", reminderTimes: ["20:00"] });
     expect(requestSync).not.toHaveBeenCalled();
   });
 
@@ -65,7 +65,7 @@ describe("setPrefs", () => {
   });
 
   it.each([
-    ["lang", { lang: "id" as const }], ["tags", { tags: DEFAULT_TAGS.slice(1) }],
+    ["lang", { lang: "en" as const }], ["tags", { tags: DEFAULT_TAGS.slice(1) }],
     ["skipIfLogged", { skipIfLogged: false }], ["reminderTimes", { reminderTimes: ["06:00", "18:00"] }],
   ])("%s is a synced field", async (_n, patch) => {
     setPrefs(patch);
@@ -101,8 +101,8 @@ describe("setPrefs", () => {
     vi.resetModules(); // the in-memory fallback is module state; keep it away from the other tests
     const fresh = await import("../../../src/lib/prefs");
     const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("full", "QuotaExceededError"); });
-    fresh.setPrefs({ lang: "id" });
-    expect(fresh.getPrefs().lang).toBe("id");
+    fresh.setPrefs({ lang: "en" });
+    expect(fresh.getPrefs().lang).toBe("en");
     spy.mockRestore();
   });
 });
@@ -110,9 +110,9 @@ describe("setPrefs", () => {
 describe("usePrefs", () => {
   it("returns the prefs and a setter, and re-renders when the prefs change", () => {
     const { result } = renderHook(() => usePrefs());
-    expect(result.current[0].lang).toBe("en");
-    act(() => result.current[1]({ lang: "id" }));
     expect(result.current[0].lang).toBe("id");
+    act(() => result.current[1]({ lang: "en" }));
+    expect(result.current[0].lang).toBe("en");
   });
 
   it("re-renders when another module (sync) rewrites the stored prefs, or another tab does", () => {

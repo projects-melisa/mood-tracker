@@ -1,6 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { word } from "../../../src/i18n";
 import CheckIn from "../../../src/views/CheckIn";
 import { at, entry } from "../helpers";
 import { fake, fn } from "./fakeLib";
@@ -73,8 +74,8 @@ describe("CheckIn: new entry", () => {
 
     await user.click(mood(t.great));
     await user.click(screen.getByRole("radio", { name: t.energyHigh }));
-    await user.click(screen.getByRole("button", { name: "excited" }));
-    await user.click(screen.getByRole("button", { name: /exercise/ }));
+    await user.click(screen.getByRole("button", { name: word("excited") }));
+    await user.click(screen.getByRole("button", { name: new RegExp(word("exercise")) }));
     await user.type(screen.getByRole("textbox", { name: t.note }), "  ran 5k  ");
     await user.click(save());
 
@@ -86,7 +87,7 @@ describe("CheckIn: new entry", () => {
     const user = userEvent.setup();
     renderWithStore(<CheckIn />);
     await user.click(mood(t.okay));
-    const calm = screen.getByRole("button", { name: "calm" });
+    const calm = screen.getByRole("button", { name: word("calm") });
     await user.click(calm);
     expect(calm).toHaveAttribute("aria-pressed", "true");
     await user.click(calm);
@@ -106,9 +107,9 @@ describe("CheckIn: new entry", () => {
     renderWithStore(<CheckIn />);
     await user.click(mood(t.great));
     await user.click(screen.getByRole("radio", { name: t.energyHigh })); // pleasant + high energy = yellow
-    expect(screen.getByRole("button", { name: "excited" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "sad" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "calm" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: word("excited") })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: word("sad") })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: word("calm") })).not.toBeInTheDocument();
   });
 
   it("two check-ins are two saveEntry calls", async () => {
@@ -150,7 +151,7 @@ describe("CheckIn: editing", () => {
 
     expect(mood(t.bad)).toBeChecked();
     expect(screen.getByRole("textbox", { name: t.note })).toHaveValue("meh");
-    expect(screen.getByRole("button", { name: "tired" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: word("tired") })).toHaveAttribute("aria-pressed", "true");
 
     await user.click(mood(t.good));
     await user.clear(screen.getByRole("textbox", { name: t.note }));

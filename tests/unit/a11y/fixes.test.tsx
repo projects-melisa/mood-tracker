@@ -6,7 +6,6 @@ import App from "../../../src/App";
 import { stringsFor, tpl } from "../../../src/i18n";
 import { OTP_LENGTH } from "../../../src/lib/internal";
 import Account from "../../../src/views/Account";
-import Privacy from "../../../src/views/Privacy";
 import Settings from "../../../src/views/Settings";
 import Summary from "../../../src/views/Summary";
 import Today from "../../../src/views/Today";
@@ -20,7 +19,7 @@ vi.mock("../../../src/lib/auth", async () => (await import("../ui/fakeLib")).aut
 vi.mock("../../../src/lib/sync", async () => (await import("../ui/fakeLib")).syncModule());
 vi.mock("../../../src/lib/push", async () => (await import("../ui/fakeLib")).pushModule());
 
-const ta = stringsFor("en", "account");
+const ta = stringsFor("account");
 
 beforeEach(() => {
   fake.reset();
@@ -99,7 +98,7 @@ describe("4.1.3 Status messages reach a screen reader without moving focus", () 
     act(() => { window.dispatchEvent(new Event("offline")); });
     expect(within(region).getByText(ta.offline)).toBeInTheDocument();
     act(() => { fake.sync.set((s) => ({ ...s, pending: 2 })); });
-    const pill = within(bar).getByText(tpl(ta.pendingSync, { count: "2 check-ins" }));
+    const pill = within(bar).getByText(tpl(ta.pendingSync, { count: "2 check-in" }));
     expect(region.contains(pill)).toBe(false);
     expect(pill.closest("[role=status], [aria-live]")).toBeNull();
     expect(bar.querySelector("[role=status]")).toBe(region);
@@ -187,7 +186,7 @@ describe("2.4.2 Page Titled and 2.4.3 Focus Order: moving to another screen", ()
   it("follows the language: the title is in Indonesian after switching", () => {
     fake.prefs.set((p) => ({ ...p, lang: "id" }));
     render(<App />);
-    expect(document.title).toBe(`${stringsFor("id", "local").today} · Rasa`);
+    expect(document.title).toBe(`${stringsFor("local").today} · Rasa`);
   });
 
   it("moves focus to the new screen's heading when a tab is chosen, so Tab continues from the content", async () => {
@@ -235,16 +234,10 @@ describe("2.4.2 Page Titled and 2.4.3 Focus Order: moving to another screen", ()
   });
 });
 
-describe("3.1.2 Language of Parts", () => {
-  it("marks each language name in the language switch with its own language", () => {
-    fake.prefs.set((p) => ({ ...p, lang: "id" }));
-    const { unmount } = renderWithStore(<Settings />);
-    expect(screen.getByRole("button", { name: "English" })).toHaveAttribute("lang", "en");
-    expect(screen.getByRole("button", { name: "Bahasa Indonesia" })).toHaveAttribute("lang", "id");
-    unmount();
-    renderWithStore(<Privacy />);
-    expect(screen.getByRole("button", { name: "English" })).toHaveAttribute("lang", "en");
-    expect(screen.getByRole("button", { name: "Bahasa Indonesia" })).toHaveAttribute("lang", "id");
+describe("3.1.1 Language of Page", () => {
+  it("the page is declared Indonesian, the only language of the UI", async () => {
+    const html = (await import("node:fs")).readFileSync("index.html", "utf8");
+    expect(html).toMatch(/<html lang="id">/);
   });
 });
 

@@ -1,5 +1,6 @@
 import { exportJson } from "../lib/data";
 import { dayKey, type ExportV2 } from "../lib/db";
+import { STRINGS, word } from "../i18n";
 import { MOODS } from "../moods";
 
 function download(name: string, text: string, type: string) {
@@ -18,11 +19,14 @@ const csvCell = (raw: string) => {
 
 export function toCsv(data: ExportV2): string {
   const tagName = new Map(data.settings.tags.map((x) => [x.id, x.label]));
-  const rows = [["date", "time", "mood", "mood_label", "energy", "emotions", "activities", "note"]];
+  // Read by people in a spreadsheet, so headers and words are Indonesian. The JSON export keeps the stored (English) keys.
+  const t = STRINGS;
+  const energy = [t.energyLow, t.energyMid, t.energyHigh].map((s) => s.toLowerCase());
+  const rows = [["tanggal", "jam", "mood", "label_mood", "energi", "emosi", "aktivitas", "catatan"]];
   for (const e of data.entries) {
     const d = new Date(e.ts);
-    rows.push([dayKey(d), d.toTimeString().slice(0, 5), String(e.mood), MOODS[e.mood - 1].key, e.energy ? ["low", "medium", "high"][e.energy - 1] : "",
-      e.emotions.join("; "), e.tags.map((id) => tagName.get(id) ?? id).join("; "), e.note]);
+    rows.push([dayKey(d), d.toTimeString().slice(0, 5), String(e.mood), t[MOODS[e.mood - 1].key as "good"], e.energy ? energy[e.energy - 1] : "",
+      e.emotions.map(word).join("; "), e.tags.map((id) => word(tagName.get(id) ?? id)).join("; "), e.note]);
   }
   return rows.map((r) => r.map(csvCell).join(",")).join("\n");
 }

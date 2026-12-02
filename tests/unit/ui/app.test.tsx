@@ -36,18 +36,17 @@ describe("App shell", () => {
     expect(screen.getByRole("navigation", { name: t.mainNav })).toBeInTheDocument();
   });
 
-  it("follows the language and theme preferences on <html>", () => {
-    fake.prefs.set((p) => ({ ...p, lang: "id", theme: "dark" }));
+  it("follows the theme preference on <html>", () => {
+    fake.prefs.set((p) => ({ ...p, theme: "dark" }));
     render(<App />);
-    expect(document.documentElement.lang).toBe("id");
     expect(document.documentElement.dataset.theme).toBe("dark");
-    expect(screen.getByRole("navigation", { name: stringsFor("id", "local").mainNav })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: stringsFor("local").mainNav })).toBeInTheDocument();
   });
 
   it("opens the privacy notice from the URL with nobody signed in (PR-09)", () => {
     history.replaceState(null, "", "/?tab=privacy");
     render(<App />);
-    expect(screen.getByRole("heading", { level: 1, name: "Rasa privacy notice" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Pemberitahuan privasi Rasa" })).toBeInTheDocument();
   });
 
   it("the offline banner says check-ins save on this device, and in account mode that they sync later", () => {
@@ -59,7 +58,7 @@ describe("App shell", () => {
 
     fake.signIn();
     act(() => { window.dispatchEvent(new Event("offline")); });
-    expect(screen.getByText(stringsFor("en", "account").offline)).toBeInTheDocument();
+    expect(screen.getByText(stringsFor("account").offline)).toBeInTheDocument();
     expect(screen.queryByText(/only on this device/i)).not.toBeInTheDocument();
   });
 
@@ -67,9 +66,9 @@ describe("App shell", () => {
     fake.signIn();
     fake.sync.set({ state: "idle", pending: 2, lastSyncedAt: null, errorCode: null, paused: false });
     render(<App />);
-    expect(screen.getByText(tpl(t.pendingSync, { count: "2 check-ins" }))).toBeInTheDocument();
+    expect(screen.getByText(tpl(t.pendingSync, { count: "2 check-in" }))).toBeInTheDocument();
     await userEvent.click(tab(t.history));
-    expect(screen.getByText(tpl(t.pendingSync, { count: "2 check-ins" }))).toBeInTheDocument();
+    expect(screen.getByText(tpl(t.pendingSync, { count: "2 check-in" }))).toBeInTheDocument();
   });
 
   it("shows nothing about syncing when signed out", () => {
@@ -139,8 +138,8 @@ describe("App: events from the data layer", () => {
     fake.prefs.set((p) => ({ ...p, lang: "id" }));
     render(<App />);
     fire(EVENTS.dbError);
-    expect(await screen.findByRole("alert")).toHaveTextContent(stringsFor("id", "local").dbError);
-    expect(stringsFor("id", "local").dbError).toMatch(/perangkat/);
+    expect(await screen.findByRole("alert")).toHaveTextContent(stringsFor("local").dbError);
+    expect(stringsFor("local").dbError).toMatch(/perangkat/);
   });
 });
 
@@ -186,7 +185,7 @@ describe("App: consent screen after the first sign-in", () => {
     fake.signIn({ consent: "none" });
     render(<App />);
     await user.click(screen.getByRole("checkbox", { name: t.consentAge }));
-    await user.click(screen.getByRole("checkbox", { name: /I agree that Rasa stores and syncs/ }));
+    await user.click(screen.getByRole("checkbox", { name: /Saya setuju Rasa menyimpan dan menyinkronkan/ }));
     await user.click(screen.getByRole("button", { name: t.consentAccept }));
     expect(fn.giveConsent).toHaveBeenCalled();
     expect(await screen.findByRole("heading", { name: t.howFeel })).toBeInTheDocument();
@@ -207,7 +206,7 @@ describe("App: 'Upload N check-ins?' after consent (PR-06)", () => {
     const user = userEvent.setup();
     fake.signIn({ localDecision: "pending" });
     render(<App />);
-    const d = await screen.findByRole("dialog", { name: "Upload 132 check-ins from this device to your account?" });
+    const d = await screen.findByRole("dialog", { name: tpl(t.uploadTitle, { count: "132 check-in" }) });
     await user.click(within(d).getByRole("button", { name: t.notNow }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(fn.uploadLocalData).not.toHaveBeenCalled();

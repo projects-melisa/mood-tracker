@@ -1,4 +1,4 @@
-// UI text in English and Indonesian. The app follows the device language, overridable in Settings.
+// UI text. Rasa speaks Indonesian only; `Lang` stays as a data type because stored settings and old exports may say "en".
 // Text that would become untrue once the user has an account (PR-10) lives in the `modes` blocks.
 import type { AuthErrorCode, AccountErrorCode } from "./lib/auth";
 import type { DataErrorCode } from "./lib/data";
@@ -9,225 +9,7 @@ export type Lang = "en" | "id";
 /** local = nothing leaves this device; account = signed in and the user agreed to sync. */
 export type Mode = "local" | "account";
 
-const enBase = {
-  appName: "Rasa", mainNav: "Main", loading: "Loading…", close: "Close", back: "Back", dismiss: "Dismiss",
-  today: "Today", history: "History", insights: "Insights", settings: "Settings",
-  greetMorning: "Good morning", greetAfternoon: "Good afternoon", greetEvening: "Good evening",
-  howFeel: "How are you feeling?",
-  awful: "awful", bad: "bad", okay: "okay", good: "good", great: "great",
-  energy: "Energy", energyLow: "Low", energyMid: "Medium", energyHigh: "High",
-  nameIt: "Name the feeling", nameItHint: "Putting a feeling into words can take some of its edge off.",
-  defButton: "Meaning of {word}", defLabel: "Meaning",
-  whatDoing: "What's been going on?", note: "Note", notePlaceholder: "Anything you want to remember…",
-  when: "When", whenHint: "Now, unless you pick an earlier time to log something from the past.", whenNow: "Set to now",
-  futureError: "Pick a time that isn't in the future.",
-  saveFailed: "Couldn't save your check-in. What you entered is still here, so try again.",
-  save: "Save check-in", saved: "Saved", update: "Save changes", cancel: "Cancel", delete: "Delete",
-  deleteEntryTitle: "Delete this check-in?", deleteEntryBody: "It will be removed from your history.",
-  more: "Add details", less: "Fewer details",
-  todayEntries: "Today's check-ins", none: "No check-ins yet.",
-  streak: "day streak", entries: "check-ins",
-  checkinOne: "1 check-in", checkinMany: "{n} check-ins",
-  yearInPixels: "Year in pixels", noData: "Nothing here yet. Check in a few times and patterns will appear.",
-  avg7: "7-day average", avg30: "30-day average", trend: "Mood over the last 30 days",
-  trendAlt: "Line chart of your average mood per day over the last 30 days",
-  chartValues: "Show the values as a table", colDate: "Date", colMood: "Average mood",
-  weekdayBar: "{day}: average {avg}, {count}",
-  byWeekday: "By day of week", lifts: "Linked with better days", drags: "Linked with harder days",
-  topEmotions: "Feelings you named most", quadrants: "Where your feelings sit",
-  quad: {
-    yellow: "High energy, pleasant", green: "Low energy, pleasant", red: "High energy, unpleasant", blue: "Low energy, unpleasant",
-  },
-  minData: "Needs at least 3 days with and without a tag.",
-  correlationNote: "These are associations in your own data, not causes.",
-
-  reminders: "Reminders", remindersHint: "A gentle push notification at the times you choose.",
-  enable: "Turn on reminders", disable: "Turn off", test: "Send a test", addTime: "Add time",
-  skipIfLogged: "Skip reminders from 12:00 on if I've already checked in today",
-  pushUnsupported: "This browser can't receive push notifications.",
-  pushIosInstall: "On iPhone and iPad, add Rasa to your Home Screen first, then open it from there to turn on reminders.",
-  pushNeedsAccount: "Reminders are sent from our server, so they need an account with sync turned on. Sign in under Account above.",
-  pushDenied: "Notifications are blocked. Allow them in your browser or system settings.",
-  pushOn: "Reminders are on",
-  pushErr: {
-    denied: "Notifications are blocked. Allow them in your browser or system settings.",
-    "needs-account": "Reminders need an account with sync turned on.",
-    consent_required: "Turn on sync first: reminders need your agreement to store settings on our server.",
-    endpoint_not_allowed: "This browser's notification service isn't supported.",
-    subscription_limit: "This account already has reminders on 10 devices. Turn one off first.",
-    rate_limited: "Too many tests. Wait a minute and try again.",
-    offline: "You're offline. Connect to the internet and try again.",
-    server: "Couldn't reach the reminder server.",
-  } satisfies Record<PushErrorCode, string>,
-  install: "Install app", installHint: "Add Rasa to your home screen for one-tap check-ins, offline use and reminders.",
-  installIos: "In Safari, tap Share, then \"Add to Home Screen\".",
-  installed: "Installed",
-  tags: "Activities", addTag: "Add activity", tagName: "Name", tagPlaceholder: "🎸 guitar", remove: "Remove",
-  data: "Your data",
-  exportJson: "Export JSON", exportCsv: "Export CSV", importJson: "Import JSON",
-  importDone: "Imported {imported}, skipped {skipped}.", importTags: "New activities added: {n}.",
-  dataErr: {
-    invalid_file: "That file isn't a Rasa export.",
-    storage_full: "This device is out of storage space.",
-    foreign_data: "That data belongs to another account.",
-  } satisfies Record<DataErrorCode, string>,
-  typeToConfirm: "Type {word} to confirm", deleteWord: "DELETE",
-  language: "Language", theme: "Theme", themeAuto: "Auto", themeLight: "Light", themeDark: "Dark",
-
-  supportTitle: "It's been a heavy stretch",
-  supportBody: "Your recent check-ins have been mostly low. Talking to someone you trust can help, and free support is available right now.",
-  supportLink: "Get help now",
-  about: "Rasa is a self-reflection tool, not a medical device. It doesn't diagnose or treat any condition.",
-  edit: "Edit", moodCount: "check-ins", days: "days",
-  pendingSync: "{count} waiting to sync", offlineSr: "Offline",
-
-  // "Need help now?" panel (P0)
-  helpNow: "Need help now?", helpTitle: "Need help now?",
-  helpIntro: "You don't have to go through this alone. These services are free and open now.",
-  helpHealingName: "Healing119 (Ministry of Health)",
-  helpHealingBody: "Free first-line psychological support, 24 hours a day. You may have to wait for a free line. No sign-up needed.",
-  helpHealingCall: "Call 119 ext. 8", helpHealingHint: "Dial 119, then choose extension 8.",
-  helpWhatsapp: "Chat on WhatsApp via healing119.id",
-  help112Name: "112, emergency", help112Body: "If you or someone else is in immediate danger, call 112, Indonesia's emergency number.",
-  help112Call: "Call 112",
-  helpAbroad: "Not in Indonesia? Find a helpline near you",
-  helpNote: "Rasa is not a crisis service. Nothing you log is sent anywhere when you open this panel.",
-
-  // Strategy suggestions after a hard check-in (P1)
-  tipsTitle: "Something small to try",
-  tipsIntro: "Ideas many people find useful. Take what helps and leave the rest.",
-  tipsDismiss: "Dismiss suggestions",
-  tipsMore: "If it feels like too much, you can get support right now.",
-  tips: {
-    red: [
-      { title: "Slow your breathing", body: "Breathe in through your nose for 4 counts, then out slowly for 6. Repeat a few times." },
-      { title: "Ground yourself", body: "Look around and name 5 things you can see, 4 you can touch and 3 you can hear." },
-      { title: "Put it on paper", body: "Write down what's on your mind, even as a rough list. It doesn't have to make sense." },
-    ],
-    blue: [
-      { title: "Do one small thing", body: "Drink a glass of water, open a window or wash your face. Small steps count." },
-      { title: "Move a little", body: "A short walk or a few stretches can be enough. No need for a full workout." },
-      { title: "Reach out", body: "Send a message to someone you trust, even just to say hi." },
-    ],
-  },
-
-  // Summary (P1)
-  summaryOpen: "Print or share a summary", summaryTitle: "Summary",
-  summaryIntro: "A one-page overview of a period, for yourself or to show someone you choose, such as a doctor or counsellor.",
-  range7: "Last 7 days", range30: "Last 30 days", rangeCustom: "Choose dates", rangeFrom: "From", rangeTo: "To",
-  rangeInvalid: "The start date must be on or before the end date.",
-  includeNotes: "Include my notes", includeNotesHint: "Left out unless you tick this. Notes can be personal.",
-  printSummary: "Print or save as PDF",
-  summaryPeriod: "{from} to {to}",
-  summaryCheckins: "Check-ins", summaryDays: "Days with a check-in", summaryAverage: "Average mood",
-  summaryOutOf: "of {n}", summaryTopEmotions: "Feelings named most", summaryTopTags: "Most used activities",
-  summaryQuadrants: "Where the feelings sit", summaryDaily: "Day by day", summaryNone: "No check-ins in this period.",
-  summaryColMood: "Mood", summaryColCount: "Count",
-  summaryNotes: "Notes", summaryFooter: "Made with Rasa on {date}. A self-reflection summary, not a medical record or an assessment.",
-
-  // Account, sign-in, consent, privacy
-  privacyLink: "Privacy notice", privacyTitle: "Privacy notice", privacyOffline: "This page is part of the app, so you can read it offline.",
-  accountTitle: "Account",
-  accountIntro: "Optional. Sign in with your email to keep your check-ins on all your devices. Without an account, Rasa works on this device only.",
-  accountUnconfigured: "Sign-in isn't available in this version of Rasa. Your check-ins stay on this device.",
-  emailLabel: "Email address", sendCode: "Send me a code", sendingCode: "Sending…",
-  codeSent: "We sent a sign-in email to {email}. Open the link in it, or enter the {n}-digit code below if the email has one.",
-  codeLabel: "{n}-digit code", signIn: "Sign in", signingIn: "Signing in…", resendCode: "Send a new code", otherEmail: "Use a different email",
-  loginEmailNote: "We only use your email to sign you in.",
-  authErr: {
-    invalid_email: "That email address doesn't look right.",
-    rate_limited: "Too many tries. Wait a minute and try again.",
-    invalid_code: "That code isn't right. Check it and try again.",
-    expired: "That code isn't right or has expired. Check it, or ask for a new one.",
-    offline: "You're offline. Connect to the internet to sign in.",
-    unconfigured: "Sign-in isn't available in this version of Rasa.",
-    unknown: "Something went wrong. Try again.",
-  } satisfies Record<AuthErrorCode, string>,
-  accountErr: {
-    offline: "You're offline. Connect to the internet and try again.",
-    pending_changes: "Some check-ins haven't been saved to the server yet.",
-    age_not_confirmed: "Please confirm your age to continue.",
-    server: "Something went wrong on our side. Try again.",
-    delete_incomplete: "We couldn't finish deleting your account. Nothing was left half done, so it is safe to try again.",
-  } satisfies Record<AccountErrorCode, string>,
-
-  consentTitle: "Sync your check-ins?",
-  consentOutdated: "Our privacy notice has changed since you last agreed. Please read it and agree again to keep syncing.",
-  consentIntro: "Rasa can store your check-ins on our server so they're safe and available on all your devices. Your moods and notes are health information, so we need your explicit permission.",
-  consentWhatLabel: "What", consentWhat: "mood, energy, emotion words, activities and notes, with their times.",
-  consentWhyLabel: "Why", consentWhy: "only to keep and sync your journal. No ads, no analytics, never sold.",
-  consentWhereLabel: "Where", consentWhere: "Supabase servers in Singapore, with service providers in the US and EU. See the privacy notice.",
-  consentHowLongLabel: "How long", consentHowLong: "until you delete it, withdraw consent, or delete your account.",
-  consentControlLabel: "Your control", consentControl: "export or delete everything any time in Settings. Withdrawing consent erases your mood data from the server; Rasa keeps working on this device.",
-  consentNotMedical: "Rasa is not a medical device.",
-  consentAge: "I'm 18 or older.",
-  consentAgree: "I agree that Rasa stores and syncs my mood check-ins, which are health data, as described above and in the {link}.",
-  consentAccept: "Agree and sync", consentSaving: "Saving…", consentDecline: "Keep on this device only",
-
-  uploadTitle: "Upload {count} from this device to your account?",
-  uploadBody: "They'll be saved on our server and synced to your other devices, together with this device's activities and reminder times. Nothing is uploaded until you say yes.",
-  upload: "Upload", notNow: "Not now", dontUpload: "Don't upload",
-  discardTitle: "Remove this device's check-ins instead?",
-  discardBody: "They won't be uploaded, and this device will show only what is in your account. This device's activities and reminder times are removed too. Export a copy first if you might want them.",
-  discardConfirm: "Remove from this device", exportCopy: "Export a copy first",
-  foreignTitle: "This device has another account's check-ins",
-  foreignBody: "They stay separate: nothing is merged or uploaded, and that account's activities and reminder times are not carried over. Export a copy, then remove them from this device to continue with this account.",
-  localDataNote: "{count} on this device haven't been uploaded.", handleLocalData: "Choose what to do",
-
-  signedInAs: "Signed in as {email}",
-  syncIdle: "Up to date", syncSyncing: "Syncing…", syncOffline: "Offline. Will sync when you're back online.", syncDisabled: "Sync is off.",
-  syncPaused: "Sync is paused.", syncError: "Sync problem",
-  syncOffNoConsent: "Sync is off, so your check-ins stay on this device.",
-  lastSynced: "Last synced {time}", syncNow: "Sync now", turnOnSync: "Turn on sync",
-  syncErr: {
-    consent_required: "Sync stopped because your agreement is missing or out of date.",
-    auth_expired: "Your session expired. Sign out and sign in again.",
-    server: "The server isn't responding. Rasa will keep trying.",
-    quota: "Sync can't go on right now: this device is out of space, or a storage or rate limit was reached. Free up space or try again later.",
-  } satisfies Record<SyncErrorCode, string>,
-  pauseSync: "Pause sync", resumeSync: "Resume sync",
-  pauseHint: "While paused, nothing is uploaded or downloaded. Your data stays where it is.",
-  signOut: "Sign out", signOutTitle: "Sign out of Rasa?",
-  signOutBody: "You can sign back in any time with your email.",
-  wipeOnSignOut: "Also delete Rasa data on this device", wipeOnSignOutHint: "Recommended on a shared or borrowed device.",
-  pendingTitle: "Some check-ins aren't saved yet",
-  pendingBody: "{count} haven't reached the server. Deleting this device's data would lose them.",
-  exportFirst: "Export first", signOutAnyway: "Sign out anyway",
-  withdraw: "Stop syncing and delete my mood data from the server",
-  withdrawTitle: "Stop syncing and delete your mood data from the server?",
-  withdrawBody: "Your check-ins, tags and notes will be erased from our server now. They stay on this device. Your account stays. Reminders are turned off until you agree again.",
-  withdrawConfirm: "Stop and delete",
-  deleteAccount: "Delete account", deleteAccountTitle: "Delete your Rasa account?",
-  deleteAccountBody: "This permanently erases your account, all check-ins, settings and reminders from our server, and clears Rasa's data from this device. Backups are overwritten within 7 days. Export first if you want a copy.",
-  changeEmail: "Change email", newEmailLabel: "New email address", sendConfirmation: "Send confirmation",
-  changeEmailNote: "We'll send a confirmation link to your current address and to the new one. Open both links to finish the change.",
-  emailChangeSent: "Check both inboxes, the old address and the new one, and open the link in each.",
-  authLinkEmailChanged: "Your email address was changed.",
-  authLinkError: "That sign-in link didn't work. It may have expired or been used already. Ask for a new code.",
-  dbUpgradeNeeded: "Rasa is open in another tab and needs to update. Close the other Rasa tabs, then reload this page.",
-  dbError: "Can't read the data on this device. Reload the page, or free up storage space.",
-  reload: "Reload",
-  working: "Working…",
-};
-
-const enModes = {
-  local: {
-    dataHint: "Your check-ins are stored only on this device. Export them to keep a backup.",
-    offline: "You're offline. Check-ins still save on this device.",
-    deleteAll: "Delete all data",
-    wipeTitle: "Delete all data on this device?",
-    wipeBody: "This erases every check-in stored on this device. It can't be undone.",
-  },
-  account: {
-    dataHint: "Your check-ins are kept on this device and, while sync is on, in your account. Export them to keep a backup.",
-    offline: "You're offline. Check-ins still save on this device and sync when you're back online.",
-    deleteAll: "Delete data on this device",
-    wipeTitle: "Delete the data on this device?",
-    wipeBody: "This removes the check-ins stored on this device. Check-ins already saved to your account stay there. To remove those too, use \"Stop syncing and delete my mood data from the server\".",
-  },
-};
-
-const idBase: typeof enBase = {
+const base = {
   appName: "Rasa", mainNav: "Utama", loading: "Memuat…", close: "Tutup", back: "Kembali", dismiss: "Tutup",
   today: "Hari ini", history: "Riwayat", insights: "Wawasan", settings: "Pengaturan",
   greetMorning: "Selamat pagi", greetAfternoon: "Selamat siang", greetEvening: "Selamat malam",
@@ -276,7 +58,7 @@ const idBase: typeof enBase = {
     rate_limited: "Terlalu sering mencoba. Tunggu semenit lalu coba lagi.",
     offline: "Kamu sedang offline. Sambungkan ke internet lalu coba lagi.",
     server: "Server pengingat tidak bisa dihubungi.",
-  },
+  } satisfies Record<PushErrorCode, string>,
   install: "Pasang aplikasi", installHint: "Tambahkan Rasa ke Layar Utama agar bisa dibuka sekali ketuk, dipakai offline, dan menerima pengingat.",
   installIos: "Di Safari, ketuk Bagikan, lalu \"Tambahkan ke Layar Utama\".",
   installed: "Terpasang",
@@ -288,9 +70,9 @@ const idBase: typeof enBase = {
     invalid_file: "Berkas itu bukan ekspor Rasa.",
     storage_full: "Penyimpanan di perangkat ini penuh.",
     foreign_data: "Data itu milik akun lain.",
-  },
+  } satisfies Record<DataErrorCode, string>,
   typeToConfirm: "Ketik {word} untuk mengonfirmasi", deleteWord: "HAPUS",
-  language: "Bahasa", theme: "Tema", themeAuto: "Otomatis", themeLight: "Terang", themeDark: "Gelap",
+  theme: "Tema", themeAuto: "Otomatis", themeLight: "Terang", themeDark: "Gelap",
 
   supportTitle: "Belakangan ini terasa berat",
   supportBody: "Check-in terakhirmu kebanyakan rendah. Bicara dengan orang yang kamu percaya bisa membantu, dan dukungan gratis tersedia sekarang juga.",
@@ -356,14 +138,14 @@ const idBase: typeof enBase = {
     offline: "Kamu sedang offline. Sambungkan ke internet untuk masuk.",
     unconfigured: "Masuk belum tersedia di versi Rasa ini.",
     unknown: "Ada yang tidak beres. Coba lagi.",
-  },
+  } satisfies Record<AuthErrorCode, string>,
   accountErr: {
     offline: "Kamu sedang offline. Sambungkan ke internet lalu coba lagi.",
     pending_changes: "Sebagian check-in belum tersimpan di server.",
     age_not_confirmed: "Konfirmasi usiamu dulu untuk melanjutkan.",
     server: "Ada gangguan di sisi kami. Coba lagi.",
     delete_incomplete: "Kami belum berhasil menghapus akunmu sampai tuntas. Tidak ada yang terhapus setengah-setengah, jadi aman untuk dicoba lagi.",
-  },
+  } satisfies Record<AccountErrorCode, string>,
 
   consentTitle: "Sinkronkan check-in-mu?",
   consentOutdated: "Pemberitahuan privasi kami berubah sejak terakhir kamu setuju. Baca dulu, lalu setuju lagi agar sinkron tetap berjalan.",
@@ -398,7 +180,7 @@ const idBase: typeof enBase = {
     auth_expired: "Sesimu berakhir. Keluar lalu masuk lagi.",
     server: "Server tidak merespons. Rasa akan terus mencoba.",
     quota: "Sinkron belum bisa dilanjutkan: ruang di perangkat ini habis, atau batas penyimpanan atau laju tercapai. Kosongkan ruang atau coba lagi nanti.",
-  },
+  } satisfies Record<SyncErrorCode, string>,
   pauseSync: "Jeda sinkron", resumeSync: "Lanjutkan sinkron",
   pauseHint: "Selama dijeda, tidak ada yang diunggah atau diunduh. Datamu tetap di tempatnya.",
   signOut: "Keluar", signOutTitle: "Keluar dari Rasa?",
@@ -424,7 +206,7 @@ const idBase: typeof enBase = {
   working: "Memproses…",
 };
 
-const idModes: typeof enModes = {
+const modes = {
   local: {
     dataHint: "Check-in hanya disimpan di perangkat ini. Ekspor untuk cadangan.",
     offline: "Kamu sedang offline. Check-in tetap tersimpan di perangkat ini.",
@@ -442,49 +224,8 @@ const idModes: typeof enModes = {
 };
 
 type EmotionDefs = Record<string, string>;
-const defsEn: EmotionDefs = {
-  excited: "Eager and buzzing about something coming up.",
-  joyful: "A bright, light feeling of happiness.",
-  proud: "Satisfied with something you or someone close to you did.",
-  inspired: "Moved to create, try or work toward something.",
-  energized: "Full of get-up-and-go and ready to act.",
-  hopeful: "Expecting that things can turn out well.",
-  playful: "Light-hearted and ready for fun.",
-  confident: "Trusting your own ability to handle what comes.",
-  motivated: "Driven to get something done.",
-  amused: "Entertained; something made you smile or laugh.",
-  calm: "Settled and steady, not stirred up.",
-  content: "Quietly satisfied with how things are.",
-  relaxed: "Loose and at ease, with little tension.",
-  grateful: "Thankful for something or someone.",
-  peaceful: "Quiet inside, free of worry.",
-  relieved: "Tension has eased after something stressful.",
-  safe: "Protected and free from threat.",
-  loved: "Cared for and valued by others.",
-  cozy: "Warm, comfortable and snug.",
-  satisfied: "Pleased that your needs or goals were met.",
-  anxious: "Uneasy about what might happen, often with a racing mind or a tense body.",
-  stressed: "Under pressure, with more demands than you feel able to handle.",
-  angry: "Strong displeasure, often because something felt unfair or hurtful.",
-  frustrated: "Blocked or annoyed because something isn't working out.",
-  overwhelmed: "Too much at once to take in or handle.",
-  irritated: "Mildly annoyed or on edge.",
-  nervous: "Jittery before something that matters.",
-  worried: "Your mind keeps returning to something that could go wrong.",
-  jealous: "Uneasy about what someone else has or gets.",
-  restless: "Unable to settle, with a need to move or change something.",
-  sad: "Heavy-hearted, often after a loss or a disappointment.",
-  tired: "Low on energy, in body or mind.",
-  lonely: "Wishing for more connection with other people.",
-  bored: "Uninterested, as if nothing is engaging.",
-  disappointed: "Let down because something didn't match what you hoped for.",
-  drained: "Emptied out, with little left to give.",
-  hopeless: "Feeling that things won't get better.",
-  numb: "Feeling little or nothing; flat or disconnected.",
-  guilty: "Troubled by something you feel you did or didn't do.",
-  down: "Low in mood, a bit flat or heavy.",
-};
-const defsId: EmotionDefs = {
+/** One or two sentences per emotion word, keyed by the English word that EMOTIONS stores. */
+export const EMOTION_DEFS: EmotionDefs = {
   excited: "Antusias dan tidak sabar menantikan sesuatu.",
   joyful: "Perasaan bahagia yang ringan dan cerah.",
   proud: "Puas dengan sesuatu yang kamu atau orang dekatmu capai.",
@@ -526,8 +267,6 @@ const defsId: EmotionDefs = {
   guilty: "Terganggu oleh sesuatu yang kamu rasa sudah atau belum kamu lakukan.",
   down: "Suasana hati sedang rendah, terasa datar atau berat.",
 };
-/** One or two sentences per emotion word, keyed by the English word that EMOTIONS uses. */
-export const EMOTION_DEFS: Record<Lang, EmotionDefs> = { en: defsEn, id: defsId };
 
 const EMOTION_ID: Record<string, string> = {
   excited: "bersemangat", joyful: "gembira", proud: "bangga", inspired: "terinspirasi", energized: "berenergi",
@@ -545,24 +284,26 @@ const EMOTION_ID: Record<string, string> = {
   alcohol: "alkohol", meditation: "meditasi", prayer: "ibadah",
 };
 
-export type Strings = typeof enBase & typeof enModes.local;
-const base: Record<Lang, typeof enBase> = { en: enBase, id: idBase };
-const modes: Record<Lang, typeof enModes> = { en: enModes, id: idModes };
+export type Strings = typeof base & typeof modes.local;
 
-/** The catalogue for a language, with the mode-dependent text resolved for `mode`. */
-export const stringsFor = (lang: Lang, mode: Mode): Strings => ({ ...base[lang], ...modes[lang][mode] });
+/** Locale for dates, times and numbers. */
+export const LOCALE = "id-ID";
+
+/** The catalogue with the mode-dependent text resolved for `mode`. */
+export const stringsFor = (mode: Mode): Strings => ({ ...base, ...modes[mode] });
 
 /** Local-mode catalogue, the default before anything is known about the account. */
-export const STRINGS: Record<Lang, Strings> = { en: stringsFor("en", "local"), id: stringsFor("id", "local") };
+export const STRINGS: Strings = stringsFor("local");
 
 /** Fills `{name}` placeholders. Unknown placeholders stay as they are. */
 export const tpl = (s: string, vars: Record<string, string | number>) =>
   s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
 
-/** "1 check-in" / "5 check-ins". */
+/** "1 check-in" / "5 check-in". */
 export const countCheckins = (t: Strings, n: number) => (n === 1 ? t.checkinOne : tpl(t.checkinMany, { n }));
 
-export const detectLang = (): Lang => (navigator.language?.toLowerCase().startsWith("id") ? "id" : "en");
+/** Translates an emotion or default activity word (stored in English); custom words pass through. */
+export const word = (w: string) => EMOTION_ID[w] ?? w;
 
-/** Translates an emotion or default activity word; custom words pass through. */
-export const word = (lang: Lang, w: string) => (lang === "id" ? EMOTION_ID[w] ?? w : w);
+/** First letter upper case, the rest as written ("buruk sekali" -> "Buruk sekali"). */
+export const capitalize = (s: string) => s.charAt(0).toLocaleUpperCase(LOCALE) + s.slice(1);

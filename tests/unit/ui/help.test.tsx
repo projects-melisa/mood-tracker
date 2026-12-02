@@ -46,7 +46,7 @@ describe("'Need help now?' panel (P0)", () => {
 
   it("is in Indonesian when the language is Indonesian", async () => {
     fake.prefs.set((p) => ({ ...p, lang: "id" }));
-    const id = stringsFor("id", "local");
+    const id = stringsFor("local");
     render(<App />);
     await userEvent.click(screen.getByRole("button", { name: id.helpNow }));
     const panel = screen.getByRole("dialog", { name: id.helpTitle });

@@ -45,14 +45,12 @@ const STATUS = {
 
 const err = (c: Context, code: ApiErrorCode) => c.json({ error: { code } } satisfies ApiError, STATUS[code]);
 
-const MESSAGES: Record<"en" | "id", { title: string; bodies: string[] }> = {
-  en: { title: "How are you feeling?", bodies: ["Take ten seconds to check in.", "A quick check-in helps you see patterns later.", "Pause for a moment. What's your mood right now?"] },
-  id: { title: "Lagi merasa apa?", bodies: ["Luangkan sepuluh detik untuk check-in.", "Check-in singkat membantumu melihat pola nanti.", "Berhenti sejenak. Bagaimana suasana hatimu sekarang?"] },
-};
+// Rasa speaks Indonesian only. The `lang` column in user_settings is kept as data but no longer picks the text.
+const MESSAGE = { title: "Lagi merasa apa?", bodies: ["Luangkan sepuluh detik untuk check-in.", "Check-in singkat membantumu melihat pola nanti.", "Berhenti sejenak. Bagaimana suasana hatimu sekarang?"] };
 
 // Notifications never carry mood data (PR-15): fixed titles and bodies only.
-function payloadFor(lang: string, tag: PushPayload["tag"], random: () => number): PushPayload {
-  const m = lang === "id" ? MESSAGES.id : MESSAGES.en;
+function payloadFor(tag: PushPayload["tag"], random: () => number): PushPayload {
+  const m = MESSAGE;
   const body = m.bodies[Math.min(m.bodies.length - 1, Math.floor(random() * m.bodies.length))];
   return { title: m.title, body, url: "/?checkin=1", tag };
 }
@@ -311,7 +309,7 @@ export function createApp(deps: ApiDeps): Hono {
     if (data.result !== "ok" || typeof data.endpoint !== "string" || !isAllowedPushEndpoint(data.endpoint)) return err(c, "not_found");
 
     const result = await send({ endpoint: data.endpoint, keys: { p256dh: String(data.p256dh), auth: String(data.auth) } },
-      payloadFor(typeof data.lang === "string" ? data.lang : "en", "test", deps.random));
+      payloadFor("test", deps.random));
     if (result.ok) return c.json({ ok: true } satisfies OkResponse);
     if (gone(result.status)) await db.from("push_subscriptions").delete().eq("id", String(data.id));
     return err(c, "push_failed");
@@ -346,8 +344,7 @@ export function createApp(deps: ApiDeps): Hono {
     const summary: CronSummary = { claimed: claims.length, sent: 0, removed: 0, failed: 0 };
     if (claims.length === 0) return c.json(summary);
 
-    const langByUser = new Map<string, string>(claims.map((r: { user_id: string; lang: string }) => [r.user_id, r.lang]));
-    const userIds = [...langByUser.keys()];
+    const userIds = [...new Set<string>(claims.map((r: { user_id: string }) => r.user_id))];
 
     const deliver = async (sub: SubRow) => {
       if (deps.now().getTime() - started > CRON_SEND_BUDGET_MS) {
@@ -355,7 +352,7 @@ export function createApp(deps: ApiDeps): Hono {
         return;
       }
       const result = await send({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-        payloadFor(langByUser.get(sub.user_id) ?? "en", "checkin", deps.random));
+        payloadFor("checkin", deps.random));
       if (result.ok) {
         summary.sent++;
         await db.from("push_subscriptions").update({ last_success_at: deps.now().toISOString(), failure_count: 0 }).eq("id", sub.id);

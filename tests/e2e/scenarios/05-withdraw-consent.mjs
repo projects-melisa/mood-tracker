@@ -15,15 +15,15 @@ export async function run(s, ctx) {
 
     await s.step("Settings → 'Stop syncing and delete my mood data from the server' → confirm dialog explains what happens", async () => {
       const page = dev.page;
-      await openTab(page, "Settings");
-      await page.waitForText("Up to date");
-      await page.click("button", "Stop syncing and delete my mood data from the server");
-      await page.waitForRole("alertdialog", "Stop syncing and delete your mood data from the server?");
+      await openTab(page, "Pengaturan");
+      await page.waitForText("Sudah terbaru");
+      await page.click("button", "Berhenti sinkron dan hapus data mood saya dari server");
+      await page.waitForRole("alertdialog", "Berhenti sinkron dan hapus data mood dari server?");
       const text = await page.text();
-      s.check("the dialog says the data stays on this device and the account stays", /stay on this device/.test(text) && /Your account stays/.test(text));
+      s.check("the dialog says the data stays on this device and the account stays", /tetap ada di perangkat ini/.test(text) && /Akunmu tetap ada/.test(text));
       await s.shot(page, "01-withdraw-dialog");
-      await page.click("button", "Stop and delete");
-      await page.waitForNoRole("alertdialog", "Stop syncing and delete your mood data from the server?");
+      await page.click("button", "Berhenti dan hapus");
+      await page.waitForNoRole("alertdialog", "Berhenti sinkron dan hapus data mood dari server?");
     });
 
     await s.step("server: all mood data gone and consent no longer active; device: both check-ins still there", async () => {
@@ -36,10 +36,10 @@ export async function run(s, ctx) {
       s.check("the consent record is kept as withdrawn (proof of the decision)", rows.length >= 1 && rows.every((r) => r.withdrawn_at !== null), JSON.stringify(rows.map((r) => r.withdrawn_at !== null)));
       const mine = await liveEntries(page);
       s.check("the device still holds both check-ins", mine.length === 2, `n=${mine.length}`);
-      await page.waitForText("Sync is off, so your check-ins stay on this device.");
-      s.check("Settings explains sync is off and offers 'Turn on sync'", await page.exists("button", "Turn on sync"));
+      await page.waitForText("Sinkron mati, jadi check-in-mu tetap di perangkat ini.");
+      s.check("Settings explains sync is off and offers 'Nyalakan sinkron' (turn on sync)", await page.exists("button", "Nyalakan sinkron"));
       await s.shot(page, "02-after-withdraw");
-      await openTab(page, "History");
+      await openTab(page, "Riwayat");
       await page.waitFor(`document.querySelectorAll("ul.entries li").length === 2`);
       s.check("History still lists both", true);
       await page.reload();
@@ -49,13 +49,13 @@ export async function run(s, ctx) {
 
     await s.step("'Turn on sync' → consent screen again → agree → upload question for the 2 device check-ins → Upload restores them", async () => {
       const page = dev.page;
-      await openTab(page, "Settings");
-      await page.click("button", "Turn on sync");
+      await openTab(page, "Pengaturan");
+      await page.click("button", "Nyalakan sinkron");
       await agreeToSync(page);
-      await page.waitForRole("dialog", /^Upload 2 check-ins from this device to your account\?$/);
+      await page.waitForRole("dialog", /^Unggah 2 check-in dari perangkat ini ke akunmu\?$/);
       s.check("the upload question comes back (D21), nothing uploaded yet", (await serverEntries(dev.userId)).length === 0);
       await s.shot(page, "03-upload-question-again");
-      await page.click("button", "Upload");
+      await page.click("button", "Unggah");
       await eventually(async () => (await serverEntries(dev.userId)).length === 2, { message: "entries back on the server" });
       s.check("consent is active again and both entries are on the server", (await consentActive(dev.userId)) === true);
     });

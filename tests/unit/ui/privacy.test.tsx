@@ -1,8 +1,8 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fake, fn } from "./fakeLib";
-import { renderWithStore, t } from "./render";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fake } from "./fakeLib";
+import { renderWithStore } from "./render";
 
 vi.mock("../../../src/lib/data", async () => (await import("./fakeLib")).dataModule());
 vi.mock("../../../src/lib/prefs", async () => (await import("./fakeLib")).prefsModule());
@@ -19,23 +19,20 @@ describe("Privacy notice page (PR-09)", () => {
   it("opens with nobody signed in and no entries", () => {
     expect(fake.auth.get().status).toBe("signed-out");
     renderWithStore(<Privacy />);
-    expect(screen.getByRole("heading", { level: 1, name: "Rasa privacy notice" })).toBeInTheDocument();
-  });
-
-  it("renders the English notice: sections, a table, and the health-data statement", () => {
-    renderWithStore(<Privacy />);
-    expect(screen.getByRole("heading", { name: "What we store and why" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Your rights" })).toBeInTheDocument();
-    const table = screen.getAllByRole("table")[0];
-    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["What", "Why", "Legal basis"]);
-    expect(screen.getAllByText(/health data/).length).toBeGreaterThan(0);
-  });
-
-  it("renders the Indonesian notice for an Indonesian user", () => {
-    fake.prefs.set((p) => ({ ...p, lang: "id" }));
-    renderWithStore(<Privacy />);
     expect(screen.getByRole("heading", { level: 1, name: "Pemberitahuan privasi Rasa" })).toBeInTheDocument();
+  });
+
+  it("renders the notice in Indonesian: sections, a table, and the health-data statement", () => {
+    renderWithStore(<Privacy />);
+    expect(screen.getByRole("heading", { name: "Data yang kami simpan dan alasannya" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Hak-hakmu" })).toBeInTheDocument();
+    expect(screen.getAllByRole("table").length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/data kesehatan/).length).toBeGreaterThan(0);
+  });
+
+  it("offers no language switch: the app is Indonesian only", () => {
+    renderWithStore(<Privacy />);
+    expect(screen.queryByRole("button", { name: "English" })).not.toBeInTheDocument();
   });
 
   it("does not show the consent-screen draft that follows the notice in the source file", () => {
@@ -44,12 +41,10 @@ describe("Privacy notice page (PR-09)", () => {
     expect(screen.queryByText(/Withdraw-consent dialog/)).not.toBeInTheDocument();
   });
 
-  it("has a language switch and a way back", async () => {
+  it("has a way back", async () => {
     const user = userEvent.setup();
     const { goBack } = renderWithStore(<Privacy />);
-    await user.click(screen.getByRole("button", { name: "Bahasa Indonesia" }));
-    expect(fn.setPrefs).toHaveBeenCalledWith({ lang: "id" });
-    await user.click(screen.getByRole("button", { name: new RegExp(stringsFor("id", "local").back) }));
+    await user.click(screen.getByRole("button", { name: new RegExp(stringsFor("local").back) }));
     expect(goBack).toHaveBeenCalled();
   });
 

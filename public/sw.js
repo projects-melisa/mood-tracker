@@ -59,8 +59,8 @@ function readPayload(e) {
   try { data = e.data ? e.data.json() : {}; } catch { data = {}; }
   if (typeof data !== "object" || data === null) data = {};
   return {
-    title: typeof data.title === "string" && data.title ? data.title.slice(0, 120) : "How are you feeling?",
-    body: typeof data.body === "string" && data.body ? data.body.slice(0, 300) : "Take ten seconds to check in.",
+    title: typeof data.title === "string" && data.title ? data.title.slice(0, 120) : "Lagi merasa apa?",
+    body: typeof data.body === "string" && data.body ? data.body.slice(0, 300) : "Luangkan sepuluh detik untuk check-in.",
     tag: data.tag === "test" ? "test" : "checkin",
     url: sameOriginPath(data.url),
   };

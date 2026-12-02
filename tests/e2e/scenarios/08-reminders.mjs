@@ -35,9 +35,9 @@ export async function run(s, ctx) {
 
     await s.step("signed-in device in Chrome's own profile (push does not work in isolated contexts); notifications granted over CDP as a tap on Allow would", async () => {
       dev = await setUpAccount(ctx, { how: "link", grant: ["notifications"], defaultContext: true });
-      await openTab(dev.page, "Settings");
-      await dev.page.waitForText("Up to date");
-      s.check("'Turn on reminders' is offered", await dev.page.exists("button", "Turn on reminders"));
+      await openTab(dev.page, "Pengaturan");
+      await dev.page.waitForText("Sudah terbaru");
+      s.check("'Nyalakan pengingat' (turn on reminders) is offered", await dev.page.exists("button", "Nyalakan pengingat"));
       s.check("the notification permission is 'granted'", (await dev.page.eval("Notification.permission")) === "granted");
       await s.shot(dev.page, "01-reminders-off");
     });
@@ -45,8 +45,8 @@ export async function run(s, ctx) {
     await s.step("Turn on reminders → a real push subscription is created (the first one in a fresh profile can take ~30 s) and registered on the server", async () => {
       const page = dev.page;
       const t0 = Date.now();
-      await page.click("button", "Turn on reminders");
-      await page.waitFor(`document.body.innerText.includes("Reminders are on")`, { timeout: 120_000, message: "push subscription established" });
+      await page.click("button", "Nyalakan pengingat");
+      await page.waitFor(`document.body.innerText.includes("Pengingat aktif")`, { timeout: 120_000, message: "push subscription established" });
       const secs = ((Date.now() - t0) / 1000).toFixed(1);
       s.note(`Subscribing took ${secs} s.`);
       const sub = await page.eval(`(async () => { const r = await navigator.serviceWorker.getRegistration(); const x = await r.pushManager.getSubscription(); return x ? { host: new URL(x.endpoint).hostname, keys: Object.keys(x.toJSON().keys ?? {}) } : null; })()`);
@@ -54,7 +54,7 @@ export async function run(s, ctx) {
       s.check("the browser holds a subscription at a known push service host", !!sub && /(googleapis\.com|mozilla\.com|push\.apple\.com|windows\.com)$/.test(sub.host), sub?.host);
       const rows = await eventually(async () => { const r = await rowsOf("push_subscriptions", dev.userId, "id, endpoint, failure_count"); return r.length === 1 ? r : null; }, { message: "one subscription row on the server" });
       s.check("the server stores exactly one subscription for this user, failure_count 0", rows.length === 1 && rows[0].failure_count === 0);
-      s.check("the 'Turn off' and 'Send a test' buttons are shown", (await page.exists("button", "Turn off")) && (await page.exists("button", "Send a test")));
+      s.check("the 'Matikan' (turn off) and 'Kirim uji coba' (send a test) buttons are shown", (await page.exists("button", "Matikan")) && (await page.exists("button", "Kirim uji coba")));
       await s.shot(page, "02-reminders-on");
     });
 
@@ -72,7 +72,7 @@ export async function run(s, ctx) {
 
     await s.step("Send a test → the server pushes through the real push service and the service worker shows the notification", async () => {
       const page = dev.page;
-      await page.click("button", "Send a test");
+      await page.click("button", "Kirim uji coba");
       const shown = await eventually(async () => {
         const list = await page.eval(`(async () => (await (await navigator.serviceWorker.getRegistration()).getNotifications()).map((n) => ({ title: n.title, tag: n.tag, body: n.body, url: n.data?.url })))()`);
         return list.find((n) => n.tag === "test") ?? null;
@@ -80,7 +80,7 @@ export async function run(s, ctx) {
       s.check("a notification with tag 'test' is displayed by the service worker", !!shown, "none within 60 s");
       if (shown) {
         s.json("test-notification.json", shown);
-        s.check("it has the fixed title 'How are you feeling?' and contains no mood data", shown.title === "How are you feeling?" && !/e2e/i.test(shown.body));
+        s.check("it has the fixed title 'Lagi merasa apa?' and contains no mood data", shown.title === "Lagi merasa apa?" && !/e2e/i.test(shown.body));
         s.check("it opens the check-in screen (url /?checkin=1)", shown.url === "/?checkin=1", String(shown.url));
       }
       const quick = await page.eval(`(async () => { const r = await fetch("/api/push/test", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + JSON.parse(localStorage.getItem("rasa.auth")).access_token }, body: JSON.stringify({ endpoint: (await (await navigator.serviceWorker.getRegistration()).pushManager.getSubscription()).endpoint }) }); return { status: r.status, code: (await r.json().catch(() => null))?.error?.code ?? null }; })()`);
@@ -91,7 +91,7 @@ export async function run(s, ctx) {
       const page = dev.page;
       const d = new Date(Date.now() - 3 * 60_000);
       const hhmm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-      await page.setValue(/^Reminders 1$/, hhmm);
+      await page.setValue(/^Pengingat 1$/, hhmm);
       const row = await eventually(async () => { const r = await rowsOf("user_settings", dev.userId, "reminder_times, tz, skip_if_logged"); return r[0]?.reminder_times?.includes(hhmm) ? r[0] : null; }, { timeout: 30_000, message: "reminder time synced to the server" });
       s.check("the new time is stored on the server with the device's time zone", /\//.test(row.tz) || row.tz === "UTC", row.tz);
       s.check("skip-if-logged is on and this user has no check-in today, so the slot is not skipped", row.skip_if_logged === true);
@@ -118,7 +118,7 @@ export async function run(s, ctx) {
         return n.length > before ? n : null;
       }, { timeout: 60_000, interval: 1000, message: "the reminder notification" }).catch(() => null);
       s.check("the reminder (tag 'checkin') is displayed on the device", !!arrived, "none within 60 s");
-      if (arrived) s.check("its title is 'How are you feeling?'", arrived[0].title === "How are you feeling?");
+      if (arrived) s.check("its title is 'Lagi merasa apa?'", arrived[0].title === "Lagi merasa apa?");
       await s.shot(page, "03-after-cron");
 
       const again = await (await cron(ctx.origin, `Bearer ${cronSecret()}`)).json();
@@ -127,8 +127,8 @@ export async function run(s, ctx) {
 
     await s.step("Turn off → the browser subscription and the server row are removed; the cron no longer has a target", async () => {
       const page = dev.page;
-      await page.click("button", "Turn off");
-      await page.waitFor(`document.body.innerText.includes("Turn on reminders")`, { timeout: 30_000 });
+      await page.click("button", "Matikan");
+      await page.waitFor(`document.body.innerText.includes("Nyalakan pengingat")`, { timeout: 30_000 });
       await eventually(async () => (await serverCounts(dev.userId)).push_subscriptions === 0, { message: "subscription row removed" });
       s.check("0 subscription rows on the server", true);
       s.check("the browser has no subscription", (await page.eval(`(async () => (await (await navigator.serviceWorker.getRegistration()).pushManager.getSubscription()) === null)()`)) === true);

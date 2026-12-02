@@ -53,7 +53,7 @@ describe("Login: email, then an 8-digit code", () => {
     expect(code).toHaveValue("1".repeat(OTP_LENGTH)); // capped in onChange, not by a maxlength attribute (that would break pasting "1234 5678")
     expect(code).toHaveAttribute("pattern", `[0-9]{${OTP_LENGTH}}`);
     expect(OTP_LENGTH).toBe(8); // D19: if t06 changes the length, this fails on purpose and so do the texts below');
-    for (const s of [stringsFor("en", "local"), stringsFor("id", "local")]) {
+    for (const s of [stringsFor("local"), stringsFor("local")]) {
       expect(tpl(s.codeLabel, { n: OTP_LENGTH })).toContain(String(OTP_LENGTH));
       expect(tpl(s.codeSent, { email: "a@b.c", n: OTP_LENGTH })).toContain(String(OTP_LENGTH));
       expect(s.codeLabel + s.codeSent).not.toMatch(/\d/); // the length only comes in through {n}
@@ -127,7 +127,7 @@ describe("Login: email, then an 8-digit code", () => {
   it("speaks Indonesian when the language is Indonesian", () => {
     fake.prefs.set((p) => ({ ...p, lang: "id" }));
     renderWithStore(<Login />);
-    expect(screen.getByRole("textbox", { name: stringsFor("id", "local").emailLabel })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: stringsFor("id", "local").privacyLink })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: stringsFor("local").emailLabel })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: stringsFor("local").privacyLink })).toBeInTheDocument();
   });
 });
