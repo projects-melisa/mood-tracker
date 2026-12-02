@@ -58,13 +58,24 @@ describe("round 1 wording (D17, D19)", () => {
     expect(STRINGS.en.withdrawBody + STRINGS.id.withdrawBody).not.toMatch(/reminders stay on|pengingat tetap aktif/i);
   });
 
-  it("the sync quota message is about a limit being reached, not about device storage", () => {
+  // "quota" is one code for two causes (a full disk, or the server's entry and rate limits), so the text names both and promises nothing.
+  it("the sync quota message covers a full device and a server limit, and says to free space or try later", () => {
+    expect(STRINGS.en.syncErr.quota).toMatch(/device is out of space/i);
     expect(STRINGS.en.syncErr.quota).toMatch(/limit/i);
     expect(STRINGS.en.syncErr.quota).toMatch(/later/i);
-    expect(STRINGS.en.syncErr.quota).not.toMatch(/device/i);
+    expect(STRINGS.id.syncErr.quota).toMatch(/ruang di perangkat/i);
     expect(STRINGS.id.syncErr.quota).toMatch(/batas/i);
     expect(STRINGS.id.syncErr.quota).toMatch(/nanti/i);
-    expect(STRINGS.id.syncErr.quota).not.toMatch(/perangkat/i);
+    for (const q of [STRINGS.en.syncErr.quota, STRINGS.id.syncErr.quota]) expect(q).not.toMatch(/will be fixed|otomatis|automatic/i);
+  });
+
+  // Activities and reminder times belong to one account (D18); no text may say they follow the person to another account.
+  it("the data-on-this-device dialogs say activities and reminder times are not carried across accounts", () => {
+    expect(STRINGS.en.uploadBody).toMatch(/activities and reminder times/);
+    expect(STRINGS.en.foreignBody).toMatch(/activities and reminder times are not carried over/);
+    expect(STRINGS.id.uploadBody).toMatch(/aktivitas dan jam pengingat/);
+    expect(STRINGS.id.foreignBody).toMatch(/aktivitas serta jam pengingat akun itu tidak ikut terbawa/);
+    for (const s of [STRINGS.en, STRINGS.id]) expect(Object.values(s).filter((v): v is string => typeof v === "string").join(" ")).not.toMatch(/on all your accounts|di semua akun/i);
   });
 });
 

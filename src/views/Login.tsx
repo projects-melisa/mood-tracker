@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { tpl } from "../i18n";
 import { requestCode, verifyCode } from "../lib/auth";
+import { OTP_LENGTH } from "../lib/internal";
 import { useStore } from "../store";
 import { authMessage } from "./errors";
-import { OTP_LENGTH } from "./otp";
 import PrivacyLink from "./PrivacyLink";
 
 type Step = { kind: "email" } | { kind: "code"; email: string };
@@ -49,7 +49,7 @@ export default function Login() {
           <p className="note" role="status">{tpl(t.codeSent, { email: step.email, n: OTP_LENGTH })}</p>
           <label className="field">
             <span className="legend">{tpl(t.codeLabel, { n: OTP_LENGTH })}</span>
-            <input ref={codeInput} type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={OTP_LENGTH} value={code}
+            <input ref={codeInput} type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={OTP_LENGTH} pattern={`[0-9]{${OTP_LENGTH}}`} value={code}
               aria-invalid={error ? true : undefined} aria-describedby={error ? errId : undefined}
               onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, OTP_LENGTH))} />
           </label>

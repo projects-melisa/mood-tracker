@@ -2,7 +2,7 @@ import { useEffect, useId, useState, type FormEvent } from "react";
 import { countCheckins, tpl, type Lang } from "../i18n";
 import { AccountError, deleteAccount, forgetServerData, localDataCount, requestEmailChange, signOut, useAuth } from "../lib/auth";
 import { useEntries } from "../lib/data";
-import { setSyncPaused, syncNow, useSyncStatus, type SyncStatus } from "../lib/sync";
+import { setSyncPaused, syncNow, useSyncStatus } from "../lib/sync";
 import { useStore } from "../store";
 import { ConfirmDialog } from "./Dialog";
 import { accountMessage, authMessage, genericMessage } from "./errors";
@@ -50,8 +50,8 @@ function SignedIn() {
 
   const given = auth.consent === "given";
   const hasLocalQuestion = auth.localDecision !== "none";
-  // `paused` is the engine's own flag (D17). "disabled" alone also means signed out, no consent, or an unanswered upload question.
-  const paused = (sync as SyncStatus & { paused?: boolean }).paused === true;
+  // `paused` is the engine's own flag. "disabled" alone also means signed out, no consent, or an unanswered upload question.
+  const paused = sync.paused;
   const [syncError, setSyncError] = useState<string | null>(null);
   const syncAction = (action: () => Promise<unknown>) => {
     setSyncError(null);

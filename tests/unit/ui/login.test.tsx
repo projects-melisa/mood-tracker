@@ -15,7 +15,7 @@ beforeEach(() => fake.reset());
 import { stringsFor, tpl } from "../../../src/i18n";
 import { AuthFlowError, type AuthErrorCode } from "../../../src/lib/auth";
 import Login from "../../../src/views/Login";
-import { OTP_LENGTH } from "../../../src/views/otp";
+import { OTP_LENGTH } from "../../../src/lib/internal";
 
 const email = () => screen.getByRole("textbox", { name: t.emailLabel });
 const codeLabel = tpl(t.codeLabel, { n: OTP_LENGTH });
@@ -43,12 +43,19 @@ describe("Login: email, then an 8-digit code", () => {
     expect(code).toHaveFocus(); // the email field is gone, so focus must not fall back to the page
   });
 
-  it("the code is 8 digits (D19), named once, and the text never says another number", () => {
-    expect(OTP_LENGTH).toBe(8);
+  it("the field, its pattern and the text all follow the one OTP_LENGTH from the lib", async () => {
+    const user = userEvent.setup();
+    renderWithStore(<Login />);
+    await user.type(email(), "ada@example.com");
+    await user.click(sendCode());
+    const code = await screen.findByRole("textbox", { name: codeLabel });
+    expect(code).toHaveAttribute("maxlength", String(OTP_LENGTH));
+    expect(code).toHaveAttribute("pattern", `[0-9]{${OTP_LENGTH}}`);
+    expect(OTP_LENGTH).toBe(8); // D19: if t06 changes the length, this fails on purpose and so do the texts below');
     for (const s of [stringsFor("en", "local"), stringsFor("id", "local")]) {
-      expect(tpl(s.codeLabel, { n: OTP_LENGTH })).toMatch(/\b8\b/);
-      expect(tpl(s.codeSent, { email: "a@b.c", n: OTP_LENGTH })).toMatch(/\b8\b/);
-      expect(s.codeLabel + s.codeSent).not.toMatch(/\b6\b|six|enam/i);
+      expect(tpl(s.codeLabel, { n: OTP_LENGTH })).toContain(String(OTP_LENGTH));
+      expect(tpl(s.codeSent, { email: "a@b.c", n: OTP_LENGTH })).toContain(String(OTP_LENGTH));
+      expect(s.codeLabel + s.codeSent).not.toMatch(/\d/); // the length only comes in through {n}
     }
   });
 

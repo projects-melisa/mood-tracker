@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { countCheckins, stringsFor, tpl } from "./i18n";
 import { CONSENT_VERSION, useAuth } from "./lib/auth";
+import { EVENTS, takeAuthLinkResult, type AuthLinkResult } from "./lib/internal";
 import type { Entry } from "./lib/db";
 import { usePrefs } from "./lib/prefs";
 import { useSyncStatus } from "./lib/sync";
@@ -41,7 +42,7 @@ export default function App() {
   const [online, setOnline] = useState(navigator.onLine);
   const [helpOpen, setHelpOpen] = useState(false);
   // Messages from the data layer, which reports them as window events (see src/lib/internal.ts).
-  const [banner, setBanner] = useState<"email-changed" | "link-error" | "db-blocked" | null>(null);
+  const [banner, setBanner] = useState<"email-changed" | "link-error" | "db-blocked" | "db-error" | null>(null);
 
   // "Keep on this device only" is remembered per account and consent version, so the question comes back when the version goes up (PR-07).
   const [declined, setDeclined] = useState(() => localStorage.getItem(DECLINED_KEY));
@@ -93,18 +94,24 @@ export default function App() {
     };
     navigator.serviceWorker?.addEventListener("message", onMsg);
     // A sign-in link that was opened: only a changed email address or a failure needs saying.
-    const onLink = (e: Event) => {
-      const result = (e as CustomEvent<string>).detail;
+    // The lib keeps the result until someone takes it, so a link that finished before this effect ran is not lost,
+    // and taking it in both places means it is shown once.
+    const showLink = (result: AuthLinkResult | null) => {
       if (result === "email-changed") setBanner("email-changed");
       else if (result === "error") setBanner("link-error");
     };
+    showLink(takeAuthLinkResult());
+    const onLink = (e: Event) => showLink(takeAuthLinkResult() ?? (e as CustomEvent<AuthLinkResult>).detail);
     // Another tab holds the local database at an older version: nothing works until it is closed.
-    const onDb = () => setBanner("db-blocked");
-    addEventListener("rasa:auth-link", onLink);
-    addEventListener("rasa:db-upgrade-needed", onDb);
+    const onDbBlocked = () => setBanner("db-blocked");
+    // The local database could not be read at all.
+    const onDbError = () => setBanner("db-error");
+    addEventListener(EVENTS.authLink, onLink);
+    addEventListener(EVENTS.dbUpgradeNeeded, onDbBlocked);
+    addEventListener(EVENTS.dbError, onDbError);
     return () => {
       removeEventListener("online", on); removeEventListener("offline", off); navigator.serviceWorker?.removeEventListener("message", onMsg);
-      removeEventListener("rasa:auth-link", onLink); removeEventListener("rasa:db-upgrade-needed", onDb);
+      removeEventListener(EVENTS.authLink, onLink); removeEventListener(EVENTS.dbUpgradeNeeded, onDbBlocked); removeEventListener(EVENTS.dbError, onDbError);
     };
   }, []);
 
@@ -130,8 +137,8 @@ export default function App() {
         {!online && <div className="offline" role="status">{t.offline}</div>}
         {banner && (
           <div className="notice no-print" role={banner === "email-changed" ? "status" : "alert"}>
-            <span>{{ "email-changed": t.authLinkEmailChanged, "link-error": t.authLinkError, "db-blocked": t.dbUpgradeNeeded }[banner]}</span>
-            {banner === "db-blocked" && <button className="btn small" onClick={() => location.reload()}>{t.reload}</button>}
+            <span>{{ "email-changed": t.authLinkEmailChanged, "link-error": t.authLinkError, "db-blocked": t.dbUpgradeNeeded, "db-error": t.dbError }[banner]}</span>
+            {(banner === "db-blocked" || banner === "db-error") && <button className="btn small" onClick={() => location.reload()}>{t.reload}</button>}
             <button className="btn ghost small" onClick={() => setBanner(null)}>{t.dismiss}</button>
           </div>
         )}

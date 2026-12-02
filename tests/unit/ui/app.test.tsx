@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stringsFor, tpl } from "../../../src/i18n";
 import App from "../../../src/App";
+import { announceAuthLink, EVENTS, takeAuthLinkResult } from "../../../src/lib/internal";
 import { fake, fn } from "./fakeLib";
 import { t } from "./render";
 
@@ -79,36 +80,67 @@ describe("App shell", () => {
 
 describe("App: events from the data layer", () => {
   const fire = (name: string, detail?: unknown) => act(() => { window.dispatchEvent(new CustomEvent(name, { detail })); });
+  beforeEach(() => { takeAuthLinkResult(); });
+  afterEach(() => { takeAuthLinkResult(); });
 
-  it("tells the person when an email-change link was used, and when a sign-in link failed", async () => {
-    render(<App />);
-    fire("rasa:auth-link", "email-changed");
+  it("shows a link result that arrived BEFORE the app was listening, and only once", async () => {
+    announceAuthLink("error");
+    const first = render(<App />);
+    expect(await screen.findByRole("alert")).toHaveTextContent(t.authLinkError);
+    first.unmount();
+    render(<App />); // e.g. a remount: the result was taken, so it is not shown again
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("shows a link result that arrives after the app is up, once, and the lib no longer holds it", async () => {
+    const first = render(<App />);
+    act(() => { announceAuthLink("email-changed"); });
     expect(await screen.findByText(t.authLinkEmailChanged)).toBeInTheDocument();
+    expect(takeAuthLinkResult()).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: t.dismiss }));
     expect(screen.queryByText(t.authLinkEmailChanged)).not.toBeInTheDocument();
-    fire("rasa:auth-link", "error");
+    first.unmount();
+    render(<App />);
+    expect(screen.queryByText(t.authLinkEmailChanged)).not.toBeInTheDocument();
+  });
+
+  it("falls back to the event's own detail when nothing was stored", async () => {
+    render(<App />);
+    fire(EVENTS.authLink, "error");
     expect(await screen.findByRole("alert")).toHaveTextContent(t.authLinkError);
   });
 
   it("says nothing for a link that simply signed in", () => {
     render(<App />);
-    fire("rasa:auth-link", "signed-in");
+    act(() => { announceAuthLink("signed-in"); });
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.queryByText(t.authLinkEmailChanged)).not.toBeInTheDocument();
   });
 
   it("asks to close other Rasa tabs and reload when the local database is blocked", async () => {
     render(<App />);
-    fire("rasa:db-upgrade-needed");
+    fire(EVENTS.dbUpgradeNeeded);
     expect(await screen.findByRole("alert")).toHaveTextContent(t.dbUpgradeNeeded);
     expect(screen.getByRole("button", { name: t.reload })).toBeInTheDocument();
+  });
+
+  it("says the device data cannot be read when the database fails (rasa:db-error)", async () => {
+    render(<App />);
+    fire(EVENTS.dbError);
+    expect(await screen.findByRole("alert")).toHaveTextContent(t.dbError);
+    expect(screen.getByRole("button", { name: t.reload })).toBeInTheDocument();
+  });
+
+  it("uses the event names the lib really defines", () => {
+    expect([EVENTS.authLink, EVENTS.dbUpgradeNeeded, EVENTS.dbError]).toEqual(["rasa:auth-link", "rasa:db-upgrade-needed", "rasa:db-error"]);
   });
 
   it("speaks Indonesian when the language is Indonesian", async () => {
     fake.prefs.set((p) => ({ ...p, lang: "id" }));
     render(<App />);
-    fire("rasa:db-upgrade-needed");
-    expect(await screen.findByRole("alert")).toHaveTextContent(stringsFor("id", "local").dbUpgradeNeeded);
+    fire(EVENTS.dbError);
+    expect(await screen.findByRole("alert")).toHaveTextContent(stringsFor("id", "local").dbError);
+    expect(stringsFor("id", "local").dbError).toMatch(/perangkat/);
   });
 });
 

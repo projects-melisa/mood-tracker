@@ -27,9 +27,7 @@ function cell<T>(initial: () => T) {
 
 const initialAuth = (): AuthState => ({ status: "signed-out", userId: null, email: null, consent: "unknown", localDecision: "none" });
 const initialPrefs = (): Prefs => ({ lang: "en", theme: "auto", tags: DEFAULT_TAGS, reminderTimes: ["20:00"], skipIfLogged: true });
-/** SyncStatus gains `paused` in the t06 branch (D17); the fake already has it so tests drive the real field. */
-export type FakeSyncStatus = SyncStatus & { paused: boolean };
-const initialSync = (): FakeSyncStatus => ({ state: "disabled", pending: 0, lastSyncedAt: null, errorCode: null, paused: false });
+const initialSync = (): SyncStatus => ({ state: "disabled", pending: 0, lastSyncedAt: null, errorCode: null, paused: false });
 
 const resets: (() => void)[] = [];
 /** A vi.fn whose implementation is restored by fake.reset(). */
