@@ -1,17 +1,17 @@
 ---
 name: Rasa
-description: Pencatat suasana hati yang privat dan hangat: kertas krem, tinta biru tua, judul serif, dan lima warna suasana hati.
+description: Pencatat suasana hati yang privat dan hangat: kabut berwarna tinta, tinta biru tua, judul serif, dan lima warna suasana hati.
 colors:
-  bg: "#f7f4ee"
-  surface: "#fffdf9"
-  raised: "#efeae1"
-  line: "#e3ddd2"
+  bg: "#f3f5f9"
+  surface: "#fcfdff"
+  raised: "#e8ecf3"
+  line: "#d8deea"
   ink: "#1f2a44"
   ink-2: "#4b5468"
   muted: "#586070"
   field: "#7d8392"
   accent: "#1f2a44"
-  accent-ink: "#fffdf9"
+  accent-ink: "#fcfdff"
   danger: "#b4352b"
   up: "#1a7346"
   mood-1: "#8a74d6"
@@ -169,14 +169,14 @@ This file records the visual system as it is in `src/styles.css` and the views t
 
 **Creative North Star: "The Pocket Journal"**
 
-Rasa looks like a small paper notebook that someone carries in a bag: warm cream pages, navy ink, a serif for the few words that carry feeling, and a plain sans for everything you have to read fast. Nothing shouts. The only saturated colour on a screen is the mood itself: five hues, one per mood, used for the faces, the calendar days, the chart points and the bars. Chrome stays quiet so a mood colour reads as information, never as decoration.
+Rasa looks like a small paper notebook that someone carries in a bag: cool mist-grey pages tinted from the ink, navy ink, a serif for the few words that carry feeling, and a plain sans for everything you have to read fast. Nothing shouts. The only saturated colour on a screen is the mood itself: five hues, one per mood, used for the faces, the calendar days, the chart points and the bars. Chrome stays quiet so a mood colour reads as information, never as decoration.
 
 The density is low and the pace is slow on purpose. People open Rasa in short gaps and sometimes in a bad hour. Cards are soft (18px corners), controls are generous, and surfaces are told apart by tone (page, card, raised panel) and a one-pixel line, not by heavy shadow. In the dark theme the shadow disappears entirely and tone alone does the work, with amber (`#f2c35b`) replacing navy as the accent.
 
 The voice is casual Indonesian addressed to "kamu". Display type is the only place the system lets itself be expressive: Fraunces for the greeting, the check-in question, dialog titles and the big numbers. Everything an interface does (buttons, labels, chips, fields) is Inter.
 
 **Key Characteristics:**
-- Warm paper neutrals (`#f7f4ee` page, `#fffdf9` card, `#efeae1` raised) with a cool navy ink (`#1f2a44`): tinted neutrals, never pure white or black.
+- Cool mist neutrals (`#f3f5f9` page, `#fcfdff` card, `#e8ecf3` raised), tinted from the navy ink (`#1f2a44`) at the same hue (about 222 degrees): tinted neutrals, never pure white or black.
 - One accent role: the primary button, the focus ring and the selected state. It is navy in light and amber in dark. Mood colours are a separate, data-only family.
 - Serif for expression (Fraunces), sans for work (Inter). Fixed pixel sizes, no fluid type.
 - Flat by default: a hairline border and a faint two-layer shadow in light, no shadow in dark.
@@ -185,7 +185,7 @@ The voice is casual Indonesian addressed to "kamu". Display type is the only pla
 
 ## Colors
 
-A warm cream-and-navy base with five mood hues and four emotion-quadrant hues. All values live as CSS custom properties on `:root`; the dark theme redeclares them under `:root[data-theme="dark"]` and, for "auto", under `:root:not([data-theme="light"])` inside `prefers-color-scheme: dark`. The two dark declarations must stay identical (a unit test enforces it).
+A cool mist-and-navy base with five mood hues and four emotion-quadrant hues. All values live as CSS custom properties on `:root`; the dark theme redeclares them under `:root[data-theme="dark"]` and, for "auto", under `:root:not([data-theme="light"])` inside `prefers-color-scheme: dark`. The two dark declarations must stay identical (a unit test enforces it).
 
 ### Primary
 - **Navy Ink** (`#1f2a44`, `--ink` and `--accent`): body text, headings, the primary button fill, the focus ring, the selected chip. In light, ink and accent are the same value. In dark, ink becomes **Moonlit Paper** (`#eef0f4`) and accent becomes **Lamplight Amber** (`#f2c35b`) with `#14181f` text on it.
@@ -203,21 +203,21 @@ A warm cream-and-navy base with five mood hues and four emotion-quadrant hues. A
 - **Emotion quadrants** (`--q-red #e0644f`, `--q-yellow #e9b33a`, `--q-blue #5b8fd6`, `--q-green #5fb884`): the four circumplex quadrants. Used for emotion-word chips when selected, and for the four tinted cells in Insights. Selected quadrant chips carry fixed dark text (`#1f2a44`, `#10261a`, `#14181f`) chosen to reach 4.5:1 on each hue.
 
 ### Neutral
-- **Warm Page** (`#f7f4ee`, `--bg`): the page, text-field fill, the opaque tab bar. Dark: `#14181f`.
-- **Card Paper** (`#fffdf9`, `--surface`): cards, dialogs, the install sheet, the help button. Dark: `#1c212b`.
-- **Raised Linen** (`#efeae1`, `--raised`): the second tonal layer: inactive mood tiles, segmented controls, notes, definition panels, the offline bar, static chips, bar tracks. Dark: `#262c38`.
-- **Hairline** (`#e3ddd2`, `--line`): card borders, dividers between entries, grid lines. Dark: `#2e3542`.
+- **Mist Page** (`#f3f5f9`, `--bg`): the page, text-field fill, the opaque tab bar. Dark: `#14181f`.
+- **Mist Card** (`#fcfdff`, `--surface`): cards, dialogs, the install sheet, the help button. Dark: `#1c212b`.
+- **Raised Haze** (`#e8ecf3`, `--raised`): the second tonal layer: inactive mood tiles, segmented controls, notes, definition panels, the offline bar, static chips, bar tracks. Dark: `#262c38`.
+- **Hairline** (`#d8deea`, `--line`): card borders, dividers between entries, grid lines. Dark: `#2e3542`.
 - **Field Edge** (`#7d8392`, `--field`): borders of text fields only, 3:1 against page and card (WCAG 1.4.11). Dark: `#707889`.
 - **Rust Danger** (`#b4352b`, `--danger`): errors, destructive text buttons, the solid 112 button, negative deltas. Dark: `#ff8a7a`.
 - **Moss Up** (`#1a7346`, `--up`): positive deltas in Insights. Dark: `#5fb884`.
 
-### Planned change (not applied yet)
-The light ground above is recorded as shipped. It is the one thing `impeccable detect` flags in the app (`cream-palette` on `body`, light theme only), so the desktop work replaces it: `--bg #f7f4ee` to `#f3f5f9`, `--surface #fffdf9` to `#fcfdff`, `--raised #efeae1` to `#e8ecf3`, `--line #e3ddd2` to `#d8deea`, and `--accent-ink #fffdf9` to `#fcfdff`; everything else stays, dark theme included. The new neutrals are tints of the ink hue (about 222 degrees), so light and dark become one cool family. This file will be updated to the new values when they land in `src/styles.css`.
+### Light ground: Mist
+The light ground used to be a cream (`--bg #f7f4ee`), the one thing `impeccable detect` flagged in the app (`cream-palette` on `body`, light theme only). It was replaced with neutrals tinted from the ink hue (about 222 degrees), so light and dark are one cool family: `--bg #f3f5f9`, `--surface #fcfdff`, `--raised #e8ecf3`, `--line #d8deea`, and the text on primary and solid danger buttons `--accent-ink #fcfdff`. Everything else, dark theme included, did not change. The same value is in `index.html` (`theme-color`, light) and `public/manifest.webmanifest` (`background_color`).
 
 ### Named Rules
-**The Mood Is The Only Loud Colour Rule.** Saturated colour belongs to moods and emotion quadrants. Chrome (borders, buttons, nav) stays on the cream/navy neutrals. A new surface that wants a colour must be showing a mood or a quadrant.
+**The Mood Is The Only Loud Colour Rule.** Saturated colour belongs to moods and emotion quadrants. Chrome (borders, buttons, nav) stays on the mist/navy neutrals. A new surface that wants a colour must be showing a mood or a quadrant.
 
-**The Tinted Neutral Rule.** Neutrals are warm in light (cream) and cool in dark (blue-black). Never `#fff` for a surface and never `#000` for text on screen. (Print is the one exception: the print block forces white and black.)
+**The Tinted Neutral Rule.** Neutrals are tinted from the ink hue in both themes: mist in light, blue-black in dark. No cream or beige. Never `#fff` for a surface and never `#000` for text on screen. (Print is the one exception: the print block forces white and black.)
 
 **The Words Beside The Colour Rule.** A mood is never shown by colour alone. Every mood colour is paired with its face and its word, charts carry text labels and a data table, and calendar cells carry an accessible name.
 

@@ -1,8 +1,8 @@
 :root {
-  --bg: #f7f4ee;
-  --surface: #fffdf9;
-  --raised: #efeae1;
-  --line: #e3ddd2;
+  --bg: #f3f5f9;
+  --surface: #fcfdff;
+  --raised: #e8ecf3;
+  --line: #d8deea;
   --ink: #1f2a44;
   --ink-2: #4b5468;
   /* 4.5:1 or better on --bg, --surface and --raised (WCAG 1.4.3). */
@@ -13,7 +13,7 @@
   --edge-w: 1px;
   --up: #1a7346;
   --accent: #1f2a44;
-  --accent-ink: #fffdf9;
+  --accent-ink: #fcfdff;
   --danger: #b4352b;
   --m1: #8a74d6;
   --m2: #5b8fd6;

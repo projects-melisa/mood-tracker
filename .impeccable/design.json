@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-02T21:01:30.855Z",
+  "generatedAt": "2026-12-02T21:04:53.000Z",
   "title": "Design System: Rasa",
   "extensions": {
     "colorMeta": {
@@ -126,62 +126,62 @@
       },
       "bg": {
         "role": "neutral",
-        "displayName": "Warm Page",
-        "canonical": "#f7f4ee",
+        "displayName": "Mist Page",
+        "canonical": "#f3f5f9",
         "tonalRamp": [
-          "#6f6e6b",
-          "#94928f",
-          "#b9b7b3",
-          "#dedcd6",
-          "#f8f6f1",
-          "#faf8f4",
-          "#fbfaf7",
-          "#fdfdfc"
+          "#6d6e70",
+          "#919294",
+          "#b6b7ba",
+          "#dbdce0",
+          "#f5f7fa",
+          "#f7f9fb",
+          "#f9fafc",
+          "#fdfdfd"
         ]
       },
       "surface": {
         "role": "neutral",
-        "displayName": "Card Paper",
-        "canonical": "#fffdf9",
+        "displayName": "Mist Card",
+        "canonical": "#fcfdff",
         "tonalRamp": [
-          "#737270",
-          "#999895",
-          "#bfbebb",
-          "#e6e4e0",
-          "#fffdfa",
-          "#fffefb",
-          "#fffefc",
-          "#fffffe"
+          "#717273",
+          "#979798",
+          "#bdbebf",
+          "#e3e4e5",
+          "#fdfdff",
+          "#fdfeff",
+          "#fefeff",
+          "#ffffff"
         ]
       },
       "raised": {
         "role": "neutral",
-        "displayName": "Raised Linen",
-        "canonical": "#efeae1",
+        "displayName": "Raised Haze",
+        "canonical": "#e8ecf3",
         "tonalRamp": [
-          "#6c6965",
-          "#8f8c87",
-          "#b3b0a9",
-          "#d7d3cb",
-          "#f1ede6",
-          "#f5f1ec",
-          "#f8f6f2",
-          "#fcfbf9"
+          "#686a6d",
+          "#8b8d90",
+          "#aeb1b5",
+          "#d1d4da",
+          "#eceff5",
+          "#f0f3f8",
+          "#f4f6f9",
+          "#fbfbfc"
         ]
       },
       "line": {
         "role": "neutral",
         "displayName": "Hairline",
-        "canonical": "#e3ddd2",
+        "canonical": "#d8deea",
         "tonalRamp": [
-          "#66635e",
-          "#88857e",
-          "#aaa69e",
-          "#ccc7bd",
-          "#e7e2d9",
-          "#ede9e2",
-          "#f2f0eb",
-          "#f9f8f6"
+          "#606369",
+          "#81848a",
+          "#a2a6ad",
+          "#c2c7d2",
+          "#dee3ed",
+          "#e6eaf2",
+          "#edeff5",
+          "#f8f9fa"
         ]
       },
       "danger": {
@@ -384,9 +384,9 @@
   ],
   "narrative": {
     "northStar": "The Pocket Journal",
-    "overview": "Rasa looks like a small paper notebook that someone carries in a bag: warm cream pages, navy ink, a serif for the few words that carry feeling, and a plain sans for everything you have to read fast. Nothing shouts. The only saturated colour on a screen is the mood itself: five hues, one per mood, used for the faces, the calendar days, the chart points and the bars. Chrome stays quiet so a mood colour reads as information, never as decoration.\n\nThe density is low and the pace is slow on purpose. People open Rasa in short gaps and sometimes in a bad hour. Cards are soft (18px corners), controls are generous, and surfaces are told apart by tone (page, card, raised panel) and a one-pixel line, not by heavy shadow. In the dark theme the shadow disappears entirely and tone alone does the work, with amber (`#f2c35b`) replacing navy as the accent.\n\nThe voice is casual Indonesian addressed to \"kamu\". Display type is the only place the system lets itself be expressive: Fraunces for the greeting, the check-in question, dialog titles and the big numbers. Everything an interface does (buttons, labels, chips, fields) is Inter.",
+    "overview": "Rasa looks like a small paper notebook that someone carries in a bag: cool mist-grey pages tinted from the ink, navy ink, a serif for the few words that carry feeling, and a plain sans for everything you have to read fast. Nothing shouts. The only saturated colour on a screen is the mood itself: five hues, one per mood, used for the faces, the calendar days, the chart points and the bars. Chrome stays quiet so a mood colour reads as information, never as decoration.\n\nThe density is low and the pace is slow on purpose. People open Rasa in short gaps and sometimes in a bad hour. Cards are soft (18px corners), controls are generous, and surfaces are told apart by tone (page, card, raised panel) and a one-pixel line, not by heavy shadow. In the dark theme the shadow disappears entirely and tone alone does the work, with amber (`#f2c35b`) replacing navy as the accent.\n\nThe voice is casual Indonesian addressed to \"kamu\". Display type is the only place the system lets itself be expressive: Fraunces for the greeting, the check-in question, dialog titles and the big numbers. Everything an interface does (buttons, labels, chips, fields) is Inter.",
     "keyCharacteristics": [
-      "Warm paper neutrals (`#f7f4ee` page, `#fffdf9` card, `#efeae1` raised) with a cool navy ink (`#1f2a44`): tinted neutrals, never pure white or black.",
+      "Cool mist neutrals (`#f3f5f9` page, `#fcfdff` card, `#e8ecf3` raised), tinted from the navy ink (`#1f2a44`) at the same hue (about 222 degrees): tinted neutrals, never pure white or black.",
       "One accent role: the primary button, the focus ring and the selected state. It is navy in light and amber in dark. Mood colours are a separate, data-only family.",
       "Serif for expression (Fraunces), sans for work (Inter). Fixed pixel sizes, no fluid type.",
       "Flat by default: a hairline border and a faint two-layer shadow in light, no shadow in dark.",
@@ -396,12 +396,12 @@
     "rules": [
       {
         "name": "The Mood Is The Only Loud Colour Rule",
-        "body": "Saturated colour belongs to moods and emotion quadrants. Chrome (borders, buttons, nav) stays on the cream/navy neutrals. A new surface that wants a colour must be showing a mood or a quadrant.",
+        "body": "Saturated colour belongs to moods and emotion quadrants. Chrome (borders, buttons, nav) stays on the mist/navy neutrals. A new surface that wants a colour must be showing a mood or a quadrant.",
         "section": "colors"
       },
       {
         "name": "The Tinted Neutral Rule",
-        "body": "Neutrals are warm in light (cream) and cool in dark (blue-black). Never `#fff` for a surface and never `#000` for text on screen. (Print is the one exception: the print block forces white and black.)",
+        "body": "Neutrals are tinted from the ink hue in both themes: mist in light, blue-black in dark. No cream or beige. Never `#fff` for a surface and never `#000` for text on screen. (Print is the one exception: the print block forces white and black.)",
         "section": "colors"
       },
       {
