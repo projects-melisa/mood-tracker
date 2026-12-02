@@ -446,6 +446,8 @@ html:has(.install-sheet) { scroll-padding-bottom: calc(env(safe-area-inset-botto
   main[data-screen="consent"] .consent { max-width: 680px; margin-inline: auto; padding: 24px 28px; }
   .consent-list > div { display: grid; grid-template-columns: 10rem minmax(0, 1fr); column-gap: 16px; }
   .consent-list dd { margin: 0; }
+  /* A short first label is only as tall as its 24px box, so the two boxes touched. */
+  .consent .check + .check { margin-top: 8px; }
 }
 
 /* From 1024px a side rail replaces the tab bar, and nothing is fixed or sticky over the content. */

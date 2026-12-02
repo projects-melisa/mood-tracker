@@ -195,3 +195,27 @@ describe("shell: keyboard path", () => {
     }
   });
 });
+
+describe("shell: the consent screen inside main", () => {
+  it("is the only content of main[data-screen=consent]: one h1, two checkboxes, and the facts, boxes and buttons in reading order", () => {
+    fake.signIn({ consent: "none" });
+    render(<App />);
+    const main = screen.getByRole("main");
+    expect(main).toHaveAttribute("data-screen", "consent");
+    expect(main.querySelectorAll("h1")).toHaveLength(1);
+    expect(main.querySelectorAll("input[type=checkbox]")).toHaveLength(2);
+    const heading = main.querySelector("h1")!, facts = main.querySelector("dl.consent-list")!;
+    const [age, agree] = main.querySelectorAll("input[type=checkbox]");
+    const accept = main.querySelector("button.primary")!, decline = main.querySelector("button:not(.primary)")!;
+    for (const [a, b] of [[heading, facts], [facts, age], [age, agree], [agree, accept], [accept, decline]]) expect(follows(a, b)).toBe(true);
+    expect(main.querySelectorAll("section.card.consent")).toHaveLength(1);
+  });
+
+  it("keeps the five facts as label and text pairs, which the stylesheet sets side by side from 768px", () => {
+    fake.signIn({ consent: "none" });
+    render(<App />);
+    const rows = document.querySelectorAll("main .consent-list > div");
+    expect(rows).toHaveLength(5);
+    for (const row of rows) expect([...row.children].map((c) => c.tagName)).toEqual(["DT", "DD"]);
+  });
+});

@@ -178,6 +178,11 @@ describe("Consent", () => {
     expect(r).toMatch(/margin-inline:\s*auto/);
     expect(tablet.body).toMatch(/\.consent-list > div\s*\{[^}]*grid-template-columns:\s*10rem\s+minmax\(0,\s*1fr\)/);
   });
+
+  it("keeps the two checkboxes apart from 768px (they touched: a one-line label is only as tall as its 24px box), and leaves phones as they are", () => {
+    expect(px(rule(tablet.body, ".consent .check + .check")!, "margin-top")).toBeGreaterThanOrEqual(6);
+    expect(plain).not.toMatch(/\.check \+ \.check/);
+  });
 });
 
 describe("the wide pages", () => {
