@@ -1,0 +1,160 @@
+# Rasa
+
+Rasa adalah pencatat suasana hati untuk refleksi diri. Satu check-in butuh dua ketukan: pilih mood, pilih energi. Catatan, kata emosi, dan aktivitas boleh ditambahkan kalau kamu mau.
+
+Rasa **bukan alat medis**. Rasa tidak mendiagnosis, memantau, atau mengobati kondisi apa pun, dan bukan pengganti tenaga profesional. Layar "Butuh bantuan sekarang?" menautkan ke Healing119 (telepon 119 ext. 8) dan findahelpline.com.
+
+Dokumen ini untuk orang yang ingin menjalankan Rasa di komputernya, lalu men-deploy-nya ke akun Vercel dan Supabase miliknya sendiri.
+
+| Kamu ingin | Baca |
+|---|---|
+| Menjalankan Rasa lokal | [Jalankan lokal](#jalankan-lokal) di bawah |
+| Men-deploy ke produksi | [docs/DEPLOY.md](docs/DEPLOY.md) |
+| Memahami data apa yang disimpan dan siapa yang bertanggung jawab | [docs/PRIVACY.md](docs/PRIVACY.md) |
+
+## Fitur
+
+- Check-in mood (1 sampai 5) dan energi (rendah, sedang, tinggi), dengan kata emosi beserta artinya, aktivitas (tag), dan catatan bebas.
+- Check-in untuk waktu yang sudah lewat. Waktu di masa depan ditolak.
+- Riwayat, lalu Insight: rata-rata 7 dan 30 hari, tren, mood per hari dalam seminggu, aktivitas yang berasosiasi dengan hari yang lebih baik atau lebih berat, kata emosi terbanyak, dan "year in pixels". Insight adalah asosiasi dalam datamu sendiri, bukan sebab-akibat.
+- Saran strategi setelah check-in yang berat, dan kartu dukungan bila dalam 14 hari terakhir ada minimal 5 check-in di 4 hari berbeda dengan rata-rata mood 2 atau lebih rendah (`src/stats.ts`, `lowStretch`). Keduanya dihitung di perangkat dan tidak dikirim ke server.
+- Ringkasan yang bisa dicetak atau disimpan sebagai PDF.
+- Pengingat lewat notifikasi push pada jam yang kamu pilih, dengan opsi melewatkan pengingat sore dan malam bila kamu sudah check-in hari itu. Isi notifikasi selalu teks umum, tidak pernah menyebut mood atau catatan.
+- Bahasa Indonesia dan Inggris (mengikuti bahasa perangkat, bisa diganti di Pengaturan), tema terang, gelap, atau otomatis.
+- Ekspor JSON dan CSV, impor JSON.
+- Aplikasi web yang bisa dipasang (PWA) dan tetap bisa dipakai tanpa internet setelah kunjungan pertama.
+- Dua cara pakai: **tanpa akun** (data hanya di perangkat) atau **dengan akun** (masuk lewat kode 8 digit atau tautan yang dikirim ke email, lalu setuju menyimpan dan menyinkronkan check-in ke server).
+
+Pengingat dikirim dari server, jadi hanya jalan untuk akun yang sudah setuju menyinkronkan data (`src/i18n.ts`, kunci `pushNeedsAccount`).
+
+## Cara kerja
+
+Aplikasi berjalan di browser dan menyimpan check-in di IndexedDB lebih dulu. Bila kamu masuk dan setuju, perubahan dikirim ke Supabase (Postgres di Singapura) dan ditarik kembali di perangkat lain. Tulis ke tabel `entries` hanya lewat fungsi database `sync_entries`, dan row level security membatasi setiap akun pada barisnya sendiri. Satu fungsi Vercel (`api/index.ts`, Hono) mengurus hal yang tidak boleh dilakukan browser: langganan push, hapus akun, dan pengingat. Pengingat dijadwalkan oleh `pg_cron` di Supabase, yang tiap menit memanggil `/api/cron/reminders` lewat `pg_net`.
+
+```
+Browser (PWA, React)
+  IndexedDB  <-- sumber utama, bekerja offline
+  Service worker: cache aplikasi, menerima push
+      |                                   |
+      | supabase-js (RLS)                 | fetch /api/*  (Bearer token Supabase)
+      v                                   v
+Supabase                              Vercel Function  api/index.ts
+  Auth (kode/tautan email)              /api/push/key|subscribe|unsubscribe|test
+  Postgres: entries, user_settings,     /api/account/delete
+    consents, push_subscriptions,       /api/cron/reminders  (hanya dengan CRON_SECRET)
+    reminder_log
+  pg_cron (tiap menit) --pg_net POST-->  --> web-push --> layanan push browser
+```
+
+Diagram ini ringkasan. Kontrak antarmodul dan keputusan arsitektur ada di `artifacts/ARCHITECTURE.md` milik misi pembuatnya, bukan di repo ini.
+
+## Batasan
+
+- Bukan alat medis (lihat atas).
+- **Push di iPhone dan iPad** hanya untuk web app yang dipasang ke Home Screen, dan butuh iOS atau iPadOS 16.4 atau lebih baru. Di Safari biasa tidak ada push. Izin notifikasi hanya bisa diminta lewat ketukan pengguna. Rasa menampilkan petunjuk ini di Pengaturan. Sumber: dokumentasi Apple, [Sending web push notifications in web apps and browsers](https://developer.apple.com/documentation/usernotifications/sending-web-push-notifications-in-web-apps-and-browsers).
+- Di iOS, Safari dan web app Home Screen tidak berbagi penyimpanan. Karena itu masuk dengan **kode** yang diketik di aplikasi terpasang, bukan dengan tautan dari aplikasi Mail (tautan terbuka di Safari, bukan di aplikasi terpasang).
+- Safari menghapus data situs yang tidak dikunjungi selama 7 hari, kecuali untuk web app Home Screen. Tanpa akun, data bisa hilang bila browser membersihkannya. Ekspor secara berkala, atau pakai akun.
+- Check-in yang dihapus meninggalkan penanda kosong selama 30 hari agar penghapusan tersinkron. Perangkat yang offline lebih lama dari itu bisa menghidupkan lagi check-in yang sudah dihapus saat tersambung.
+- Satu akun dibatasi 20.000 check-in dan 20 MiB isi. Kalau batas tercapai, check-in baru ditolak, tetapi mengedit dan menghapus tetap bisa.
+- Rasa belum diuji di perangkat iOS atau Android fisik. Lihat daftar uji manual di [docs/DEPLOY.md](docs/DEPLOY.md#7-verifikasi-setelah-deploy).
+
+## Jalankan lokal
+
+### Prasyarat
+
+- Node.js. `package.json` menulis `>=22.12`, tetapi `npm run dev` menjalankan file TypeScript langsung dengan `node`, dan itu baru aktif tanpa flag sejak Node 22.18 ([dokumentasi Node: Modules: TypeScript](https://nodejs.org/docs/latest-v22.x/api/typescript.html)). Pakai **Node 22.18 atau lebih baru**. Dicoba di Node 22.22.0 dan 25.1.0.
+- npm (ikut Node).
+- Untuk mode dengan akun: sebuah proyek Supabase **khusus pengembangan**, dan [Supabase CLI](https://supabase.com/docs/guides/cli).
+
+### Mode tanpa akun (paling cepat)
+
+```sh
+npm install
+npm run dev
+```
+
+Buka http://localhost:5173. Tanpa berkas `.env.local`, aplikasi berjalan tanpa akun dan tanpa sinkron, semua data di IndexedDB browser. API lokal di http://127.0.0.1:8787 menjawab `GET /api/health` dengan `{"ok":true}`, dan menjawab 500 `server_misconfigured` untuk rute yang butuh Supabase.
+
+Hasil yang diharapkan di terminal: baris `rasa api on http://127.0.0.1:8787` dan `Local: http://localhost:5173/` dari Vite.
+
+`npm run dev` menjalankan dua proses: API lokal dan Vite (yang meneruskan `/api` ke API itu). Hanya terbuka di komputermu. Untuk mencoba dari ponsel di jaringan yang sama, jalankan `npm run dev -- --lan` (Vite terbuka di jaringan, API tetap hanya di 127.0.0.1, jadi login dan pengingat tidak akan jalan dari ponsel).
+
+### Mode dengan akun (Supabase dev)
+
+Pakai proyek Supabase yang **bukan** produksi. Tes integrasi membuat dan menghapus akun di proyek itu.
+
+1. Salin contoh env dan isi: `cp .env.example .env.local`. Setiap variabel dijelaskan di `.env.example` (mana yang rahasia, mana yang publik). `.env.local` tidak ikut git.
+2. Terapkan skema ke proyek dev: ikuti [bagian Supabase di docs/DEPLOY.md](docs/DEPLOY.md#2-supabase) (`supabase link`, lalu `supabase db push`).
+3. Jalankan `npm run dev`. `.env.local` dibaca oleh Vite (`VITE_*`) dan oleh API lokal (`SUPABASE_*`, `VAPID_*`, `CRON_SECRET`).
+
+`supabase/config.toml` mengizinkan pengalihan login ke `http://localhost:5173/` dan `http://localhost:4173/`. Kalau kamu mengubah port, ubah juga daftar itu (dan lihat peringatan soal `config push` di DEPLOY.md).
+
+## Skrip npm
+
+| Perintah | Fungsi |
+|---|---|
+| `npm run dev` | API lokal (`scripts/dev-api.ts`, port 8787) dan Vite (port 5173) sekaligus. `-- --lan` membuka Vite di jaringan |
+| `npm run dev:web` | Hanya Vite |
+| `npm run dev:api` | Hanya API lokal, memuat ulang saat file berubah |
+| `npm run build` | `tsc -p .` lalu `vite build` ke `dist/`. Plugin `rasa-precache` mengisi daftar aset dan versi ke `dist/sw.js` |
+| `npm run typecheck` | Pemeriksaan tipe TypeScript |
+| `npm test` | Tes unit, DST, server, dan kontrak (Vitest). Tidak butuh jaringan atau `.env.local` |
+| `npm run test:watch` | Vitest mode pantau |
+| `npm run test:it` | Tes integrasi ke proyek Supabase dev. Lihat peringatan di bawah |
+| `npm run check:csp` | Pemeriksaan pra-deploy pada `vercel.json` dan `dist/` (jalankan setelah `npm run build`) |
+| `npm run icons` | Membuat ulang ikon PNG dari `public/icons/icon.svg` (memakai `sharp`) |
+
+### `npm run check:csp`
+
+Memeriksa bahwa CSP di `vercel.json` memuat host Supabase dari `VITE_SUPABASE_URL`, bahwa bundel `dist/` tidak berisi rahasia (kunci `sb_secret_`, JWT `service_role`, nilai `SUPABASE_SECRET_KEY`, `VAPID_PRIVATE_KEY`, `CRON_SECRET`), dan bahwa tidak ada pelacak atau host Google. Tanpa `VITE_SUPABASE_URL` di lingkungan atau `.env.local`, pemeriksaan host dilewati dengan peringatan (`check-csp: ok` tetap muncul). Jalankan dengan variabel itu terisi:
+
+```sh
+npm run build && VITE_SUPABASE_URL=https://<project-ref>.supabase.co npm run check:csp
+```
+
+## Tes
+
+```sh
+npm run typecheck
+npm test
+npm run build
+```
+
+Pada commit ini ketiganya lolos: `npm test` menjalankan 54 berkas dan 1154 tes. Jumlahnya akan berubah seiring kode.
+
+### Tes integrasi (`npm run test:it`): hanya ke proyek dev
+
+Tes ini bicara ke proyek Supabase sungguhan (`SUPABASE_URL` di `.env.local`). Ia membuat user uji `*@rasa.test` lewat Admin API, menghapus akun, dan menggeser jam retensi ke masa depan. Karena itu:
+
+- Jalankan hanya dengan target eksplisit: `RASA_IT_TARGET=dev npm run test:it`. Tanpa itu tes menolak jalan (`Refusing to run: set RASA_IT_TARGET=dev on the command line`).
+- Tes menolak jalan juga bila proyek punya user yang alamatnya tidak berakhiran `@rasa.test`.
+- **Jangan pernah** menjalankannya ke proyek produksi, sebelum maupun sesudah peluncuran.
+- Satu putaran penuh makan sekitar 11 menit (hasil pengukuran pembuat tes), dan menunggu sendiri bila Auth membatasi laju. Beri timeout lebih dari 10 menit bila lewat shell yang membatasinya.
+- Pembersihan sisa: `node tests/integration/cleanup.ts` menghapus semua user `*@rasa.test` dan mencetak jumlah baris. Perintah ini butuh `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, dan `VITE_SUPABASE_PUBLISHABLE_KEY` di `.env.local`.
+
+## Struktur folder
+
+```
+api/index.ts            Fungsi Vercel tunggal (Hono): push, hapus akun, cron pengingat
+shared/api-contract.ts  Tipe permintaan/jawaban API, dipakai klien dan API (import type saja)
+src/                    Aplikasi React
+  lib/                  Lapisan data: auth, sync, db (IndexedDB), push, prefs, supabase
+  views/                Layar dan dialog; views/privacy/ berisi pemberitahuan privasi dalam aplikasi
+  App.tsx, i18n.ts, store.ts, stats.ts, moods.ts, styles.css
+public/                 manifest.webmanifest, sw.js (service worker), ikon, lisensi font
+scripts/                dev.mjs, dev-api.ts, check-csp.mjs, icons.mjs
+supabase/
+  config.toml           Konfigurasi Auth dan API untuk `supabase config push`
+  migrations/           Skema, RLS, fungsi, cron, kuota (20261203000100 sampai 20261203000505)
+  rollback/down.sql     Membongkar semua objek Rasa. Merusak data
+  templates/            Email masuk dan ganti email (kode + tautan)
+tests/                  unit/, server/, contract/, integration/, fixtures/
+vercel.json             Region, rewrite /api, header keamanan dan CSP
+docs/                   DEPLOY.md, PRIVACY.md
+```
+
+## Lisensi
+
+Repo ini belum punya berkas `LICENSE`, dan `package.json` menandainya `private`. Tanpa lisensi, semua hak ada pada pemiliknya. Pemilik perlu memilih lisensi sebelum orang lain memakai atau menyalin kodenya.
+
+Komponen pihak ketiga yang ikut dikirim: font Fraunces dan Inter (SIL OFL 1.1, berkasnya ada di `public/fonts/`), dan `web-push` (MPL-2.0, dipakai tanpa modifikasi).
