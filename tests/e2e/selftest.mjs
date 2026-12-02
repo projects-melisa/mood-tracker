@@ -130,8 +130,12 @@ if (process.env.E2E_SELFTEST_CHROME === "1") {
       await page.eval(MASK_CODE_INPUT);
       await new Promise((r) => setTimeout(r, 300));
       assert.equal(await page.eval(`getComputedStyle(document.getElementById("otp-probe")).webkitTextSecurity`), "disc");
-      assert.deepEqual(page.cspViolations, [], "CSP violations: " + JSON.stringify(page.cspViolations));
+      assert.deepEqual(await page.cspSeen(), [], "CSP violations: " + JSON.stringify(await page.cspSeen()));
       assert.deepEqual(page.consoleErrors, []);
+      // The detector itself works: the earlier approach (an injected <style> element) is reported under the same headers.
+      await page.eval(`(() => { const st = document.createElement("style"); st.textContent = "input { color: red }"; document.head.append(st); })()`);
+      await new Promise((r) => setTimeout(r, 300));
+      assert.ok((await page.cspSeen()).length > 0, "an inline <style> should be reported as a CSP violation");
       await page.close();
     } finally { await browser.close(); await web.stop(); }
   });
