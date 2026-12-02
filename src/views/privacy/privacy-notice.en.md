@@ -39,12 +39,14 @@ We do **not** collect your name, contacts, location, or device identifiers, and 
 
 Reminder notifications always use generic text such as "How are you feeling?". They never show your moods or notes, because notifications can be seen while your phone is locked. Your browser's push service (Google, Apple, Mozilla or Microsoft, depending on your browser) delivers them. That service sees the device address and the time of delivery, but the message content is encrypted.
 
+Reminders need sync to be on, because your reminder times are stored with your account. If you withdraw consent, your reminder settings are deleted and reminders stop until you agree again.
+
 ## Who processes your data for us
 
 | Provider | What they do | Where |
 |---|---|---|
 | Supabase | Database, sign-in, backups | Database in **Singapore**. Logs are stored in the EU. Support from the US |
-| Vercel | Hosts the app and the reminder service | United States [and Singapore for the reminder functions] |
+| Vercel | Hosts the app and the reminder service | App files from Vercel's global network; the reminder and account functions run in Singapore. Vercel, Inc. is in the United States |
 | [EMAIL_PROVIDER] | Sends your sign-in emails | [EMAIL_PROVIDER_COUNTRY] |
 
 Each provider may only use your data to run Rasa for us, under a data processing agreement. Some of these countries do not have data protection law that the EU or Indonesia has recognised as equivalent. For those transfers we rely on contractual safeguards, the EU Standard Contractual Clauses (GDPR Art. 46; UU PDP Art. 56(3)). By agreeing on the consent page you also accept these transfers (UU PDP Art. 56(4)).
@@ -52,10 +54,11 @@ Each provider may only use your data to run Rasa for us, under a data processing
 ## How long we keep it
 
 - **Check-ins and tags:** until you delete them, withdraw consent, or delete your account. When you delete a check-in, its content is erased immediately, and a small deletion marker (no content) used for syncing is removed within 30 days.
-- **Inactive accounts:** if you don't sign in for 24 months, we email you, then delete the account a month later.
+- **Inactive accounts:** if there has been no sign-in or sync on your account for 24 months, we delete it automatically, with all its data. Signing in or syncing once resets the clock.
 - **Push subscriptions:** until you turn reminders off, sign out on that device, or the browser reports the subscription as expired.
-- **Hosting logs:** Supabase up to [1 / 7] days, Vercel up to [1 hour / 1 day].
-- **Backups:** deleted data can remain in database backups for up to [7] days, then disappears.
+- **Hosting logs:** Supabase up to 1 day, Vercel up to 1 hour.
+- **Backups:** deleted data can remain in database backups for up to 7 days, then disappears.
+- **Consent record:** kept while your account exists, including after you withdraw consent, so we can show what you agreed to and when. It is deleted with your account.
 
 ## Your rights
 
@@ -70,7 +73,7 @@ You can, at any time:
 
 ## Age
 
-You must be at least 18 to create an account and sync. Without an account, nothing about you reaches us.
+You must be at least 18 to create an account and sync. Without an account, none of your check-ins or settings reach us; only our hosting provider's short-lived technical logs (see above) are created when the app loads.
 
 ## Security
 
