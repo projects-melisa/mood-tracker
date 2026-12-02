@@ -121,6 +121,28 @@ describe("check-csp", () => {
     expect(r.code).toBe(1);
   });
 
+  it.each(["@sentry/browser", "https://o1.ingest.sentry.io/1", "Sentry.init({})", "https://www.googletagmanager.com/gtag/js"])(
+    "fails when src mentions the real tracker marker %s", (needle) => {
+      expect(check(project({ "src/lib/x.ts": `const a = "${needle}";` })).code).toBe(1);
+    });
+
+  it("does not flag ordinary identifiers that contain the letters of a tracker name (asEntry, isEntryQuota)", () => {
+    const code = [
+      "export const asEntry = (v: unknown) => v;",
+      "export const isEntryQuota = (e: { code?: string }) => e.code === '54000';",
+      "const sentryLike = 1; const gtagless = 2; const Sentryx = 3;",
+    ].join("\n");
+    const res = check(project({ "src/lib/sync.ts": code }));
+    expect(res.out).toContain("check-csp: ok");
+    expect(res.code).toBe(0);
+  });
+
+  it("fails when package.json adds @sentry/browser, but not a package that merely ends in 'entry'", () => {
+    expect(check(project({ "package.json": '{"dependencies":{"@sentry/browser":"8"}}' })).code).toBe(1);
+    expect(check(project({ "package.json": '{"dependencies":{"vite-plugin-entry":"1","sentry-expo":"1"}}' })).code).toBe(1);
+    expect(check(project({ "package.json": '{"dependencies":{"vite-plugin-entry":"1"}}' })).code).toBe(0);
+  });
+
   it("fails when package.json adds an analytics dependency", () => {
     expect(check(project({ "package.json": '{"dependencies":{"@vercel/analytics":"1"}}' })).code).toBe(1);
   });
