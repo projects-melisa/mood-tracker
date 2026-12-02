@@ -196,3 +196,14 @@ describe("the wide pages", () => {
     expect(screens).toEqual(["history", "insights", "settings", "summary", "today"]);
   });
 });
+
+describe("the confirmation dialog", () => {
+  // ConfirmBody wraps its content in a <form>, so the dialog's own `gap` stops at the form: the typing box and the buttons touched (0px).
+  it("spaces the form's children like the dialog's own, at every width", () => {
+    const r = rule(plain, ".dialog form")!;
+    expect(r).toMatch(/display:\s*flex/);
+    expect(r).toMatch(/flex-direction:\s*column/);
+    expect(px(r, "gap")).toBe(px(rule(plain, ".dialog")!, "gap"));
+  });
+});
+

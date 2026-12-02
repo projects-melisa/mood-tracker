@@ -294,6 +294,8 @@ input[type="time"] { width: auto; }
 .dialog-body { color: var(--ink-2); font-size: 14.5px; }
 .dialog-body p { margin: 0 0 8px; }
 .dialog-actions { justify-content: flex-end; flex-wrap: wrap; }
+/* A confirmation wraps its text, typing box and buttons in a form, which is not the dialog's flex column: without this the box and the buttons touched. */
+.dialog form { display: flex; flex-direction: column; gap: 12px; }
 
 /* Consent and privacy text */
 .consent-title { margin-bottom: 8px; }
