@@ -186,7 +186,7 @@ describe.skipIf(!process.env.RASA_IT)("API against the real project", () => {
 
     const res = await call("POST", "/api/account/delete", w.accessToken, { confirm: "DELETE" });
     expect(res.status).toBe(200);
-    expect(Object.values(await footprint(w.id)).reduce((a, b) => a + b, 0)).toBe(0);
+    expect(Object.values(await footprint(w.id, w.email)).reduce((a, b) => a + b, 0)).toBe(0);
   });
 
   it("account delete: a token whose session was logged out is refused", async () => {

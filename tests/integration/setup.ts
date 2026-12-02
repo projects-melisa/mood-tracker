@@ -138,8 +138,9 @@ export const entry = (over: Record<string, unknown> = {}) => {
   return { id: uuid(), ts: now, mood: 3, energy: 2, emotions: ["calm"], tags: ["work"], note: "", client_updated_at: now, deleted_at: null, ...over };
 };
 
-export async function footprint(userId: string) {
-  const { data, error } = await admin.rpc("account_footprint", { p_user: userId });
+/** Pass the email for checks made after the account is erased: the audit-log count matches rows by email too (P-7). */
+export async function footprint(userId: string, email?: string) {
+  const { data, error } = await admin.rpc("account_footprint", { p_user: userId, ...(email ? { p_email: email } : {}) });
   if (error) throw error;
   return data as Record<string, number>;
 }

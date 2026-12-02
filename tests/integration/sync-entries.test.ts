@@ -434,9 +434,13 @@ describe.skipIf(!process.env.RASA_IT)("sync_entries (ARCHITECTURE §1.6, §2.4)"
           await setLimit(Math.max(0, (await usage()).used - 500)); // now already over the limit
           const refused = await sync([entry()], g);
           expect(refused.error?.hint).toBe("global");
-          // Edits (growing too), deletes, and a batch of one new entry plus one delete all pass.
+          // N4: while the tripwire is on, an edit that adds bytes is refused too; one that shrinks a row passes, as do
+          // deletes and a batch of one new entry plus one delete (net rows and bytes do not rise... see below).
           const now = () => new Date().toISOString();
-          expect((await sync([{ ...keep, note: "x".repeat(2000), client_updated_at: now() }], g)).error).toBeNull();
+          const grow = await sync([{ ...keep, note: "x".repeat(2000), client_updated_at: now() }], g);
+          expect(grow.error?.code).toBe("54000");
+          expect(grow.error?.hint).toBe("global");
+          expect((await sync([{ ...keep, note: "x", client_updated_at: now() }], g)).error).toBeNull();
           expect((await sync([{ id: del.id, deleted_at: now(), client_updated_at: now() }], g)).error).toBeNull();
           expect((await sync([entry(), { id: small.id, deleted_at: now(), client_updated_at: now() }], g)).error).toBeNull();
           // A refused batch wrote nothing: the user holds keep + the swapped-in entry, nothing from the big batch.

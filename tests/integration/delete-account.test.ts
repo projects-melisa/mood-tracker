@@ -19,7 +19,7 @@ describe.skipIf(!process.env.RASA_IT)("delete_account (PR-27; t04 verification n
     const { error } = await admin.rpc("delete_account", { p_user: u.id, p_session: u.sessionId });
     expect(error).toBeNull();
 
-    const after = await footprint(u.id);
+    const after = await footprint(u.id, u.email);
     expect(after).toEqual({
       entries: 0, user_settings: 0, consents: 0, push_subscriptions: 0, reminder_log: 0,
       entry_quota: 0, sync_rate: 0, push_test_state: 0,
