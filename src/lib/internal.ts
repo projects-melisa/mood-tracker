@@ -98,23 +98,25 @@ export function defaultPrefs(): Prefs {
   return { lang: detectLang(), theme: "auto", tags: DEFAULT_TAGS, reminderTimes: ["20:00"], skipIfLogged: true };
 }
 
-/** Reads "rasa.prefs" and falls back to the default for any field that is missing or malformed. */
+/** Keeps each field of `raw` that is valid and takes the rest from `base`. */
+export function normalizePrefs(raw: Record<string, unknown>, base: Prefs): Prefs {
+  return {
+    lang: raw.lang === "en" || raw.lang === "id" ? raw.lang : base.lang,
+    theme: raw.theme === "light" || raw.theme === "dark" || raw.theme === "auto" ? raw.theme : base.theme,
+    tags: Array.isArray(raw.tags) ? sanitizeTags(raw.tags) : base.tags,
+    reminderTimes: sanitizeTimes(raw.reminderTimes) ?? base.reminderTimes,
+    skipIfLogged: typeof raw.skipIfLogged === "boolean" ? raw.skipIfLogged : base.skipIfLogged,
+  };
+}
+
+/** Reads "rasa.prefs"; a missing or malformed field falls back to its default. */
 export function readPrefs(): Prefs {
   const base = defaultPrefs();
-  let saved: Record<string, unknown> | null = null;
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(KEYS.prefs) ?? "null");
-    if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) saved = parsed as Record<string, unknown>;
+    if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) return normalizePrefs(parsed as Record<string, unknown>, base);
   } catch { /* unreadable storage or bad JSON: use defaults */ }
-  if (!saved) return base;
-  const tags = Array.isArray(saved.tags) ? sanitizeTags(saved.tags) : base.tags;
-  return {
-    lang: saved.lang === "en" || saved.lang === "id" ? saved.lang : base.lang,
-    theme: saved.theme === "light" || saved.theme === "dark" || saved.theme === "auto" ? saved.theme : base.theme,
-    tags,
-    reminderTimes: sanitizeTimes(saved.reminderTimes) ?? base.reminderTimes,
-    skipIfLogged: typeof saved.skipIfLogged === "boolean" ? saved.skipIfLogged : base.skipIfLogged,
-  };
+  return base;
 }
 
 export function readPrefsUpdatedAt(): number {
@@ -126,11 +128,18 @@ export function readPrefsUpdatedAt(): number {
   }
 }
 
-/** Persists prefs and tells this tab's usePrefs() to re-read. `updatedAt` is the LWW clock for the synced fields. */
-export function writePrefs(prefs: Prefs, updatedAt: number | null) {
+/**
+ * Persists prefs and tells this tab's usePrefs() to re-read. `updatedAt` is the LWW clock of the synced
+ * fields (null leaves it alone). Returns false when the browser refuses to store (private mode).
+ */
+export function writePrefs(prefs: Prefs, updatedAt: number | null): boolean {
+  let persisted = true;
   try {
     localStorage.setItem(KEYS.prefs, JSON.stringify(prefs));
     if (updatedAt !== null) localStorage.setItem(KEYS.prefsUpdatedAt, String(updatedAt));
-  } catch { /* private mode: prefs stay in memory (the cache in prefs.ts) */ }
+  } catch {
+    persisted = false;
+  }
   dispatchEvent(new Event(EVENTS.prefsChanged));
+  return persisted;
 }
