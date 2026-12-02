@@ -1,11 +1,11 @@
 // Records steps, checks and evidence for one scenario. A failed check is recorded and the scenario goes on (soft assert);
 // an exception inside `step` is recorded as a failed step and stops the scenario, because what follows would be meaningless.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export class Scenario {
   constructor(id, title, outRoot) {
-    this.id = id; this.title = title; this.dir = join(outRoot, id); mkdirSync(this.dir, { recursive: true });
+    this.id = id; this.title = title; this.dir = join(outRoot, id); rmSync(this.dir, { recursive: true, force: true }); mkdirSync(this.dir, { recursive: true });
     this.steps = []; this.notes = []; this.bugs = []; this.evidence = []; this.started = Date.now(); this.aborted = null;
   }
   /** A named step with a hard outcome: the callback throws on failure. */
@@ -18,6 +18,7 @@ export class Scenario {
     } catch (e) {
       this.steps.push({ name, ok: false, ms: Date.now() - t0, detail: e.message });
       this.aborted = `step "${name}" failed: ${e.message}`;
+      try { await this.onFail?.(); } catch { /* evidence is best effort */ }
     }
   }
   /** A soft check inside a step or between steps. */

@@ -47,7 +47,7 @@ export async function launchChrome({ headless = true } = {}) {
   const conn = new Conn(ws);
   const version = await conn.send("Browser.getVersion");
   const browser = {
-    conn, version: version.product, userAgent: version.userAgent, userDataDir, chromeLog: () => log,
+    pages: new Set(), conn, version: version.product, userAgent: version.userAgent, userDataDir, chromeLog: () => log,
     /** A new isolated "device": its own cookies, localStorage, IndexedDB, caches and service workers. */
     async newContext(opts = {}) {
       const { browserContextId } = await conn.send("Target.createBrowserContext", { disposeOnDetach: false });
@@ -164,9 +164,10 @@ async function openPage(browser, browserContextId, { origin, grant = [], url = "
   const page = {
     targetId, browserContextId, sessionId, send,
     requests: [], consoleErrors: [], cspViolations: [], pageErrors: [], otpMocked: 0, downloads: [],
-    async close() { await conn.send("Target.closeTarget", { targetId }).catch(() => undefined); await conn.send("Target.disposeBrowserContext", { browserContextId }).catch(() => undefined); },
+    async close() { browser.pages.delete(page); await conn.send("Target.closeTarget", { targetId }).catch(() => undefined); await conn.send("Target.disposeBrowserContext", { browserContextId }).catch(() => undefined); },
   };
 
+  browser.pages.add(page);
   conn.on((d) => {
     if (d.sessionId !== sessionId) return;
     const p = d.params;
@@ -188,10 +189,12 @@ async function openPage(browser, browserContextId, { origin, grant = [], url = "
       case "Fetch.requestPaused": {
         // Sign-in emails are never really sent: the request that would send one is answered here.
         const origin = page.currentOrigin ?? "*";
-        page.otpMocked++;
-        conn.send("Fetch.fulfillRequest", { requestId: p.requestId, responseCode: 200, responseHeaders: [
+        const preflight = p.request.method === "OPTIONS";
+        if (!preflight) page.otpMocked++;
+        conn.send("Fetch.fulfillRequest", { requestId: p.requestId, responseCode: preflight ? 204 : 200, responseHeaders: [
           { name: "Content-Type", value: "application/json" }, { name: "Access-Control-Allow-Origin", value: origin },
-          { name: "Access-Control-Allow-Headers", value: "*" }, { name: "Access-Control-Allow-Credentials", value: "true" }], body: Buffer.from("{}").toString("base64") }, sessionId);
+          { name: "Access-Control-Allow-Headers", value: "*" }, { name: "Access-Control-Allow-Methods", value: "POST, OPTIONS" }, { name: "Access-Control-Allow-Credentials", value: "true" }],
+          body: Buffer.from(preflight ? "" : "{}").toString("base64") }, sessionId);
         break;
       }
       case "Page.downloadWillBegin": page.downloads.push({ name: p.suggestedFilename, url: p.url.slice(0, 60) }); break;

@@ -36,6 +36,17 @@ try {
     const mod = await import(pathToFileURL(join(root, "tests/e2e/scenarios", f)).href);
     const s = new Scenario(mod.id, mod.title, out);
     console.log(`\n▶ ${mod.id} ${mod.title}`);
+    // When a step fails, keep what every open page looked like at that moment.
+    s.onFail = async () => {
+      let n = 0;
+      for (const pg of browser.pages) {
+        n++;
+        await s.shot(pg, `failure-page-${n}`);
+        const txt = await pg.eval("location.href + '\\n' + document.body.innerText").catch((e) => `(no text: ${e.message})`);
+        writeFileSync(s.file(`failure-page-${n}.txt`), String(txt).slice(0, 4000));
+        s.evidence.push(`${s.id}/failure-page-${n}.txt`);
+      }
+    };
     try { await mod.run(s, ctx); } catch (e) { s.steps.push({ name: "scenario crashed", ok: false, detail: e.stack?.split("\n").slice(0, 3).join(" | ") }); s.aborted = String(e.message); }
     for (const st of s.steps) console.log(`  ${st.ok ? "✓" : "✗"} ${st.name}${st.detail && !st.ok ? `  → ${st.detail}` : ""}`);
     s.save();

@@ -37,8 +37,9 @@ export async function openTab(page, name) {
   await page.waitFor(`document.querySelector("main h1")?.innerText.length > 0`);
 }
 
-/** Fills and saves one check-in on the Today screen. Returns after the "Saved" toast shows. */
+/** Fills and saves one check-in on the Today screen. Returns once it is stored and the form has reset (the toast of an earlier save may still be on screen, so it is not used as the signal). */
 export async function checkIn(page, { mood, energy, emotions = [], tags = [], note, when, expectSaved = true }) {
+  const before = (await liveEntries(page)).length;
   await page.click("radio", mood);
   if (energy) await page.click("radio", energy);
   for (const e of emotions) await page.click("button", e);
@@ -46,7 +47,9 @@ export async function checkIn(page, { mood, energy, emotions = [], tags = [], no
   if (note) await page.type("Note", note);
   if (when) await page.setValue("When", when);
   await page.click("button", /^Save check-in$/);
-  if (expectSaved) await page.waitForText("✓ Saved");
+  if (!expectSaved) return;
+  await eventually(async () => (await liveEntries(page)).length === before + 1, { timeout: 10_000, interval: 100, message: "the check-in to be stored" });
+  await page.waitFor(`[...document.querySelectorAll('input[name=mood]')].every((i) => !i.checked) && /Saved/.test(document.querySelector(".toast")?.innerText ?? "")`, { message: "form reset and Saved toast" });
 }
 
 /** Types the 8-digit code on the sign-in form. The request that would send the email is answered locally (see mockOtpRequests). */
@@ -67,4 +70,48 @@ export async function waitForDownload(dir, timeout = 10_000) {
     await sleep(150);
   }
   throw new Error("no download appeared");
+}
+
+import { footprint, rowsOf, signInMaterial, randomEmail, admin, userIdByEmail } from "./env.mjs";
+
+/** Polls `fn` until it returns a truthy value (used for server-side state, which changes a moment after the UI). */
+export async function eventually(fn, { timeout = 30_000, interval = 500, message = "condition" } = {}) {
+  const end = Date.now() + timeout;
+  let last;
+  while (Date.now() < end) {
+    try { last = await fn(); if (last) return last; } catch (e) { last = e.message; }
+    await sleep(interval);
+  }
+  throw new Error(`timeout after ${timeout} ms waiting for ${message}${typeof last === "string" ? ` (last: ${last.slice(0, 100)})` : ""}`);
+}
+
+export const serverCounts = async (userId) => {
+  const f = await footprint(userId);
+  return { entries: f.entries, user_settings: f.user_settings, consents: f.consents, push_subscriptions: f.push_subscriptions, reminder_log: f.reminder_log, auth_users: f.auth_users };
+};
+export const serverEntries = (userId) => rowsOf("entries", userId, "id, mood, note, deleted_at");
+
+/** Accepts the consent screen: both boxes, then "Agree and sync". */
+export async function agreeToSync(page) {
+  await page.waitForRole("heading", "Sync your check-ins?");
+  await page.click("checkbox", "I'm 18 or older.");
+  await page.click("checkbox", /^I agree that Rasa stores and syncs/);
+  await page.click("button", "Agree and sync");
+}
+
+/** A new simulated device. `how`: "code" types the 8-digit code on the form, "link" opens the token_hash link. Returns after the account is signed in. */
+export async function signInOnNewDevice(ctx, { email = randomEmail(), how = "code", grant = [], seedLocal = 0, notePrefix = "e2e" } = {}) {
+  const page = await ctx.browser.newContext({ origin: ctx.origin, grant });
+  await page.mockOtpRequests();
+  await openApp(page, ctx.origin);
+  for (let i = 1; i <= seedLocal; i++) await checkIn(page, { mood: "okay", note: `${notePrefix}-local-${i}` });
+  const mat = await signInMaterial(email);
+  if (how === "code") {
+    await openTab(page, "Settings");
+    await signInWithCode(page, email, mat.code);
+  } else {
+    await page.goto(`${ctx.origin}/?auth=link&token_hash=${encodeURIComponent(mat.tokenHash)}&type=email`);
+  }
+  await page.waitFor(`localStorage.getItem("rasa.auth") !== null`, { timeout: 20_000, message: "a stored session (signed in)" });
+  return { page, email, userId: mat.userId };
 }
