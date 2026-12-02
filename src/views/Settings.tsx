@@ -3,11 +3,12 @@ import { tpl, word } from "../i18n";
 import { useAuth } from "../lib/auth";
 import { importFile, useEntries, wipeDevice } from "../lib/data";
 import { usePrefs } from "../lib/prefs";
-import { disablePush, enablePush, isIos, isStandalone, pushState, testPush, type PushState } from "../lib/push";
+import { disablePush, enablePush, pushState, testPush, type PushState } from "../lib/push";
 import { useStore } from "../store";
 import Account from "./Account";
 import { ConfirmDialog } from "./Dialog";
 import { Icon } from "./Icon";
+import { useInstall } from "./useInstall";
 import { dataMessage, pushMessage } from "./errors";
 import { saveExport } from "./exportFiles";
 import PrivacyLink from "./PrivacyLink";
@@ -23,7 +24,7 @@ export default function Settings() {
   const [reminderError, setReminderError] = useState<string | null>(null);
   const [dataMsg, setDataMsg] = useState<string | null>(null);
   const [dataError, setDataError] = useState<string | null>(null);
-  const [canInstall, setCanInstall] = useState(Boolean(window.__installPrompt));
+  const { installed, canPrompt: canInstall, ios, install: showInstall } = useInstall();
   const [wiping, setWiping] = useState(false);
   const [wipeError, setWipeError] = useState<string | null>(null);
   const [newTag, setNewTag] = useState("");
@@ -35,11 +36,6 @@ export default function Settings() {
     pushState().then((s) => { if (live) setPush(s); }).catch((e) => { if (live) setReminderError(pushMessage(t, e)); });
     return () => { live = false; };
   }, [auth.status, auth.consent, t]);
-  useEffect(() => {
-    const on = () => setCanInstall(true);
-    addEventListener("rasa:installable", on);
-    return () => removeEventListener("rasa:installable", on);
-  }, []);
 
   async function turnOn() {
     setBusy(true); setReminderMsg(null); setReminderError(null);
@@ -78,13 +74,6 @@ export default function Settings() {
   async function wipe() {
     setWipeError(null);
     try { await wipeDevice(); setWiping(false); } catch (e) { setWipeError(dataMessage(t, e)); }
-  }
-  async function showInstall() {
-    const ev = window.__installPrompt;
-    if (!ev) return;
-    try { await ev.prompt.call(ev); } catch { /* the browser refused to show it a second time: treat it as used */ }
-    window.__installPrompt = null;
-    setCanInstall(false);
   }
   function addTag() {
     const label = newTag.trim();
@@ -141,12 +130,12 @@ export default function Settings() {
 
       <section className="card">
         <h2>{t.install}</h2>
-        {isStandalone() ? <p className="muted with-icon"><Icon name="check" />{t.installed}</p> : (
+        {installed ? <p className="muted with-icon"><Icon name="check" />{t.installed}</p> : (
           <>
             <p className="hint">{t.installHint}</p>
             {canInstall ? (
               <button className="btn primary" onClick={() => void showInstall()}>{t.install}</button>
-            ) : isIos() ? <p className="note">{t.installIos}</p> : null}
+            ) : ios ? <p className="note">{t.installIos}</p> : null}
           </>
         )}
       </section>

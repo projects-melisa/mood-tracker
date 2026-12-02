@@ -21,44 +21,66 @@ describe("History", () => {
     expect(screen.getByText(t.noData)).toBeInTheDocument();
   });
 
-  it("an entry logged for a past day appears under that day when it is picked", async () => {
+  it("shows this month as a calendar starting on Monday, with the mood on days that have a check-in", () => {
+    fake.setEntries([entry(at("2026-12-02T08:00"), { mood: 5 })]);
+    renderWithStore(<History />);
+    expect(screen.getByRole("heading", { name: "Desember 2026" })).toBeInTheDocument();
+    const grid = screen.getByRole("grid", { name: "Desember 2026" });
+    expect(within(grid).getAllByRole("columnheader").map((h) => h.getAttribute("aria-label"))).toEqual(["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"]);
+    // 1 December 2026 is a Tuesday, so the first week starts with one blank cell.
+    expect(within(within(grid).getAllByRole("row")[1]).getByRole("gridcell", { name: /^1 Desember/ })).toBeInTheDocument();
+    expect(screen.getByRole("gridcell", { name: `2 Desember: ${t.great}` })).not.toHaveAttribute("aria-disabled");
+    expect(screen.getByText(t.calendarHint)).toBeInTheDocument();
+  });
+
+  it("an entry logged for a past day appears under that day when its month is opened and the day picked", async () => {
+    const user = userEvent.setup();
     const past = entry(at("2026-11-20T09:00"), { mood: 2, note: "rough morning" });
     fake.setEntries([past, entry(at("2026-12-02T08:00"), { mood: 5, note: "good today" })]);
     renderWithStore(<History />);
-    await userEvent.click(screen.getByRole("gridcell", { name: new RegExp(`20 November: ${t.bad}`) }));
+    expect(screen.getByRole("button", { name: t.nextMonth })).toBeDisabled(); // no check-ins in the future
+    await user.click(screen.getByRole("button", { name: t.prevMonth }));
+    expect(screen.getByRole("heading", { name: "November 2026" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: t.prevMonth })).toBeDisabled(); // nothing before the first check-in
+    await user.click(screen.getByRole("gridcell", { name: `20 November: ${t.bad}` }));
     const list = screen.getByRole("list");
     expect(within(list).getByText("rough morning")).toBeInTheDocument();
     expect(within(list).queryByText("good today")).not.toBeInTheDocument();
   });
 
-  it("the year grid is a single tab stop and arrow keys move through days and months", async () => {
+  it("the calendar is a single tab stop; arrows move by day and week, and across into the month before", async () => {
     const user = userEvent.setup();
-    fake.setEntries([entry(at("2026-12-02T08:00"), { mood: 5 })]);
+    fake.setEntries([entry(at("2026-11-20T08:00"), { mood: 3 }), entry(at("2026-12-02T08:00"), { mood: 5 })]);
     renderWithStore(<History />);
     const stops = screen.getAllByRole("gridcell").filter((c) => c.getAttribute("tabindex") === "0");
     expect(stops).toHaveLength(1);
     expect(stops[0]).toHaveAccessibleName(/^2 Desember/); // starts on today
 
     stops[0].focus();
-    await user.keyboard("{ArrowUp}");
-    expect(screen.getByRole("gridcell", { name: /^1 Desember/ })).toHaveFocus();
     await user.keyboard("{ArrowLeft}");
-    expect(screen.getByRole("gridcell", { name: /^1 November/ })).toHaveFocus();
-    await user.keyboard("{ArrowDown}{End}");
-    expect(screen.getByRole("gridcell", { name: /^2 Desember/ })).toHaveFocus();
+    expect(screen.getByRole("gridcell", { name: /^1 Desember/ })).toHaveFocus();
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("gridcell", { name: /^8 Desember/ })).toHaveFocus();
+    await user.keyboard("{End}");
+    expect(screen.getByRole("gridcell", { name: /^13 Desember/ })).toHaveFocus(); // Sunday
+    await user.keyboard("{PageUp}");
+    expect(screen.getByRole("heading", { name: "November 2026" })).toBeInTheDocument();
+    expect(screen.getByRole("gridcell", { name: /^13 November/ })).toHaveFocus();
+    await user.keyboard("{PageUp}"); // October has no check-ins: stays put
+    expect(screen.getByRole("gridcell", { name: /^13 November/ })).toHaveFocus();
   });
 
   it("days without a check-in are not selectable but can be reached by keyboard", async () => {
     renderWithStore(<History />);
-    const empty = screen.getByRole("gridcell", { name: /^5 Maret/ });
+    const empty = screen.getByRole("gridcell", { name: /^5 Desember/ });
     expect(empty).toHaveAttribute("aria-disabled", "true");
     await userEvent.click(empty);
     expect(screen.getByText(t.noData)).toBeInTheDocument();
   });
 
-  it("every grid cell is at least 24px in both directions by CSS contract", async () => {
+  it("every day cell is at least 44px high by CSS contract (above the 24px minimum target)", async () => {
     const css = (await import("node:fs")).readFileSync(`${__dirname}/../../../src/styles.css`, "utf8");
-    expect(css).toMatch(/\.pixel\s*\{[^}]*min-height:\s*24px/);
-    expect(css).toMatch(/grid-template-columns:\s*\d+px repeat\(12,\s*minmax\(24px/);
+    expect(css).toMatch(/\.cal-day\s*\{[^}]*min-height:\s*(4[4-9]|[5-9]\d)px/);
+    expect(css).toMatch(/\.cal-row\s*\{[^}]*grid-template-columns:\s*repeat\(7,/);
   });
 });

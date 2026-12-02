@@ -16,13 +16,13 @@ Dokumen ini untuk orang yang ingin menjalankan Rasa di komputernya, lalu men-dep
 
 - Check-in mood (1 sampai 5) dan energi (rendah, sedang, tinggi), dengan kata emosi beserta artinya, aktivitas (tag), dan catatan bebas.
 - Check-in untuk waktu yang sudah lewat. Waktu di masa depan ditolak.
-- Riwayat dan Wawasan: rata-rata 7 dan 30 hari, tren, mood per hari dalam seminggu, aktivitas yang berasosiasi dengan hari yang lebih baik atau lebih berat, kata emosi terbanyak, dan "year in pixels". Wawasan menunjukkan keterkaitan dalam datamu sendiri, bukan sebab-akibat.
+- Riwayat dan Wawasan: rata-rata 7 dan 30 hari, tren, mood per hari dalam seminggu, aktivitas yang berasosiasi dengan hari yang lebih baik atau lebih berat, kata emosi terbanyak, dan kalender bulanan yang menandai mood tiap hari. Wawasan menunjukkan keterkaitan dalam datamu sendiri, bukan sebab-akibat.
 - Saran strategi setelah check-in yang berat, dan kartu dukungan bila dalam 14 hari terakhir ada minimal 5 check-in di 4 hari berbeda dengan rata-rata mood 2 atau lebih rendah (`src/stats.ts`, `lowStretch`). Keduanya dihitung di perangkat dan tidak dikirim ke server.
 - Ringkasan yang bisa dicetak atau disimpan sebagai PDF.
 - Pengingat lewat notifikasi push pada jam yang kamu pilih, dengan opsi melewatkan pengingat mulai pukul 12.00 bila kamu sudah check-in hari itu. Isi notifikasi selalu teks umum, tidak pernah menyebut mood atau catatan.
-- Bahasa Indonesia dan Inggris (mengikuti bahasa perangkat, bisa diganti di Pengaturan), tema terang, gelap, atau otomatis.
+- Antarmuka berbahasa Indonesia, tema terang, gelap, atau otomatis.
 - Ekspor JSON dan CSV, impor JSON.
-- Aplikasi web yang bisa dipasang (PWA) dan tetap bisa dipakai tanpa internet setelah kunjungan pertama.
+- Aplikasi web yang bisa dipasang (PWA) dan tetap bisa dipakai tanpa internet setelah kunjungan pertama. Selama belum terpasang, panel kecil di atas bilah tab menawarkan pemasangan (di iPhone dan iPad berupa dua langkah lewat Safari); "Nanti saja" menundanya 14 hari.
 - Dua cara pakai: **tanpa akun** (data hanya di perangkat) atau **dengan akun** (masuk lewat kode 8 digit atau tautan yang dikirim ke email, lalu setuju menyimpan dan menyinkronkan check-in ke server).
 
 Pengingat dikirim dari server, jadi hanya jalan untuk akun yang sudah setuju menyinkronkan data (`src/i18n.ts`, kunci `pushNeedsAccount`).

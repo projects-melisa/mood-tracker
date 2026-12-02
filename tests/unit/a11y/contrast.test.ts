@@ -61,7 +61,7 @@ describe.each(Object.entries(themes))("colour contrast, %s theme", (_name, token
 });
 
 describe.each(Object.entries(themes))("data marks, %s theme (1.4.11)", (_name, tokens) => {
-  // Year pixels, bars and chart points: the mood colour, with the edge from `color-mix(in srgb, var(--c) 40%, var(--ink))` when --edge-w is above 0.
+  // Calendar days, bars and chart points: the mood colour, with the edge from `color-mix(in srgb, var(--c) 40%, var(--ink))` when --edge-w is above 0.
   const hex = (n: number) => Math.round(n).toString(16).padStart(2, "0");
   const mix = (c: string, ink: string) => "#" + [0, 2, 4].map((i) => hex(0.4 * parseInt(c.slice(1 + i, 3 + i), 16) + 0.6 * parseInt(ink.slice(1 + i, 3 + i), 16))).join("");
   const edged = parseFloat(tokens["--edge-w"]) > 0;
@@ -116,12 +116,12 @@ describe("rules that cannot be checked in jsdom", () => {
   it("removes movement when the person asks for reduced motion (2.3.3)", () => {
     const block = css.match(/@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n\}/)?.[1] ?? "";
     expect(block).toMatch(/html \{ scroll-behavior: auto; \}/);
-    expect(block).toMatch(/\.details \{ animation-name: fade; \}/);
+    expect(block).toMatch(/\.details, \.install-sheet \{ animation-name: fade; \}/);
     expect(css).toMatch(/@keyframes fade \{ from \{ opacity: 0; \} \}/);
     expect(block).toMatch(/\.toast, \.toast\.show \{ transform: translate\(-50%, 0\); \}/);
     expect(block).toMatch(/\.mood:active, \.btn:active, \.mood\.on \.face \{ transform: none; \}/);
     expect(block).toMatch(/\.bar \{ transition: none; \}/);
-    // Every keyframe animation outside this block is one of the two above, so nothing else can move.
-    expect([...css.matchAll(/@keyframes (\w+)/g)].map((m) => m[1]).sort()).toEqual(["fade", "rise"]);
+    // Every keyframe animation outside this block is one of those above, so nothing else can move.
+    expect([...css.matchAll(/@keyframes ([\w-]+)/g)].map((m) => m[1]).sort()).toEqual(["fade", "rise", "sheet-in"]);
   });
 });

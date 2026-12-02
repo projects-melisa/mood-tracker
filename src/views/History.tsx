@@ -1,57 +1,75 @@
-import { LOCALE } from "../i18n";
-import { useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { LOCALE, capitalize } from "../i18n";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useEntries } from "../lib/data";
 import { dayKey } from "../lib/db";
 import { moodOf } from "../moods";
 import { byDay } from "../stats";
 import { useStore } from "../store";
 import EntryRow from "./EntryRow";
+import { Icon } from "./Icon";
 
-type Cell = { m: number; d: number };
-const daysIn = (year: number, m: number) => new Date(year, m + 1, 0).getDate();
+/** Months are counted as year * 12 + month, so stepping and comparing them is plain arithmetic. */
+const monthIndex = (d: Date) => d.getFullYear() * 12 + d.getMonth();
+const firstOf = (i: number) => new Date(Math.floor(i / 12), i % 12, 1);
+const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+/** Monday is the first day of the week, as in the weekday chart on Insights. */
+const weekdayFromMonday = (d: Date) => (d.getDay() + 6) % 7;
 
 export default function History() {
   const { t } = useStore();
   const { ready, entries } = useEntries();
-  const thisYear = new Date().getFullYear();
-  const years = useMemo(() => {
-    const ys = new Set(entries.map((e) => new Date(e.ts).getFullYear()));
-    ys.add(thisYear);
-    return [...ys].sort();
-  }, [entries, thisYear]);
-  const [year, setYear] = useState(thisYear);
-  const [picked, setPicked] = useState<string | null>(null);
-  const [roving, setRoving] = useState<Cell | null>(null);
-  const cells = useRef(new Map<string, HTMLButtonElement>());
-  const days = useMemo(() => byDay(entries), [entries]);
-  const months = Array.from({ length: 12 }, (_, m) => new Date(year, m, 1).toLocaleDateString(LOCALE, { month: "narrow" }));
-  const monthNames = Array.from({ length: 12 }, (_, m) => new Date(year, m, 1).toLocaleDateString(LOCALE, { month: "long" }));
-  const today = dayKey(Date.now());
-
-  // The grid is one tab stop; arrow keys move between days (down/up) and months (right/left).
   const now = new Date();
-  const start: Cell = year === now.getFullYear() ? { m: now.getMonth(), d: now.getDate() } : { m: 0, d: 1 };
-  const active = roving ?? start;
+  const thisYear = now.getFullYear();
+  const today = dayKey(now);
+  const days = useMemo(() => byDay(entries), [entries]);
 
-  function move(from: Cell, key: string): Cell | null {
-    const clamp = (m: number, d: number): Cell => ({ m, d: Math.min(d, daysIn(year, m)) });
-    switch (key) {
-      case "ArrowDown": return from.d < daysIn(year, from.m) ? { m: from.m, d: from.d + 1 } : null;
-      case "ArrowUp": return from.d > 1 ? { m: from.m, d: from.d - 1 } : null;
-      case "ArrowRight": return from.m < 11 ? clamp(from.m + 1, from.d) : null;
-      case "ArrowLeft": return from.m > 0 ? clamp(from.m - 1, from.d) : null;
-      case "Home": return clamp(0, from.d);
-      case "End": return clamp(11, from.d);
-      default: return null;
-    }
+  // You can page back to the month of the first check-in and forward to this month; check-ins cannot be in the future.
+  const latest = monthIndex(now);
+  const earliest = useMemo(() => Math.min(latest, ...entries.map((e) => monthIndex(new Date(e.ts)))), [entries, latest]);
+  const [month, setMonth] = useState(latest);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [active, setActive] = useState<string | null>(null);
+  const cells = useRef(new Map<string, HTMLButtonElement>());
+  const focusNext = useRef(false);
+
+  const first = firstOf(month);
+  const daysInMonth = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+  const lead = weekdayFromMonday(first);
+  const weeks = Math.ceil((lead + daysInMonth) / 7);
+  const monthLabel = capitalize(first.toLocaleDateString(LOCALE, { month: "long", year: "numeric" }));
+  const weekdays = Array.from({ length: 7 }, (_, i) => addDays(new Date(2024, 0, 1), i)); // 1 Jan 2024 was a Monday
+  const inView = (k: string | null) => k !== null && k.startsWith(dayKey(first).slice(0, 8));
+  // The grid is one tab stop: the active day, else today, else the 1st.
+  const tabStop = inView(active) ? active : inView(today) ? today : dayKey(first);
+
+  function showMonth(i: number) {
+    setMonth(Math.max(earliest, Math.min(latest, i)));
+    setPicked(null);
   }
 
-  function onKey(e: KeyboardEvent, from: Cell) {
-    const next = move(from, e.key);
-    if (!next) return;
+  useEffect(() => {
+    if (!focusNext.current || !active) return;
+    focusNext.current = false;
+    cells.current.get(active)?.focus();
+  }, [active, month]);
+
+  function onKey(e: KeyboardEvent, from: Date) {
+    const steps: Record<string, () => Date> = {
+      ArrowLeft: () => addDays(from, -1), ArrowRight: () => addDays(from, 1),
+      ArrowUp: () => addDays(from, -7), ArrowDown: () => addDays(from, 7),
+      Home: () => addDays(from, -weekdayFromMonday(from)), End: () => addDays(from, 6 - weekdayFromMonday(from)),
+      PageUp: () => new Date(from.getFullYear(), from.getMonth() - 1, Math.min(from.getDate(), new Date(from.getFullYear(), from.getMonth(), 0).getDate())),
+      PageDown: () => new Date(from.getFullYear(), from.getMonth() + 1, Math.min(from.getDate(), new Date(from.getFullYear(), from.getMonth() + 2, 0).getDate())),
+    };
+    const step = steps[e.key];
+    if (!step) return;
     e.preventDefault();
-    setRoving(next);
-    cells.current.get(`${next.m}-${next.d}`)?.focus();
+    const next = step();
+    const i = monthIndex(next);
+    if (i < earliest || i > latest) return;
+    if (i !== month) { setMonth(i); setPicked(null); }
+    focusNext.current = true;
+    setActive(dayKey(next));
   }
 
   const shown = picked ? entries.filter((e) => dayKey(e.ts) === picked).reverse() : entries.slice(-30).reverse();
@@ -72,43 +90,49 @@ export default function History() {
         <h1>{t.history}</h1>
       </header>
 
-      <section className="card">
-        <div className="row-between">
-          <h2>{t.yearInPixels}</h2>
-          <div className="seg small">
-            {years.map((y) => <button key={y} aria-pressed={y === year} className={y === year ? "on" : ""} onClick={() => { setYear(y); setRoving(null); setPicked(null); }}>{y}</button>)}
+      <section className="card" aria-labelledby="cal-title">
+        <div className="cal-head">
+          <h2 id="cal-title" aria-live="polite">{monthLabel}</h2>
+          <div className="cal-nav">
+            <button className="icon-btn" onClick={() => showMonth(month - 1)} disabled={month <= earliest} aria-label={t.prevMonth}><Icon name="back" /></button>
+            <button className="icon-btn" onClick={() => showMonth(month + 1)} disabled={month >= latest} aria-label={t.nextMonth}><Icon name="forward" /></button>
           </div>
         </div>
-        <div className="pixels-scroll">
-          <div className="pixels" role="grid" aria-label={`${t.yearInPixels} ${year}`}>
-            <div className="pixel-row head-row" role="row">
-              <span role="presentation" />
-              {months.map((m, i) => <span key={i} className="pixel-label" role="columnheader" aria-label={monthNames[i]}>{m}</span>)}
-            </div>
-            {Array.from({ length: 31 }, (_, d) => (
-              <div className="pixel-row" role="row" key={d}>
-                <span className="pixel-label" role="rowheader">{d + 1}</span>
-                {Array.from({ length: 12 }, (_, m) => {
-                  const date = new Date(year, m, d + 1);
-                  if (date.getMonth() !== m) return <span key={m} className="pixel void" role="gridcell" aria-hidden="true" />;
-                  const k = dayKey(date);
-                  const day = days.get(k);
-                  const label = `${date.toLocaleDateString(LOCALE, { day: "numeric", month: "long" })}${day ? `: ${t[moodOf(day.avg).key as keyof typeof t] as string}` : ""}`;
-                  const cell = { m, d: d + 1 };
-                  return (
-                    <button key={m} role="gridcell" aria-label={label} title={label} aria-disabled={day ? undefined : true} aria-selected={k === picked}
-                      ref={(el) => { if (el) cells.current.set(`${m}-${d + 1}`, el); else cells.current.delete(`${m}-${d + 1}`); }}
-                      tabIndex={active.m === m && active.d === d + 1 ? 0 : -1}
-                      className={`pixel ${day ? "filled" : ""} ${k === today ? "today" : ""} ${k === picked ? "picked" : ""}`}
-                      style={day ? { background: moodOf(day.avg).color, ["--c" as string]: moodOf(day.avg).color } : undefined}
-                      onFocus={() => setRoving(cell)} onKeyDown={(e) => onKey(e, cell)}
-                      onClick={() => { if (day) setPicked(k === picked ? null : k); }} />
-                  );
-                })}
-              </div>
+        <div className="cal" role="grid" aria-labelledby="cal-title">
+          <div className="cal-row" role="row">
+            {weekdays.map((d) => (
+              <span key={d.getDay()} className="cal-dow" role="columnheader" aria-label={d.toLocaleDateString(LOCALE, { weekday: "long" })}>
+                {d.toLocaleDateString(LOCALE, { weekday: "short" })}
+              </span>
             ))}
           </div>
+          {Array.from({ length: weeks }, (_, w) => (
+            <div className="cal-row" role="row" key={w}>
+              {Array.from({ length: 7 }, (_, wd) => {
+                const n = w * 7 + wd - lead + 1;
+                if (n < 1 || n > daysInMonth) return <span key={wd} className="cal-day blank" role="gridcell" aria-hidden="true" />;
+                const date = new Date(first.getFullYear(), first.getMonth(), n);
+                const k = dayKey(date);
+                const day = days.get(k);
+                const mood = day ? moodOf(day.avg) : null;
+                const label = `${date.toLocaleDateString(LOCALE, { day: "numeric", month: "long" })}${mood ? `: ${t[mood.key as keyof typeof t] as string}` : ""}`;
+                return (
+                  <button key={wd} role="gridcell" aria-label={label} title={label} aria-disabled={day ? undefined : true} aria-selected={k === picked}
+                    ref={(el) => { if (el) cells.current.set(k, el); else cells.current.delete(k); }}
+                    tabIndex={k === tabStop ? 0 : -1}
+                    className={`cal-day${mood ? " filled" : ""}${k === today ? " today" : ""}${k === picked ? " picked" : ""}`}
+                    style={mood ? { ["--c" as string]: mood.color } : undefined}
+                    onFocus={() => setActive(k)} onKeyDown={(e) => onKey(e, date)}
+                    onClick={() => { if (day) setPicked(k === picked ? null : k); }}>
+                    <span className="num" aria-hidden="true">{n}</span>
+                    {mood && <span className="face" aria-hidden="true">{mood.face}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </div>
+        <p className="cal-hint">{t.calendarHint}</p>
       </section>
 
       <section className="card">

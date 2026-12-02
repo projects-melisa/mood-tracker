@@ -10,6 +10,7 @@ import Consent from "./views/Consent";
 import Help from "./views/Help";
 import History from "./views/History";
 import Insights from "./views/Insights";
+import InstallSheet from "./views/InstallSheet";
 import LocalDataDialog from "./views/LocalData";
 import Privacy from "./views/Privacy";
 import Settings from "./views/Settings";
@@ -204,6 +205,7 @@ export default function App() {
             </button>
           ))}
         </nav>
+        <InstallSheet hidden={showConsent || decideLocalData || helpOpen || tab === "privacy" || tab === "summary" || tab === "settings"} />
         <Help open={helpOpen} onClose={() => setHelpOpen(false)} />
         <LocalDataDialog open={decideLocalData} onClose={() => setDeferUpload(true)} />
       </div>

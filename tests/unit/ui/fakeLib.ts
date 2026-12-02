@@ -41,6 +41,8 @@ const entries = cell(() => ({ ready: true, entries: [] as Entry[] }));
 const prefs = cell(initialPrefs);
 const auth = cell(initialAuth);
 const sync = cell(initialSync);
+/** What the device is: an iPhone or not, and whether Rasa runs from the home screen. */
+const platform = cell(() => ({ ios: false, standalone: false }));
 const push = cell<PushState>(() => "off");
 
 const emptyExport = (): ExportV2 => ({
@@ -83,13 +85,13 @@ export const fn = {
 };
 
 export const fake = {
-  entries, prefs, auth, sync, push,
+  entries, prefs, auth, sync, push, platform,
   setEntries(list: Entry[]) { entries.set({ ready: true, entries: [...list].sort((a, b) => a.ts - b.ts) }); },
   signIn(over: Partial<AuthState> = {}) {
     auth.set({ status: "signed-in", userId: "u1", email: "ada@example.com", consent: "given", localDecision: "none", ...over });
   },
   reset() {
-    [entries, prefs, auth, sync, push].forEach((c) => c.reset());
+    [entries, prefs, auth, sync, push, platform].forEach((c) => c.reset());
     resets.forEach((r) => r());
   },
 };
@@ -141,7 +143,7 @@ export async function pushModule() {
   const actual = await vi.importActual<typeof import("../../../src/lib/push")>("../../../src/lib/push");
   return {
     ...actual,
-    isIos: () => false, isStandalone: () => false, registerSW: async () => null,
+    isIos: () => platform.get().ios, isStandalone: () => platform.get().standalone, registerSW: async () => null,
     pushState: fn.pushState, enablePush: fn.enablePush, disablePush: fn.disablePush, testPush: fn.testPush,
   };
 }

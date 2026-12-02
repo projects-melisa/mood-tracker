@@ -88,12 +88,15 @@ export async function run(s, ctx) {
       s.check("after 'Atur ke sekarang' (set to now) the same form saves", (await liveEntries(page)).length === before + 1);
     });
 
-    await s.step("History: pixel for yesterday, pick the day, list shows that day's check-in", async () => {
+    await s.step("History: yesterday in the month calendar, pick the day, list shows that day's check-in", async () => {
       await openTab(page, "Riwayat");
-      await page.waitFor(`[...document.querySelectorAll('[role=gridcell]')].some((c) => /: (buruk sekali|kurang baik|biasa|baik|sangat baik)$/.test(c.getAttribute("aria-label") || ""))`, { message: "filled pixels" });
+      await page.waitFor(`[...document.querySelectorAll('[role=gridcell]')].some((c) => /: (buruk sekali|kurang baik|biasa|baik|sangat baik)$/.test(c.getAttribute("aria-label") || ""))`, { message: "filled days" });
+      // The calendar shows one month. On the 1st, yesterday is in the month before: count this month, then page back.
+      const firstOfMonth = await page.eval(`new Date().getDate() === 1`);
       const names = await page.names("gridcell");
       const filled = names.filter((n) => /: (buruk sekali|kurang baik|biasa|baik|sangat baik)$/.test(n));
-      s.check("2 days are filled in the year grid (today and yesterday)", filled.length === 2, filled.join(" | "));
+      s.check(`${firstOfMonth ? 1 : 2} day(s) filled in this month's calendar (today${firstOfMonth ? "" : " and yesterday"})`, filled.length === (firstOfMonth ? 1 : 2), filled.join(" | "));
+      if (firstOfMonth) await page.click("button", "Bulan sebelumnya");
       const yesterdayLabel = await page.eval(`(() => { const d = new Date(); d.setDate(d.getDate() - 1); return d.toLocaleDateString("id-ID", { day: "numeric", month: "long" }) + ": sangat baik"; })()`);
       await page.click("gridcell", yesterdayLabel);
       const shown = await page.eval(`document.querySelector("ul.entries")?.innerText ?? ""`);

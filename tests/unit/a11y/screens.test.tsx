@@ -107,7 +107,7 @@ describe("axe: no WCAG 2.2 A/AA violations", () => {
     it("History with a day picked", async () => {
       const user = userEvent.setup();
       renderWithStore(<History />);
-      await user.click(document.querySelector<HTMLElement>(".pixel.filled")!);
+      await user.click(document.querySelector<HTMLElement>(".cal-day.filled")!);
       await expectNoAxeViolations();
     });
 
