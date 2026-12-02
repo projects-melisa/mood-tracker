@@ -1,6 +1,6 @@
 // Checks of the e2e tooling itself. No Supabase request is made and no test user is created.
 //   node tests/e2e/selftest.mjs                        (.env.local is only needed to load the tool modules; dist/ for the build checks)
-//   E2E_SELFTEST_PUSH=1 node tests/e2e/selftest.mjs    also starts Chrome and subscribes to Web Push once (contacts the push service, not Supabase)
+//   E2E_SELFTEST_CHROME=1 node tests/e2e/selftest.mjs  also starts Chrome: the screenshot mask under the production CSP, and one Web Push subscription (contacts the push service, not Supabase)
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
@@ -25,6 +25,7 @@ const { redact, registerSecret, bareUrl } = await import("./lib/redact.mjs");
 const { startApi, startStatic, freePort } = await import("./lib/servers.mjs");
 const { assertBuildTarget, randomEmail, RUN_ID, ALLOWED_PROJECT_REF } = await import("./lib/env.mjs");
 const { launchChrome } = await import("./lib/cdp.mjs");
+const { MASK_CODE_INPUT } = await import("./lib/harness.mjs");
 
 console.log("redaction");
 await test("registered values, URL parameters and JWTs are removed", () => {
@@ -118,7 +119,22 @@ await test("a Chrome that cannot start leaves no profile folder behind and fails
   assert.match(r.stdout, /could not be started|exited early/);
   assert.equal(tmpProfiles(), before);
 });
-if (process.env.E2E_SELFTEST_PUSH === "1") {
+if (process.env.E2E_SELFTEST_CHROME === "1") {
+  await test("masking the sign-in code field in screenshots causes no CSP violation and really hides the digits", async () => {
+    const web = await startStatic({ root, port: await freePort(), apiPort: 1 });
+    const browser = await launchChrome();
+    try {
+      const page = await browser.newContext({ origin: web.origin });
+      await page.goto(`${web.origin}/`); // index.html is served with the production headers (CSP style-src 'self')
+      await page.eval(`(() => { const i = document.createElement("input"); i.setAttribute("autocomplete", "one-time-code"); i.id = "otp-probe"; document.body.append(i); })()`);
+      await page.eval(MASK_CODE_INPUT);
+      await new Promise((r) => setTimeout(r, 300));
+      assert.equal(await page.eval(`getComputedStyle(document.getElementById("otp-probe")).webkitTextSecurity`), "disc");
+      assert.deepEqual(page.cspViolations, [], "CSP violations: " + JSON.stringify(page.cspViolations));
+      assert.deepEqual(page.consoleErrors, []);
+      await page.close();
+    } finally { await browser.close(); await web.stop(); }
+  });
   await test("Chrome with the quiet flags still subscribes to Web Push (contacts the push service; Supabase is not involved)", async () => {
     const web = await startStatic({ root, port: await freePort(), apiPort: 1 });
     const browser = await launchChrome();

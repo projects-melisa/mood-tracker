@@ -36,4 +36,4 @@ Sign-in codes, link tokens, keys and the cron secret are redacted from everythin
 paths; page addresses are written without their query; code fields are drawn as dots in screenshots.
 
 ## Checking the tooling without Supabase
-`node tests/e2e/selftest.mjs` (add `E2E_SELFTEST_PUSH=1` to also start Chrome and subscribe to Web Push once). It creates no user and sends no request to Supabase.
+`node tests/e2e/selftest.mjs` (add `E2E_SELFTEST_CHROME=1` to also start Chrome: the screenshot mask under the production CSP, and one Web Push subscription). It creates no user and sends no request to Supabase.

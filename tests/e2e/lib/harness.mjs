@@ -4,8 +4,9 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { redact, redactJson } from "./redact.mjs";
 
-const MASK_CODE_INPUT = `(() => { if (document.getElementById("e2e-mask")) return; const st = document.createElement("style"); st.id = "e2e-mask";
-  st.textContent = "input[autocomplete=one-time-code], input[type=password] { -webkit-text-security: disc !important; }"; document.head.append(st); })()`;
+// Set through the CSSOM (element.style.setProperty), not with a <style> element or a style attribute: the app's CSP (style-src 'self')
+// blocks those, and a screenshot helper must not cause a violation that the scenarios then report.
+export const MASK_CODE_INPUT = `(() => { for (const el of document.querySelectorAll("input[autocomplete=one-time-code], input[type=password]")) el.style.setProperty("-webkit-text-security", "disc", "important"); })()`;
 
 export class Scenario {
   constructor(id, title, outRoot) {
