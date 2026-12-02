@@ -40,3 +40,27 @@ describe("Today", () => {
     expect(px(rule(desktop.body, "html")!, "scroll-padding-bottom")).toBeGreaterThanOrEqual(bar);
   });
 });
+
+describe("History", () => {
+  it("is two equal columns from 1024 and 5fr calendar, 7fr list from 1280", () => {
+    expect(rule(desktop.body, 'main[data-screen="history"]')).toMatch(/grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
+    expect(rule(wide.body, 'main[data-screen="history"]')).toMatch(/grid-template-columns:\s*minmax\(0,\s*5fr\)\s*minmax\(0,\s*7fr\)/);
+  });
+
+  it("spans the heading and does not stretch either card", () => {
+    expect(rule(desktop.body, 'main[data-screen="history"] > .head')).toMatch(/grid-column:\s*1\s*\/\s*-1/);
+    expect(rule(desktop.body, 'main[data-screen="history"] > .card')).toMatch(/align-self:\s*start/);
+  });
+
+  it("makes the calendar sticky only when the window is tall enough to show it whole", () => {
+    expect(desktop.body).not.toMatch(/cal-title/);
+    const r = rule(desktopTall.body, 'main[data-screen="history"] > section[aria-labelledby="cal-title"]')!;
+    expect(r).toMatch(/position:\s*sticky/);
+    expect(r).toMatch(/top:\s*24px/);
+    expect(Number(/min-height:\s*(\d+)px/.exec(desktopTall.query)![1])).toBeGreaterThanOrEqual(720);
+  });
+
+  it("makes calendar days 56px tall from 768px, where the column is wider than a phone", () => {
+    expect(px(rule(tablet.body, ".cal-day")!, "min-height")).toBe(56);
+  });
+});
