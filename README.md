@@ -120,7 +120,7 @@ npm test
 npm run build
 ```
 
-Pada commit ini ketiganya lolos: `npm test` menjalankan 54 berkas dan 1154 tes. Jumlahnya akan berubah seiring kode.
+Pada commit ini ketiganya lolos: `npm test` menjalankan 56 berkas dan 1192 tes. Jumlahnya akan berubah seiring kode.
 
 ### Tes integrasi (`npm run test:it`): hanya ke proyek dev
 
@@ -145,7 +145,7 @@ public/                 manifest.webmanifest, sw.js (service worker), ikon, lise
 scripts/                dev.mjs, dev-api.ts, check-csp.mjs, icons.mjs
 supabase/
   config.toml           Konfigurasi Auth dan API untuk `supabase config push`
-  migrations/           Skema, RLS, fungsi, cron, kuota (20261203000100 sampai 20261203000505)
+  migrations/           Skema, RLS, fungsi, cron, kuota (20261203000100 sampai 20261203000506)
   rollback/down.sql     Membongkar semua objek Rasa. Merusak data
   templates/            Email masuk dan ganti email (kode + tautan)
 tests/                  unit/, server/, contract/, integration/, fixtures/

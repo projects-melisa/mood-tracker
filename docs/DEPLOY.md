@@ -43,7 +43,7 @@ openssl rand -base64 32            # untuk CRON_SECRET, 44 karakter (minimal 32)
 
 - [ ] `VAPID_PUBLIC_KEY` dan `VAPID_PRIVATE_KEY` dicatat. Mengganti pasangan ini kelak membuat semua langganan push yang ada tidak berlaku.
 - [ ] `CRON_SECRET` dicatat. Nilai yang sama dipakai di Vercel dan di Vault Supabase ([langkah 5](#5-pengingat-pg_cron-ke-vercel)).
-- [ ] `VAPID_SUBJECT` dipilih: `mailto:alamat-kamu@example.com` atau URL https yang kamu kendalikan.
+- [ ] `VAPID_SUBJECT` dipilih: `mailto:alamat-kamu@example.com` atau URL https yang kamu kendalikan. Pakai alamat operasional atau alamat privasi, **bukan email pribadi**: nilai ini dikirim ke layanan push (Google, Apple, Mozilla, Microsoft).
 
 Dari dashboard Supabase kamu juga butuh (Project Settings, bagian API dan API Keys): URL proyek, **publishable key** (`sb_publishable_...`), dan **secret key** (`sb_secret_...`). Produksi memakai secret key bentuk `sb_secret_`, bukan kunci `service_role` lama (JWT). Kunci lama memberi hak yang sama dan masih bisa dipakai API, tetapi sulit dicabut tanpa mengganti rahasia JWT. Lihat [dokumentasi API keys](https://supabase.com/docs/guides/api/api-keys).
 
@@ -66,7 +66,7 @@ supabase link --project-ref <project-ref>
 
 ### 2.2 Terapkan migrasi
 
-Migrasi ada di `supabase/migrations/` dan dijalankan berurutan menurut nama berkas: `20261203000100` sampai `20261203000505`.
+Migrasi ada di `supabase/migrations/` dan dijalankan berurutan menurut nama berkas: `20261203000100` sampai `20261203000506`.
 
 | Berkas | Isi |
 |---|---|
@@ -78,6 +78,7 @@ Migrasi ada di `supabase/migrations/` dan dijalankan berurutan menurut nama berk
 | `0503` | Kuota byte per akun dan penjaga `purge_old(p_now)` |
 | `0504` | Batas global (tripwire) 300 MiB |
 | `0505` | Mengembalikan batas global ke bawaan selalu diizinkan |
+| `0506` | `account_footprint` menghitung baris log audit lewat email juga (alat bukti hapus akun) |
 
 ```sh
 supabase migration list     # kolom Local dan Remote
@@ -87,7 +88,7 @@ supabase db push
 
 - [ ] `supabase db push --dry-run` kamu baca dan daftarnya sesuai harapan.
 - [ ] `supabase db push` selesai tanpa galat. Pesan `does not exist, skipping` untuk `drop ... if exists` normal (migrasinya idempoten).
-- [ ] `supabase migration list` menunjukkan setiap versi `20261203000100` sampai `20261203000505` ada di **Local dan Remote**.
+- [ ] `supabase migration list` menunjukkan setiap versi `20261203000100` sampai `20261203000506` ada di **Local dan Remote**.
 
 Bila `db push` gagal pada ekstensi, aktifkan `pg_cron`, `pg_net`, dan `supabase_vault` di dashboard (Database, Extensions) lalu ulangi. Periksa di dashboard: lokasi menu bisa berubah.
 
@@ -141,19 +142,52 @@ Akibat dari memasang hanya di Production: Preview deployment tidak punya `VITE_*
 
 Header lain di `vercel.json` (HSTS, `X-Content-Type-Options`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, `Cross-Origin-Opener-Policy`, `Permissions-Policy`) tidak perlu diubah. `script-src 'self'` tanpa `unsafe-inline`: skrip pihak ketiga, termasuk widget CAPTCHA, akan diblokir (lihat [4.5](#45-captcha)).
 
-### 3.4 Periksa build sebelum deploy
+### 3.4 Periksa build dan gerbang rilis sebelum deploy
 
-Di komputermu, dengan nilai produksi untuk dua variabel `VITE_*` (tanpa menulisnya ke berkas):
+Di komputermu, dengan nilai produksi untuk `VITE_SUPABASE_URL` (tanpa menulisnya ke berkas):
 
 ```sh
 npm run typecheck && npm test
 npm run build
 VITE_SUPABASE_URL=https://<project-ref>.supabase.co npm run check:csp
+npm run check:release
 ```
 
-**Harus tampak:** `check-csp: ok`. Jika `VITE_SUPABASE_URL` tidak diisi, skrip hanya memberi peringatan `skipped the connect-src host check` dan tetap menulis `ok`, jadi isi variabelnya. Pesan seperti `connect-src does not contain https://...` berarti langkah 3.3 belum benar.
+**`npm run check:csp` harus mencetak `check-csp: ok`.** Jika `VITE_SUPABASE_URL` tidak diisi, skrip hanya memberi peringatan `skipped the connect-src host check` dan tetap menulis `ok`, jadi isi variabelnya. Pesan seperti `connect-src does not contain https://...` berarti langkah 3.3 belum benar.
 
-- [ ] `check-csp: ok` tanpa peringatan `skipped`.
+**`npm run check:release` wajib lulus sebelum peluncuran.** Ia memindai `dist/` dan `src/views/privacy/*.md` mencari placeholder pemberitahuan privasi yang belum diisi, dan harus mencetak `check-release: ok`. Pada kode saat ini ia **gagal** dengan daftar seperti ini, karena placeholder memang hanya bisa diisi oleh kamu:
+
+```
+check-release: 15 problem(s)
+- dist/assets/index-<hash>.js still contains the placeholder [CONTROLLER]; fill it in before launch
+- src/views/privacy/privacy-notice.en.md still contains the placeholder [PRIVACY_EMAIL]; fill it in before launch
+- ...
+```
+
+Cara mengisinya (di **kedua** berkas, `src/views/privacy/privacy-notice.en.md` dan `privacy-notice.id.md`):
+
+| Placeholder | Isi dengan | Keputusan |
+|---|---|---|
+| `[CONTROLLER]` | Nama pribadi atau badan hukum pengendali data | K-01 |
+| `[CONTROLLER_ADDRESS]` | Alamat atau negara pengendali | K-01 |
+| `[PRIVACY_EMAIL]` | Email khusus untuk permintaan privasi | K-02 |
+| `[EMAIL_PROVIDER]` | Nama penyedia SMTP dari langkah 4.1 | K-05 |
+| `[EMAIL_PROVIDER_COUNTRY]` | Negara penyedia SMTP itu | K-05 |
+| `[EFFECTIVE_DATE]` | Tanggal berlaku, format ISO (misalnya `2027-01-15`) | |
+
+Tiga hal yang perlu kamu tahu saat mengisinya:
+
+1. **`check:release` tidak memeriksa `[EMAIL_PROVIDER_COUNTRY]`.** Polanya berhenti pada `[EMAIL_PROVIDER` dan tidak menangkap `[EMAIL_PROVIDER_COUNTRY]` (dicoba: dengan placeholder itu saja di `dist/`, skrip menjawab `ok`). Periksa sendiri: `grep -rn "EMAIL_PROVIDER_COUNTRY" src/views/privacy dist` tidak boleh menghasilkan apa pun.
+2. **`npm test` akan gagal setelah kamu mengisi.** Tes `keeps the placeholders only a person can fill in` di `tests/unit/ui/privacyNotice.test.ts` justru mewajibkan placeholder itu ada. Ubah tes itu bersamaan dengan pengisian (hapus placeholder yang sudah terisi dari daftarnya, atau ganti dengan tes yang mewajibkan nilai barunya).
+3. **Versi pemberitahuan.** Pemberitahuan yang kamu ubah sebelum ada pengguna sungguhan tidak perlu menaikkan `NOTICE_VERSION` (`src/lib/auth.ts`, sekarang `"2026-12-02"`). Setelah ada pengguna, perubahan isi (apa yang dikumpulkan, tujuannya, penerimanya) harus menaikkan `NOTICE_VERSION` dan, bila yang berubah adalah dasar persetujuan, `CONSENT_VERSION` di kode dan di SQL (`private.min_consent_version()`) bersamaan, supaya pengguna diminta setuju lagi. Perubahan yang hanya mengisi placeholder tidak mengubah isi pemrosesan.
+
+Commit pemberitahuan yang sudah terisi **sebelum** deploy. Vercel membangun dari git, jadi yang tampil ke pengguna adalah apa yang ter-commit.
+
+- [ ] `npm run check:csp` mencetak `check-csp: ok` tanpa peringatan `skipped`.
+- [ ] `npm run check:release` mencetak `check-release: ok`, dan `grep` untuk `EMAIL_PROVIDER_COUNTRY` kosong.
+- [ ] `npm test` lulus setelah tes placeholder diperbarui.
+
+**Angka retensi log terikat ke paket.** Baris "Hosting logs" di pemberitahuan menulis Supabase paling lama 1 hari dan Vercel paling lama 1 jam. Itu nilai Supabase **Free** dan Vercel **Hobby** ([Supabase logs](https://supabase.com/docs/guides/telemetry/logs), [Vercel runtime logs](https://vercel.com/docs/logs/runtime)). Kalau kamu naik ke Pro (Vercel Pro: 1 hari; Supabase Pro: 7 hari; Supabase Team: 28 hari; periksa angka terbaru di dokumentasi itu), ubah teks di **kedua** berkas pemberitahuan **dan** tes `tests/unit/ui/privacyNotice.test.ts` (tes `states the values that are known`, yang mengunci teks "Supabase up to 1 day, Vercel up to 1 hour" dan padanannya dalam bahasa Indonesia) dalam satu perubahan. Kalau hanya teks yang diubah, tes gagal. Kalau hanya tes yang diubah, pemberitahuan menyebut angka yang salah.
 
 ### 3.5 Deploy dan domain
 
@@ -313,6 +347,19 @@ Kalau migrasi `0505` belum diterapkan, kolom `override` belum ada. Terapkan dulu
 - [ ] Rencana pemantauan ukuran database ada (lihat 8.2). Pada tier Free, database 500 MB. Bila penuh, Supabase menjadikan database read-only untuk **semua** pengguna ([Database size](https://supabase.com/docs/guides/platform/database-size)).
 - [ ] Batas kirim email (`email_sent`) sudah kamu tetapkan dengan sadar (langkah 4.2).
 
+### 6.5 Gerbang rilis: `check:release`
+
+- [ ] Jalankan ulang pada commit yang sama dengan yang dideploy: `npm run build && npm run check:release` mencetak `check-release: ok` (langkah 3.4 menjelaskan cara mengisi placeholder, dan celah `[EMAIL_PROVIDER_COUNTRY]`).
+
+### 6.6 Tanggung jawab yang bukan kode
+
+Sebagian kewajiban privasi hanya bisa dipenuhi oleh orang, bukan oleh kode: identitas pengendali, DPA dengan penyedia, DPIA, runbook insiden, dan keputusan hukum. Daftar lengkapnya ada di [PRIVACY.md, bagian operator](PRIVACY.md#bagian-operator). Yang menyangkut deploy:
+
+- [ ] Kamu mengunduh dan menyimpan salinan DPA Supabase versi berlaku, dan berlangganan pemberitahuan perubahan sub-prosesornya ([supabase.com/legal/subprocessors](https://supabase.com/legal/subprocessors)).
+- [ ] Kamu memutuskan paket Vercel dengan memperhatikan DPA-nya (3.6). Web Analytics, Speed Insights, Log Drains, dan Observability Plus **tetap mati**; mengaktifkannya mengubah isi pemberitahuan.
+- [ ] Nomor bantuan krisis di layar "Butuh bantuan sekarang?" (Healing119, telepon 119 ext. 8; healing119.id; 112) kamu periksa ulang masih berlaku sebelum rilis, dan berkala sesudahnya.
+- [ ] Asisten AI di dashboard Supabase tidak dipakai untuk kueri yang menampilkan isi tabel `entries`.
+
 ## 7. Verifikasi setelah deploy
 
 Checklist ini sengaja memisahkan apa yang bisa dicek sendiri dan apa yang butuh perangkat. Pembuat dokumen ini tidak punya iPhone atau Android fisik, dan tidak menjalankan deploy sungguhan. Semua uji perangkat di bawah belum pernah dijalankan oleh pembuatnya.
@@ -333,7 +380,7 @@ curl -i -X POST https://rasa.example.com/api/cron/reminders
 | `GET /api/push/key` | `{"publicKey":"<VAPID_PUBLIC_KEY>"}` dengan `cache-control: public, max-age=3600` |
 | `POST /api/cron/reminders` tanpa header | 401 `{"error":{"code":"unauthorized"}}` |
 
-Jawaban 500 `{"error":{"code":"server_misconfigured"}}` berarti variabel lingkungan belum terisi di lingkungan Production, atau `CRON_SECRET` kurang dari 32 karakter. Pola jawaban ini diperiksa lokal dengan nilai uji (`npm run dev:api` dengan variabel dummy); jawaban dari Vercel perlu kamu lihat sendiri.
+Jawaban 500 `{"error":{"code":"server_misconfigured"}}` berarti variabel lingkungan belum terisi di lingkungan Production, atau `CRON_SECRET` kurang dari 32 karakter. Pola jawaban ini diperiksa lokal dengan nilai uji (`scripts/dev-api.ts` dengan variabel dummy); jawaban dari Vercel perlu kamu lihat sendiri.
 
 - [ ] Tiga jawaban di atas cocok.
 - [ ] Header respons halaman utama memuat `content-security-policy`, `strict-transport-security`, dan `x-frame-options: DENY` (`curl -I https://rasa.example.com/`).
@@ -418,7 +465,7 @@ Selalu lewat berkas migrasi baru di `supabase/migrations/`, lalu `supabase db pu
 Dua konsekuensi yang perlu kamu tahu:
 
 - **Perangkat offline lebih dari 30 hari** bisa menghidupkan lagi check-in yang sudah dihapus saat tersambung, karena penanda penghapusannya sudah dibersihkan.
-- **Tidak ada email peringatan bulan ke-23.** Kode hanya menghapus akun pada 24 bulan. Pemberitahuan privasi di aplikasi masih menulis bahwa kami mengirim email lebih dulu. Lihat [PRIVACY.md](PRIVACY.md#hal-yang-tidak-sesuai-dengan-kode) untuk pilihan yang kamu punya. Pengirim email peringatan butuh SMTP kustom (langkah 4.1) dan pekerjaan kode tambahan.
+- **Tidak ada email peringatan bulan ke-23.** Kode menghapus akun otomatis pada 24 bulan tanpa email, dan pemberitahuan privasi di aplikasi sudah menulis itu ("kami menghapusnya otomatis"). Kalau kamu ingin memberi peringatan, itu pekerjaan kode tambahan dan butuh SMTP kustom (langkah 4.1). Setelah dibangun, pemberitahuan dan tesnya diubah bersamaan.
 - Log audit Auth hanya disimpan 30 hari, jadi untuk forensik insiden kamu bergantung pada log di dashboard Supabase dan Vercel. Periksa retensi log di sana.
 
 ### 8.5 Rotasi `CRON_SECRET` atau kunci VAPID
@@ -428,7 +475,7 @@ Dua konsekuensi yang perlu kamu tahu:
 
 ## 9. Rollback
 
-`supabase/rollback/down.sql` membongkar semua objek Rasa: job cron, fungsi, tabel, dan skema `private`. Ia mengembalikan hak default ke bawaan Supabase dan menghapus catatan versi `20261203000100` sampai `20261203000505` dari `supabase_migrations.schema_migrations`.
+`supabase/rollback/down.sql` membongkar semua objek Rasa: job cron, fungsi, tabel, dan skema `private`. Ia mengembalikan hak default ke bawaan Supabase dan menghapus catatan versi `20261203000100` sampai `20261203000506` dari `supabase_migrations.schema_migrations`.
 
 **Peringatan:**
 
