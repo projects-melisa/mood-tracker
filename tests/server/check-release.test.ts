@@ -41,13 +41,37 @@ describe("check-release", () => {
     expect(res.out).toContain("check-release: ok");
   });
 
-  it.each(["[CONTROLLER]", "[CONTROLLER_ADDRESS]", "[PRIVACY_EMAIL]", "[EMAIL_PROVIDER]", "[EFFECTIVE_DATE]"])(
+  it.each(["[CONTROLLER]", "[CONTROLLER_ADDRESS]", "[PRIVACY_EMAIL]", "[EMAIL_PROVIDER]", "[EMAIL_PROVIDER_COUNTRY]", "[EFFECTIVE_DATE]"])(
     "fails when dist still contains %s, naming the file and the placeholder", (placeholder) => {
       const res = check(project({ "dist/assets/privacy-xyz.js": `const t = "Contact: ${placeholder}";` }));
       expect(res.code).toBe(1);
       expect(res.out).toContain("dist/assets/privacy-xyz.js");
       expect(res.out).toContain(placeholder);
     });
+
+  it("fails on [EMAIL_PROVIDER_COUNTRY] alone, in dist and in a notice source, reported under its own name (R3d-1)", () => {
+    for (const files of <Record<string, string>[]>[{ "dist/assets/p.js": "x [EMAIL_PROVIDER_COUNTRY] y" }, { "src/views/privacy/n.md": "Provider country: [EMAIL_PROVIDER_COUNTRY]" }]) {
+      const res = check(project(files));
+      expect(res.code).toBe(1);
+      expect(res.out).toContain("[EMAIL_PROVIDER_COUNTRY]");
+      expect(res.out).not.toMatch(/placeholder \[EMAIL_PROVIDER\];/);
+    }
+  });
+
+  it("catches a placeholder it has never heard of: any [UPPER_CASE] token in a notice, [UPPER_CASE_WITH_UNDERSCORE] in dist", () => {
+    const md = check(project({ "src/views/privacy/n.md": "Representative: [EU_REPRESENTATIVE]. Also [TODO]." }));
+    expect(md.code).toBe(1);
+    expect(md.out).toContain("[EU_REPRESENTATIVE]");
+    expect(md.out).toContain("[TODO]");
+    const dist = check(project({ "dist/assets/p.js": "const t = 'Contact [DPO_NAME]';" }));
+    expect(dist.code).toBe(1);
+    expect(dist.out).toContain("[DPO_NAME]");
+  });
+
+  it("ignores regex classes and other bracketed code in dist (no underscore, hyphen or lower case)", () => {
+    const res = check(project({ "dist/assets/app.js": "const r = /[ABC]+[A-Z_]*[a-f]/; const a = [NaN, 1]; const b = [MAX];" }));
+    expect(res.code).toBe(0);
+  });
 
   it("fails when a privacy source file under src/views/privacy still contains a placeholder", () => {
     const res = check(project({ "src/views/privacy/notice.id.md": "Pengendali: [CONTROLLER], alamat [CONTROLLER_ADDRESS]." }));
