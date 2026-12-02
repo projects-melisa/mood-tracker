@@ -1,0 +1,95 @@
+// WCAG 1.4.3 (text 4.5:1) and 1.4.11 (UI parts 3:1), worked out from the colour tokens in src/styles.css in both themes.
+// jsdom cannot compute contrast, so axe's own color-contrast rule is run in Chrome (reviews/a11y.md); this keeps the tokens honest.
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+// Vitest runs from the project root.
+const css = readFileSync("src/styles.css", "utf8");
+
+/** The `--token: value` pairs declared in the first block that follows `selector`. */
+function block(selector: string): Record<string, string> {
+  const start = css.indexOf(selector);
+  expect(start, `block ${selector}`).toBeGreaterThanOrEqual(0);
+  const body = css.slice(css.indexOf("{", start) + 1, css.indexOf("}", start));
+  return Object.fromEntries([...body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+}
+
+const light = block(":root {");
+const dark = { ...light, ...block(':root[data-theme="dark"]') };
+const darkAuto = { ...light, ...block(":root:not([data-theme=\"light\"])") };
+
+const channel = (v: number) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+function luminance(hex: string) {
+  const h = hex.replace("#", "");
+  const [r, g, b] = [0, 2, 4].map((i) => channel(parseInt(h.slice(i, i + 2), 16)));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+const ratio = (a: string, b: string) => {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+};
+const themes = { light, dark } as const;
+
+describe("dark theme tokens", () => {
+  it("are declared the same for the OS preference and for the manual switch", () => {
+    for (const [k, v] of Object.entries(dark)) expect(darkAuto[k], k).toBe(v);
+  });
+});
+
+describe.each(Object.entries(themes))("colour contrast, %s theme", (_name, tokens) => {
+  const surfaces = ["--bg", "--surface", "--raised"];
+
+  it.each(["--ink", "--ink-2", "--muted"])("text colour %s reads at 4.5:1 on the page, a card and a raised panel (1.4.3)", (fg) => {
+    for (const bg of surfaces) expect(ratio(tokens[fg], tokens[bg]), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(["--danger", "--up"])("status text %s reads at 4.5:1 on the page and on cards (1.4.3)", (fg) => {
+    for (const bg of ["--bg", "--surface"]) expect(ratio(tokens[fg], tokens[bg]), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("button text reads at 4.5:1 on the primary and the danger button (1.4.3)", () => {
+    expect(ratio(tokens["--accent-ink"], tokens["--accent"])).toBeGreaterThanOrEqual(4.5);
+    expect(ratio(tokens["--accent-ink"], tokens["--danger"])).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("text-field borders and the focus ring reach 3:1 on the page and on cards (1.4.11)", () => {
+    for (const bg of ["--bg", "--surface"]) {
+      expect(ratio(tokens["--field"], tokens[bg]), `--field on ${bg}`).toBeGreaterThanOrEqual(3);
+      expect(ratio(tokens["--accent"], tokens[bg]), `--accent on ${bg}`).toBeGreaterThanOrEqual(3);
+    }
+  });
+});
+
+describe("selected chips (1.4.3)", () => {
+  // `.chip.q-red.on { background: var(--q-red); ...; color: #14181f; }` and so on
+  const chips = [...css.matchAll(/\.chip\.q-(\w+)\.on\s*\{\s*background:\s*var\(--q-(\w+)\);[^}]*?\bcolor:\s*(#[0-9a-f]{3,6})\s*;/gi)];
+
+  it("finds the four quadrant chips", () => expect(chips.map((m) => m[1]).sort()).toEqual(["blue", "green", "red", "yellow"]));
+
+  it.each([["light", light], ["dark", dark]] as const)("the label on each chip reads at 4.5:1 in the %s theme", (_n, tokens) => {
+    for (const [, name, , text] of chips) expect(ratio(text, tokens[`--q-${name}`]), `chip ${name}`).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe("rules that cannot be checked in jsdom", () => {
+  it("keeps focused controls clear of the fixed tab bar and sticky status bar (2.4.11)", () => {
+    expect(css).toMatch(/html\s*\{[^}]*scroll-padding-bottom:\s*(\d+)px/);
+    expect(css).toMatch(/html\s*\{[^}]*scroll-padding-top:\s*(\d+)px/);
+    const bottom = Number(/scroll-padding-bottom:\s*(\d+)px/.exec(css)![1]);
+    expect(bottom).toBeGreaterThanOrEqual(80);
+  });
+
+  it("gives placeholders the muted text colour at full opacity (1.4.3)", () => {
+    expect(css).toMatch(/::placeholder\s*\{[^}]*color:\s*var\(--muted\)[^}]*opacity:\s*1/);
+  });
+
+  it("makes checkboxes at least 24 by 24 CSS px (2.5.8)", () => {
+    const rule = /\.check input\s*\{([^}]*)\}/.exec(css)![1];
+    expect(Number(/width:\s*(\d+)px/.exec(rule)![1])).toBeGreaterThanOrEqual(24);
+    expect(Number(/height:\s*(\d+)px/.exec(rule)![1])).toBeGreaterThanOrEqual(24);
+  });
+
+  it("stops animation and transitions when the person asks for reduced motion (2.3.3)", () => {
+    expect(css).toMatch(/prefers-reduced-motion:\s*reduce\)\s*\{[^}]*animation:\s*none\s*!important[^}]*transition:\s*none\s*!important/);
+  });
+});
