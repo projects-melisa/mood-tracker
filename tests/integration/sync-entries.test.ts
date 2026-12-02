@@ -391,10 +391,16 @@ describe.skipIf(!process.env.RASA_IT)("sync_entries (ARCHITECTURE §1.6, §2.4)"
       const usage = async () => {
         const { data, error } = await admin.rpc("global_quota_usage");
         expect(error).toBeNull();
-        return data as { used: number; limit: number; live_bytes: number; tombstones: number };
+        return data as { used: number; limit: number; live_bytes: number; tombstones: number; override: number | null };
       };
       const setLimit = async (bytes: number | null) => expect((await admin.rpc("set_global_quota_limit", { p_bytes: bytes })).error).toBeNull();
-      afterAll(async () => { await admin.rpc("set_global_quota_limit", { p_bytes: null }); });
+      // A reset that fails must fail the suite: a limit left behind would start production with the tripwire tripped.
+      afterAll(async () => {
+        const { error } = await admin.rpc("set_global_quota_limit", { p_bytes: null });
+        if (error) throw new Error(`could not restore the global quota limit: ${error.message}`);
+        const { data } = await admin.rpc("global_quota_usage");
+        if (data?.limit !== 314_572_800 || data?.override !== null) throw new Error("global quota limit is not back at the default");
+      });
 
       it("reports the default limit of 300 MiB and can only be lowered, never raised", async () => {
         await setLimit(null);
@@ -405,6 +411,7 @@ describe.skipIf(!process.env.RASA_IT)("sync_entries (ARCHITECTURE §1.6, §2.4)"
         expect((await usage()).limit).toBe(5_000);
         await setLimit(null);
         expect((await usage()).limit).toBe(314_572_800);
+        expect((await usage()).override).toBeNull();
       });
 
       it("refuses a NEW live entry over the limit with hint global; deletes, edits and tombstones still pass", async () => {
@@ -427,9 +434,13 @@ describe.skipIf(!process.env.RASA_IT)("sync_entries (ARCHITECTURE §1.6, §2.4)"
           await setLimit(Math.max(0, (await usage()).used - 500)); // now already over the limit
           const refused = await sync([entry()], g);
           expect(refused.error?.hint).toBe("global");
-          // Edits (growing too), deletes, and a batch of one new entry plus one delete all pass.
+          // N4: while the tripwire is on, an edit that adds bytes is refused too; one that shrinks a row passes, as do
+          // deletes and a batch of one new entry plus one delete (net rows and bytes do not rise... see below).
           const now = () => new Date().toISOString();
-          expect((await sync([{ ...keep, note: "x".repeat(2000), client_updated_at: now() }], g)).error).toBeNull();
+          const grow = await sync([{ ...keep, note: "x".repeat(2000), client_updated_at: now() }], g);
+          expect(grow.error?.code).toBe("54000");
+          expect(grow.error?.hint).toBe("global");
+          expect((await sync([{ ...keep, note: "x", client_updated_at: now() }], g)).error).toBeNull();
           expect((await sync([{ id: del.id, deleted_at: now(), client_updated_at: now() }], g)).error).toBeNull();
           expect((await sync([entry(), { id: small.id, deleted_at: now(), client_updated_at: now() }], g)).error).toBeNull();
           // A refused batch wrote nothing: the user holds keep + the swapped-in entry, nothing from the big batch.

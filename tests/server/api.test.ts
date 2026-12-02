@@ -207,7 +207,54 @@ describe("authentication", () => {
       expect((await post(call, good)).status).toBe(200);
       state.jwksKids = ["other"];
       state.clock = new Date(state.clock.getTime() + 601_000);
+      // R3-1: the request that finds the keys past the TTL is served from the cache and starts a refresh in the
+      // background; the revoked key stops being trusted from the next request on.
+      expect((await post(call, good)).status).toBe(200);
+      await new Promise((r) => setTimeout(r, 0));
       expect((await post(call, good)).status).toBe(401);
+    });
+
+    // t08 R3-1 / PW2: a hanging Auth server must not stall signed-in users while their key is cached.
+    it("serves a known kid at once between 10 and 20 minutes even when the refresh hangs, and starts only one fetch (PW2)", async () => {
+      let calls = 0;
+      const { call, db, state } = setup({
+        fetchJwks: async () => {
+          if (++calls === 1) return { keys: [{ kid: "real", kty: "EC", alg: "ES256" }] } as never;
+          return new Promise(() => {}); // never answers
+        },
+      });
+      const good = jwt({ alg: "ES256", kid: "real" });
+      db.signIn(good);
+      const t0 = state.clock.getTime();
+      expect((await post(call, good)).status).toBe(200);
+      const within = (ms: number, p: Promise<Response> | Response) => Promise.race([Promise.resolve(p), new Promise<"waited">((r) => setTimeout(() => r("waited"), ms))]);
+      for (const sec of [660, 661, 700, 900]) {
+        state.clock = new Date(t0 + sec * 1000);
+        const res = await within(500, post(call, good));
+        expect(res).not.toBe("waited");
+        expect((res as Response).status).toBe(200);
+      }
+      expect(calls).toBe(2); // one background fetch, still running: nobody started a second
+    });
+
+    it("a failing background refresh is retried at most every 5 s, and the cache keeps serving (PW2, N1)", async () => {
+      let calls = 0;
+      const { call, db, state } = setup({
+        fetchJwks: async () => {
+          if (++calls === 1) return { keys: [{ kid: "real", kty: "EC", alg: "ES256" }] } as never;
+          throw new Error("down");
+        },
+      });
+      const good = jwt({ alg: "ES256", kid: "real" });
+      db.signIn(good);
+      const t0 = state.clock.getTime();
+      expect((await post(call, good)).status).toBe(200);
+      for (let sec = 660; sec < 680; sec++) {
+        state.clock = new Date(t0 + sec * 1000);
+        expect((await post(call, good)).status).toBe(200);
+        await new Promise((r) => setTimeout(r, 0));
+      }
+      expect(calls).toBe(1 + 4); // 20 requests over 20 s: one fetch per 5 s
     });
 
     // t08 R2-1: a failed FIRST fetch must not lock everybody out for a minute, and must not look like a bad token.
