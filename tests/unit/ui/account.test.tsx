@@ -300,7 +300,7 @@ describe("Account card: change email (PR-26)", () => {
     await user.type(screen.getByRole("textbox", { name: t.newEmailLabel }), "new@example.com");
     await user.click(screen.getByRole("button", { name: t.sendConfirmation }));
     expect(fn.requestEmailChange).toHaveBeenCalledWith("new@example.com");
-    expect(await screen.findByRole("status")).toHaveTextContent(t.emailChangeSent);
+    expect((await screen.findByText(t.emailChangeSent)).closest("[role=status]")).not.toBeNull();
   });
 
   it("says before sending that a confirmation goes to the old address AND the new one (double_confirm_changes)", () => {

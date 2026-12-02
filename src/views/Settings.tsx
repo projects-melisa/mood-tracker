@@ -133,7 +133,8 @@ export default function Settings() {
         {push === "ios-needs-install" && <p className="note">{t.pushIosInstall}</p>}
         {push === "needs-account" && <p className="note">{t.pushNeedsAccount}</p>}
         {push === "denied" && <p className="note">{t.pushDenied}</p>}
-        {reminderMsg && <p className="note" role="status">{reminderMsg}</p>}
+        {/* Status regions are in the page before their text appears, so it is announced (WCAG 4.1.3). */}
+        <div role="status">{reminderMsg && <p className="note">{reminderMsg}</p>}</div>
         {reminderError && <p className="form-error" role="alert">{reminderError}</p>}
       </section>
 
@@ -152,7 +153,7 @@ export default function Settings() {
       <section className="card">
         <h2>{t.language} · {t.theme}</h2>
         <div className="seg">
-          {(["en", "id"] as Lang[]).map((l) => <button key={l} aria-pressed={prefs.lang === l} className={prefs.lang === l ? "on" : ""} onClick={() => setPrefs({ lang: l })}>{l === "en" ? "English" : "Bahasa Indonesia"}</button>)}
+          {(["en", "id"] as Lang[]).map((l) => <button key={l} lang={l} aria-pressed={prefs.lang === l} className={prefs.lang === l ? "on" : ""} onClick={() => setPrefs({ lang: l })}>{l === "en" ? "English" : "Bahasa Indonesia"}</button>)}
         </div>
         <div className="seg mt">
           {(["auto", "light", "dark"] as const).map((th) => (
@@ -190,7 +191,7 @@ export default function Settings() {
           <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void importJson(f); e.target.value = ""; }} />
           <button className="btn danger" onClick={() => setWiping(true)}>{t.deleteAll}</button>
         </div>
-        {dataMsg && <p className="note" role="status">{dataMsg}</p>}
+        <div role="status">{dataMsg && <p className="note">{dataMsg}</p>}</div>
         {dataError && <p className="form-error" role="alert">{dataError}</p>}
       </section>
 

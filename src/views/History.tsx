@@ -89,7 +89,7 @@ export default function History() {
                       ref={(el) => { if (el) cells.current.set(`${m}-${d + 1}`, el); else cells.current.delete(`${m}-${d + 1}`); }}
                       tabIndex={active.m === m && active.d === d + 1 ? 0 : -1}
                       className={`pixel ${day ? "filled" : ""} ${k === today ? "today" : ""} ${k === picked ? "picked" : ""}`}
-                      style={day ? { background: moodOf(day.avg).color } : undefined}
+                      style={day ? { background: moodOf(day.avg).color, ["--c" as string]: moodOf(day.avg).color } : undefined}
                       onFocus={() => setRoving(cell)} onKeyDown={(e) => onKey(e, cell)}
                       onClick={() => { if (day) setPicked(k === picked ? null : k); }} />
                   );

@@ -30,6 +30,19 @@ function tabFromUrl(): Tab {
   return tab === "history" || tab === "insights" || tab === "settings" || tab === "privacy" || tab === "summary" ? tab : "today";
 }
 
+type NoticeProps = { text: string; dismiss: string; onDismiss: () => void; reload?: string; alert?: boolean };
+
+/** A message from the data layer. Errors are an alert; "email changed" is plain information and sits inside the page's status region. */
+function Notice({ text, dismiss, onDismiss, reload, alert }: NoticeProps) {
+  return (
+    <div className="notice no-print" role={alert ? "alert" : undefined}>
+      <span>{text}</span>
+      {reload && <button className="btn small" onClick={() => location.reload()}>{reload}</button>}
+      <button className="btn ghost small" onClick={onDismiss}>{dismiss}</button>
+    </div>
+  );
+}
+
 export default function App() {
   const [prefs] = usePrefs();
   const auth = useAuth();
@@ -80,6 +93,23 @@ export default function App() {
     if (prefs.theme === "auto") delete document.documentElement.dataset.theme;
     else document.documentElement.dataset.theme = prefs.theme;
   }, [prefs.lang, prefs.theme]);
+
+  // Every screen has its own title (WCAG 2.4.2), in the language of the app.
+  const screenTitle = showConsent ? t.consentTitle : tab === "privacy" ? t.privacyLink : tab === "summary" ? t.summaryTitle : t[tab];
+  useEffect(() => { document.title = `${screenTitle} · Rasa`; }, [screenTitle]);
+
+  // The tab bar comes after the page in the reading order. After choosing a tab, focus would stay down there and the person
+  // would have to go backwards through the whole page, so focus moves to the new screen's heading (WCAG 2.4.3).
+  const main = useRef<HTMLElement>(null);
+  const shownTab = useRef(tab);
+  useEffect(() => {
+    if (shownTab.current === tab) return;
+    shownTab.current = tab;
+    const heading = main.current?.querySelector("h1");
+    if (!heading) return;
+    heading.setAttribute("tabindex", "-1");
+    heading.focus({ preventScroll: true });
+  }, [tab]);
 
   useEffect(() => {
     const on = () => setOnline(true), off = () => setOnline(false);
@@ -134,19 +164,22 @@ export default function App() {
   return (
     <StoreContext.Provider value={store}>
       <div className="app">
-        {!online && <div className="offline" role="status">{t.offline}</div>}
-        {banner && (
-          <div className="notice no-print" role={banner === "email-changed" ? "status" : "alert"}>
-            <span>{{ "email-changed": t.authLinkEmailChanged, "link-error": t.authLinkError, "db-blocked": t.dbUpgradeNeeded, "db-error": t.dbError }[banner]}</span>
-            {(banner === "db-blocked" || banner === "db-error") && <button className="btn small" onClick={() => location.reload()}>{t.reload}</button>}
-            <button className="btn ghost small" onClick={() => setBanner(null)}>{t.dismiss}</button>
-          </div>
+        {/* A live region has to be in the page before its text appears, or a screen reader may not announce it (WCAG 4.1.3). */}
+        <div className="statusbar no-print" role="status">
+          {!online && <div className="offline">{t.offline}</div>}
+          {mode === "account" && sync.pending > 0 && <div className="sync-pill">{tpl(t.pendingSync, { count: countCheckins(t, sync.pending) })}</div>}
+        </div>
+        <div role="status">
+          {banner === "email-changed" && <Notice text={t.authLinkEmailChanged} dismiss={t.dismiss} onDismiss={() => setBanner(null)} />}
+        </div>
+        {banner && banner !== "email-changed" && (
+          <Notice alert text={{ "link-error": t.authLinkError, "db-blocked": t.dbUpgradeNeeded, "db-error": t.dbError }[banner]} dismiss={t.dismiss} onDismiss={() => setBanner(null)}
+            reload={banner === "db-blocked" || banner === "db-error" ? t.reload : undefined} />
         )}
-        {mode === "account" && sync.pending > 0 && <div className="sync-pill">{tpl(t.pendingSync, { count: countCheckins(t, sync.pending) })}</div>}
         <header className="topbar no-print">
           <button className="help-btn" onClick={openHelp}>{t.helpNow}</button>
         </header>
-        <main className="page">
+        <main className="page" ref={main}>
           {showConsent ? (
             <Consent onDone={(r) => { if (r === "declined") rememberDecline(auth.userId); else setJustAgreed(true); }} />
           ) : (
