@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getMeta, listEntries, openDb, outboxSize, putLocal, readOutbox, setMeta, tombstoneLocal, toUuid, wipeLocal } from "../../../src/lib/db";
-import { deleteEntry, DataError, exportJson, importFile, saveEntry, useEntries, wipeDevice } from "../../../src/lib/data";
+import { CONSENTS_TIMEOUT_MS, deleteEntry, DataError, exportJson, importFile, saveEntry, useEntries, wipeDevice } from "../../../src/lib/data";
 import { getPrefs } from "../../../src/lib/prefs";
 import { DEFAULT_TAGS } from "../../../src/moods";
 import fixture from "../../fixtures/export-v1.json";
@@ -414,6 +414,130 @@ describe("exportJson", () => {
       expect(out.entries).toHaveLength(1);
       expect(out.consents).toEqual([]);
       expect(out.consentsUnavailable).toBe(true);
+    });
+
+    it("paused: the export makes no request at all, and says the history could not be read (review R10-1, PPZ)", async () => {
+      h.allowed = false;
+      history();
+      await setMeta("paused", true);
+      const e = await putLocal(input({ note: "mine" }));
+      const out = await exportJson();
+      expect(out.source).toBe("device");
+      expect(out.entries).toEqual([e]);
+      expect(out.consents).toEqual([]);
+      expect(out.consentsUnavailable).toBe(true);
+      expect(out.account).toEqual({ email: "me@example.com" });
+      expect(sb.calls.rest).toEqual([]);
+      expect(sb.calls.rpc).toEqual([]);
+    });
+
+    it("paused in another tab but not yet known here: the stored pause still stops every request, the sync included", async () => {
+      h.allowed = true;
+      history();
+      await setMeta("paused", true);
+      await putLocal(input());
+      const out = await exportJson();
+      expect(out.source).toBe("device");
+      expect(out.consentsUnavailable).toBe(true);
+      expect(h.syncNow).not.toHaveBeenCalled();
+      expect(sb.calls.rest).toEqual([]);
+    });
+
+    it("the pause cannot be read: counts as paused, no request", async () => {
+      h.allowed = false;
+      history();
+      await putLocal(input());
+      vi.spyOn(IDBObjectStore.prototype, "get").mockImplementation(() => { throw new Error("idb"); });
+      const out = await exportJson();
+      expect(out.entries).toHaveLength(1);
+      expect(out.consentsUnavailable).toBe(true);
+      expect(sb.calls.rest).toEqual([]);
+    });
+
+    it("resumed: the history is read again", async () => {
+      h.allowed = false;
+      history();
+      await setMeta("paused", false);
+      await putLocal(input());
+      const out = await exportJson();
+      expect(out.consents).toHaveLength(2);
+      expect(out.consentsUnavailable).toBeUndefined();
+      expect(sb.calls.rest).toEqual(["select:consents"]);
+    });
+
+    describe("a network that never answers (review R10-2, PHG)", () => {
+      const realSetTimeout = globalThis.setTimeout;
+      const real = (ms: number) => new Promise((r) => realSetTimeout(r, ms));
+      afterEach(() => { vi.useRealTimers(); });
+
+      it("the export finishes after the time limit, without the history and with the marker", async () => {
+        h.allowed = false;
+        history();
+        server.state.silent = true;
+        const e = await putLocal(input({ note: "mine" }));
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        let out: Awaited<ReturnType<typeof exportJson>> | null = null;
+        const pending = exportJson().then((v) => { out = v; });
+        await real(50);
+        expect(sb.calls.rest).toEqual(["select:consents"]);
+        expect(out).toBeNull();
+        await vi.advanceTimersByTimeAsync(CONSENTS_TIMEOUT_MS - 1);
+        await real(50);
+        expect(out).toBeNull();
+        await vi.advanceTimersByTimeAsync(1);
+        await pending;
+        expect(out!.entries).toEqual([e]);
+        expect(out!.consents).toEqual([]);
+        expect(out!.consentsUnavailable).toBe(true);
+        expect(out!.source).toBe("device");
+      });
+
+      it("a client that ignores the abort cannot hold the export back either", async () => {
+        h.allowed = false;
+        history();
+        server.state.silent = "deaf";
+        const e = await putLocal(input());
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        let out: Awaited<ReturnType<typeof exportJson>> | null = null;
+        const pending = exportJson().then((v) => { out = v; });
+        await real(50);
+        await vi.advanceTimersByTimeAsync(CONSENTS_TIMEOUT_MS);
+        await pending;
+        expect(out!.entries).toEqual([e]);
+        expect(out!.consentsUnavailable).toBe(true);
+      });
+
+      it("the read is aborted at the limit, so the request does not stay open", async () => {
+        h.allowed = false;
+        server.state.silent = true;
+        const signals: AbortSignal[] = [];
+        const wrapped = sb.client.from.bind(sb.client);
+        vi.spyOn(sb.client, "from").mockImplementation(((table: string) => {
+          const q = wrapped(table as never) as unknown as { abortSignal: (s: AbortSignal) => unknown };
+          const original = q.abortSignal.bind(q);
+          q.abortSignal = (s: AbortSignal) => { signals.push(s); return original(s); };
+          return q as never;
+        }) as never);
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        const pending = exportJson();
+        await real(50);
+        expect(signals).toHaveLength(1);
+        expect(signals[0].aborted).toBe(false);
+        await vi.advanceTimersByTimeAsync(CONSENTS_TIMEOUT_MS);
+        await pending;
+        expect(signals[0].aborted).toBe(true);
+      });
+
+      it("an answer that comes in time is used, and no timer is left behind", async () => {
+        h.allowed = false;
+        history();
+        await putLocal(input());
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        const out = await exportJson();
+        expect(out.consents).toHaveLength(2);
+        expect(out.consentsUnavailable).toBeUndefined();
+        expect(vi.getTimerCount()).toBe(0);
+      });
     });
 
     it("signed out: nothing about an account, no request, no marker", async () => {
