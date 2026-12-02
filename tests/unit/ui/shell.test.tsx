@@ -129,6 +129,38 @@ describe("shell: keyboard path", () => {
     expect(location.hash).toBe("");
   });
 
+  it("scrolls the heading into view when the skip link is used, because the page may be scrolled (WCAG 2.4.7)", async () => {
+    history.replaceState(null, "", "/?tab=history");
+    const user = userEvent.setup();
+    render(<App />);
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    await user.tab();
+    await user.keyboard("{Enter}");
+    const onHeading = focus.mock.contexts.map((el, i) => [el, focus.mock.calls[i][0]] as const).filter(([el]) => (el as HTMLElement).tagName === "H1");
+    expect(onHeading).toHaveLength(1);
+    expect(onHeading[0][1]?.preventScroll).not.toBe(true);
+    focus.mockRestore();
+  });
+
+  it("keeps preventScroll when a tab change moves focus, because that change already scrolled to the top", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    await user.click(screen.getByRole("button", { name: t.history }));
+    const onHeading = focus.mock.contexts.map((el, i) => [el, focus.mock.calls[i][0]] as const).filter(([el]) => (el as HTMLElement).tagName === "H1");
+    expect(onHeading.at(-1)?.[1]).toEqual({ preventScroll: true });
+    focus.mockRestore();
+  });
+
+  it("sends focus to the main region when a screen has no heading, instead of leaving it on the skip link", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    screen.getByRole("main").querySelector("h1")!.remove();
+    await user.tab();
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("main")).toHaveFocus();
+  });
+
   it("makes Shift+Tab from the screen heading land on the navigation (it now comes before the screen)", async () => {
     const user = userEvent.setup();
     render(<App />);

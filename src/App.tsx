@@ -100,12 +100,15 @@ export default function App() {
 
   // After choosing a tab, focus would stay on the (already chosen) nav item. It moves to the new screen's heading instead, so Tab
   // continues from the content and a screen reader announces where it landed (WCAG 2.4.3). The skip link uses the same move.
+  // A tab change has already scrolled to the top, so it keeps preventScroll; the skip link can be used from anywhere on a scrolled page,
+  // so it lets the browser bring the heading into view (scroll-padding keeps it clear of the bars; WCAG 2.4.7).
+  // A screen without a heading sends focus to the main region, so the skip link never leaves it where it was.
   const main = useRef<HTMLElement>(null);
-  const focusHeading = useCallback(() => {
-    const heading = main.current?.querySelector("h1");
-    if (!heading) return;
-    heading.setAttribute("tabindex", "-1");
-    heading.focus({ preventScroll: true });
+  const focusHeading = useCallback((scroll = false) => {
+    const target = main.current?.querySelector("h1") ?? main.current;
+    if (!target) return;
+    target.setAttribute("tabindex", "-1");
+    target.focus(scroll ? undefined : { preventScroll: true });
   }, []);
   const shownTab = useRef(tab);
   useEffect(() => {
@@ -171,7 +174,7 @@ export default function App() {
     <StoreContext.Provider value={store}>
       <div className="app">
         {/* preventDefault keeps the address as it is (no "#main" appended to ?tab=…); focus goes where a tab change sends it. */}
-        <a className="skip-link no-print" href="#main" onClick={(e) => { e.preventDefault(); focusHeading(); }}>{t.skipToContent}</a>
+        <a className="skip-link no-print" href="#main" onClick={(e) => { e.preventDefault(); focusHeading(true); }}>{t.skipToContent}</a>
         {/* A live region has to be in the page before its text appears, or a screen reader may not announce it (WCAG 4.1.3).
             Only going offline is announced; the pending count changes often and is read when someone moves through the page. */}
         <div className="statusbar no-print">
