@@ -114,7 +114,8 @@ export function createFakeSupabase(server: FakeServer) {
 
   class Query implements PromiseLike<unknown> {
     private op: "select" | "update" = "select";
-    private filters: { col: string; op: "gt" | "lt"; val: string }[] = [];
+    private filters: { col: string; op: "gt" | "lt" | "is"; val: string | null }[] = [];
+    private ascending = true;
     private lim = 1000;
     private patch: Record<string, unknown> = {};
     private single = false;
@@ -123,7 +124,8 @@ export function createFakeSupabase(server: FakeServer) {
     update(patch: Record<string, unknown>) { this.op = "update"; this.patch = patch; return this; }
     gt(col: string, val: string) { this.filters.push({ col, op: "gt", val }); return this; }
     lt(col: string, val: string) { this.filters.push({ col, op: "lt", val }); return this; }
-    order() { return this; }
+    is(col: string, val: null) { this.filters.push({ col, op: "is", val }); return this; }
+    order(_col?: string, opts?: { ascending?: boolean }) { this.ascending = opts?.ascending ?? true; return this; }
     limit(n: number) { this.lim = n; return this; }
     maybeSingle() { this.single = true; return this; }
     then<R1 = unknown, R2 = never>(res?: ((v: unknown) => R1 | PromiseLike<R1>) | null, rej?: ((e: unknown) => R2 | PromiseLike<R2>) | null) {
@@ -134,12 +136,12 @@ export function createFakeSupabase(server: FakeServer) {
       const failed = httpFail();
       if (failed) return failed;
       if (this.table === "entries") {
-        const since = this.filters.find((f) => f.col === "updated_at" && f.op === "gt")?.val ?? null;
+        const since = (this.filters.find((f) => f.col === "updated_at" && f.op === "gt")?.val as string | undefined) ?? null;
         try { return ok(await server.transport.pullEntries(since, this.lim)); } catch (e) { return { data: null, error: e, status: (e as { status?: number }).status ?? 500 }; }
       }
       if (this.table === "user_settings") {
         if (this.op === "update") {
-          const lt = this.filters.find((f) => f.col === "client_updated_at" && f.op === "lt")?.val;
+          const lt = this.filters.find((f) => f.col === "client_updated_at" && f.op === "lt")?.val as string | undefined;
           const cur = server.state.settings;
           if (cur && lt && Date.parse(cur.client_updated_at) < Date.parse(lt)) server.state.settings = { ...cur, ...(this.patch as object) } as typeof cur;
           return ok(null);
@@ -147,7 +149,12 @@ export function createFakeSupabase(server: FakeServer) {
         const s = server.state.settings;
         return ok(this.single ? s : s ? [s] : []);
       }
-      if (this.table === "consents") return ok(server.state.consents);
+      if (this.table === "consents") {
+        let list = [...server.state.consents];
+        if (this.filters.some((f) => f.col === "withdrawn_at" && f.op === "is")) list = list.filter((c) => c.withdrawn_at === null);
+        list.sort((a, b) => (this.ascending ? a.id - b.id : b.id - a.id));
+        return ok(list.slice(0, this.lim));
+      }
       if (this.table === "push_subscriptions") return ok(server.state.pushDevices);
       return ok(null);
     }
@@ -207,3 +214,20 @@ export function createFakeSupabase(server: FakeServer) {
   };
 }
 export type FakeSupabase = ReturnType<typeof createFakeSupabase>;
+
+/**
+ * Modules register window listeners when they start. A test that re-imports them (vi.resetModules) would otherwise
+ * leave the previous instance listening and reacting to the next test's events. Call the returned function after each test.
+ */
+export function trackWindowListeners(): () => void {
+  const added: [string, EventListenerOrEventListenerObject, boolean | AddEventListenerOptions | undefined][] = [];
+  const real = window.addEventListener.bind(window);
+  const spy = vi.spyOn(window, "addEventListener").mockImplementation((type: string, fn: EventListenerOrEventListenerObject, opts?: boolean | AddEventListenerOptions) => {
+    added.push([type, fn, opts]);
+    real(type, fn, opts);
+  });
+  return () => {
+    spy.mockRestore();
+    for (const [type, fn, opts] of added.splice(0)) window.removeEventListener(type, fn, opts);
+  };
+}
