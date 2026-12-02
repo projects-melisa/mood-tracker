@@ -501,6 +501,9 @@ input[type="time"] { width: auto; }
   main[data-screen="today"] { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); column-gap: 24px; row-gap: 14px; align-content: start; }
   main[data-screen="today"] > .head, main[data-screen="today"] > .support { grid-column: 1 / -1; }
   main[data-screen="today"] > .card { align-self: start; }
+  /* While a check-in is being filled in it is a long form, and the list of today's check-ins would float in empty space beside it.
+     The list follows the scroll instead, capped to the window so a long list (or a long note) is scrolled inside it and never sits out of reach. */
+  main[data-screen="today"]:has(.checkin .details) > .card:last-child { position: sticky; top: 24px; max-height: calc(100dvh - 48px); overflow-y: auto; }
   /* The page itself is wider only where there are two columns to fill; reading screens (Privacy, Consent) keep their narrow column. */
   main[data-screen="history"] { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
   main[data-screen="settings"] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; row-gap: 14px; align-content: start; }

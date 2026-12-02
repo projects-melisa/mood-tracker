@@ -49,6 +49,16 @@ describe("Today", () => {
     expect(rule(wide.body, 'main[data-screen="today"] > .card')).toMatch(/align-self:\s*start/);
   });
 
+  it("lets the list follow the scroll while a check-in is open, capped to the window so none of it is out of reach", () => {
+    const r = rule(wide.body, 'main[data-screen="today"]:has(.checkin .details) > .card:last-child')!;
+    expect(r).toMatch(/position:\s*sticky/);
+    expect(r).toMatch(/top:\s*24px/);
+    expect(r).toMatch(/max-height:\s*calc\(100dvh\s*-\s*48px\)/);
+    expect(r).toMatch(/overflow-y:\s*auto/);
+    // Only while the details are open, and only in two columns: closed, the list is as tall as it is.
+    expect(rule(wide.body, 'main[data-screen="today"] > .card')).not.toMatch(/sticky/);
+  });
+
   it("keeps Save in reach from 1024px: sticky to the bottom of the check-in, opaque, with a hairline above it", () => {
     const r = rule(desktop.body, ".checkin .details > .actions")!;
     expect(r).toMatch(/position:\s*sticky/);
