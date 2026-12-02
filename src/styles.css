@@ -105,7 +105,8 @@ h2 { font-size: 15px; margin-bottom: 10px; }
 }
 
 /* Check-in */
-.checkin { position: relative; border-color: color-mix(in srgb, var(--tint, var(--line)) 45%, var(--line)); transition: border-color 0.3s; }
+/* The top edge is 1px like the others (it used to be a 4px band); the extra 3px of padding keeps the title and everything below where they were. */
+.checkin { position: relative; padding-top: 19px; border-color: color-mix(in srgb, var(--tint, var(--line)) 45%, var(--line)); transition: border-color 0.3s; }
 .checkin-title { font: 600 21px/1.2 var(--serif); margin-bottom: 14px; }
 .moods { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
 .mood {
