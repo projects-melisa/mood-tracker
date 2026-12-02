@@ -68,6 +68,48 @@ describe("check-csp", () => {
     expect(check(project({ "dist/assets/app-abc.js": snippet })).code).toBe(0);
   });
 
+  describe("service_role keys and the real secret values (appsec F4)", () => {
+    const b64u = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
+    const jwt = (payload: Record<string, unknown>) => `${b64u({ alg: "HS256", typ: "JWT" })}.${b64u(payload)}.${Buffer.from("not-a-real-signature").toString("base64url")}`;
+
+    it("fails on a legacy service_role JWT even though its role claim is base64url-encoded", () => {
+      const token = jwt({ iss: "supabase", ref: "abcdefghijklmnopqrst", role: "service_role", exp: 2000000000 });
+      expect(token).not.toContain("service_role");
+      const r = check(project({ "dist/assets/app-abc.js": `const k="${token}";` }));
+      expect(r.code).toBe(1);
+      expect(r.out).toContain("service_role JWT");
+    });
+
+    it("passes a legacy anon JWT, which is meant to be public", () => {
+      const token = jwt({ iss: "supabase", ref: "abcdefghijklmnopqrst", role: "anon", exp: 2000000000 });
+      expect(check(project({ "dist/assets/app-abc.js": `const k="${token}";` })).code).toBe(0);
+    });
+
+    it("ignores strings that only look like a JWT", () => {
+      expect(check(project({ "dist/assets/app-abc.js": 'const a="eyJhbGciOi.eyJub3Rqc29u.x";' })).code).toBe(0);
+    });
+
+    it.each(["SUPABASE_SECRET_KEY", "VAPID_PRIVATE_KEY", "CRON_SECRET"])("fails when the value of %s from the environment appears in dist", (name) => {
+      const value = `value-of-${name}-0123456789abcdef`;
+      const r = check(project({ "dist/assets/app-abc.js": `const k="${value}";` }), { VITE_SUPABASE_URL: SUPABASE_URL, [name]: value });
+      expect(r.code).toBe(1);
+      expect(r.out).toContain(`the value of ${name}`);
+      expect(r.out).not.toContain(value);
+    });
+
+    it("reads the values from .env.local too", () => {
+      const value = "from-the-env-file-0123456789";
+      const r = check(project({ ".env.local": `CRON_SECRET="${value}"\n`, "dist/assets/app-abc.js": `x="${value}"` }));
+      expect(r.code).toBe(1);
+      expect(r.out).toContain("the value of CRON_SECRET");
+    });
+
+    it("passes when the secret values are set but not in dist", () => {
+      const r = check(project(), { VITE_SUPABASE_URL: SUPABASE_URL, CRON_SECRET: "a-secret-that-is-not-in-the-bundle-1234" });
+      expect(r.code).toBe(0);
+    });
+  });
+
   it.each(["dist/index.html", "public/index.css"])("fails on Google font hosts in %s (PR-14)", (file) => {
     const r = check(project({ [file]: "@import url(https://fonts.googleapis.com/css2)" }));
     expect(r.code).toBe(1);

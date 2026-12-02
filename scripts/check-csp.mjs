@@ -61,6 +61,27 @@ if (!existsSync(join(root, "dist"))) fail("dist/ not found; run `npm run build` 
 scan(["dist"], [/sb_secret_[A-Za-z0-9_-]{20,}/, "service_role", "VAPID_PRIVATE", "CRON_SECRET"], "secret in the public bundle, PR-20");
 scan(["dist", "public"], ["googleapis", "gstatic"], "Google hosts, PR-14");
 
+// A legacy service_role key is a JWT: its role claim is base64url-encoded, so the literal never appears. Decode every
+// JWT-shaped token in the bundle. Anon keys are public by design and pass.
+const JWT_SHAPE = /eyJ[A-Za-z0-9_-]{5,}\.eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*/g;
+for (const file of walk(join(root, "dist"))) {
+  for (const token of readFileSync(file, "latin1").match(JWT_SHAPE) ?? []) {
+    try {
+      const role = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8")).role;
+      if (role === "service_role" || role === "supabase_admin") fail(`${relative(root, file)} contains a ${role} JWT (secret in the public bundle, PR-20)`);
+    } catch { /* not a JWT after all */ }
+  }
+}
+
+// The real values of the server secrets must not appear in the bundle, whatever shape they have. Values are never printed.
+for (const name of ["SUPABASE_SECRET_KEY", "VAPID_PRIVATE_KEY", "CRON_SECRET"]) {
+  const value = envValue(name);
+  if (value.length < 8) continue;
+  for (const file of walk(join(root, "dist"))) {
+    if (readFileSync(file, "latin1").includes(value)) fail(`${relative(root, file)} contains the value of ${name} (secret in the public bundle, PR-20)`);
+  }
+}
+
 // 3. No analytics or third-party trackers
 scan(["src", "api"], ["@vercel/analytics", "speed-insights", "gtag", "sentry"], "analytics or tracker, PR-13");
 const pkg = readFileSync(join(root, "package.json"), "utf8").toLowerCase();
