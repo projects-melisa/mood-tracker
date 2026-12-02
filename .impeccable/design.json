@@ -436,7 +436,7 @@
       },
       {
         "name": "The Opaque Bar Rule",
-        "body": "The tab bar is painted with solid `--bg`. No translucency or blur, so label contrast never depends on what scrolls behind it. A unit test enforces this.",
+        "body": "The tab bar and the side rail are painted with solid `--bg`. No translucency or blur, so label contrast never depends on what scrolls behind it. A unit test enforces this.",
         "section": "elevation"
       }
     ],
@@ -450,7 +450,7 @@
       "**Do** write all UI text in Indonesian, addressed to \"kamu\"; keep it in `src/i18n.ts`, never as a literal in a view.",
       "**Do** keep \"Butuh bantuan sekarang?\" one tap away on every screen, and the streak visible on Hari ini and Wawasan.",
       "**Do** keep print clean: `.no-print` for controls, white and black palette, no card chrome.",
-      "**Do** write every new layout rule inside `@media screen and (min-width: …)`, and make layouts differ by CSS only, never by rendering different markup per viewport."
+      "**Do** write every new layout rule inside `@media screen and (min-width: …)`, and make layouts differ by CSS only, never by rendering different markup per viewport. Keep one DOM order: skip link, help, navigation, screen."
     ],
     "donts": [
       "**Don't** use a mood or quadrant colour for chrome, decoration or a brand accent.",

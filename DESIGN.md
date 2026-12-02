@@ -153,6 +153,18 @@ components:
     backgroundColor: "{colors.bg}"
     textColor: "{colors.muted}"
     padding: "6px"
+  rail-item:
+    backgroundColor: "{colors.bg}"
+    textColor: "{colors.ink-2}"
+    rounded: "{rounded.control}"
+    padding: "0 12px"
+    height: "44px"
+  rail-item-current:
+    backgroundColor: "{colors.raised}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.control}"
+    padding: "0 12px"
+    height: "44px"
   dialog:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.ink}"
@@ -250,19 +262,31 @@ The light ground used to be a cream (`--bg #f7f4ee`), the one thing `impeccable 
 
 ## Layout
 
-The app is a single scrolling column on every screen size today. `.app` fills the viewport; `main.page` is a flex column with a `14px` gap, `max-width: 620px`, centred, with `16px` side padding (so content is 588px at its widest), `20px` top padding plus the top safe-area inset, and a bottom padding of `96px` plus the bottom safe-area inset so the last card clears the fixed tab bar. While the install sheet is up the bottom padding becomes `240px`.
+The shell changes with width; the screens inside it do not yet (see "Not built yet" below). One DOM order serves every width: skip link, status bar and notices, `.rail` (the top bar with the brand and the "Butuh bantuan sekarang?" pill, then the navigation), `main#main` (carrying `data-screen`), then the install sheet. Only CSS changes how it is laid out, never different markup per viewport.
 
-Above the top bar and the page, a sticky `.statusbar` (z-index 9) holds the live region for "offline" and the "waiting to sync" pill. The top bar is one right-aligned "Butuh bantuan sekarang?" pill (`max-width: 620px`, same centring). The tab bar is `position: fixed` at the bottom, four equal columns (Hari ini, Riwayat, Wawasan, Pengaturan), side padding `max(8px, calc(50vw - 310px))` so its content lines up with the page column.
+**Below 768px (phones, 320 and 390 included).** A single scrolling column. `.rail` is `display: contents`, so the top bar and the tab bar behave as if it were not there. `main.page` is a flex column with a `14px` gap, `max-width: 620px`, centred, `16px` side padding (588px of content at most), `20px` top padding plus the top safe-area inset, and a bottom padding of `96px` plus the bottom safe-area inset so the last card clears the fixed tab bar (`240px` while the install sheet is up). A sticky `.statusbar` (z-index 9) holds the live region for "offline" and the "waiting to sync" pill. The top bar is one right-aligned help pill (`max-width: 620px`). The tab bar is `position: fixed` at the bottom, four equal columns, side padding `max(8px, calc(50vw - 310px))`. Pixel diffs against the pre-shell build at 320 and 390 are zero in both themes.
+
+**768 to 1023px (tablet portrait).** Same structure, wider page: `main.page` `max-width: 784px` with `32px` side padding (720px of content), the top bar and the tab bar follow that column, notices are at most `720px`. The status bar stays sticky and the tab bar stays at the bottom.
+
+**1024px and up.** A side rail replaces the tab bar. `.app` becomes a grid of `--rail-w` (`232px`) and `minmax(0, 1fr)`, at most `1512px` wide and centred, so wider windows get empty margins in `--bg` rather than stretched cards (the middle of the content column is always `50% + --rail-w / 2`). `.rail` is a sticky, full-height (`100dvh`) column with `overflow-y: auto`, `28px 16px 24px` padding, a `1px --line` right border and an opaque `--bg` fill, holding, top to bottom: the brand (28px icon and "Rasa" in Fraunces 600 22px, not a heading or a link), the help pill at full rail width (`40px` tall, may wrap to two lines) and the navigation. Navigation items are `44px` tall, icon (20px) left of a 15px label, `12px` radius; inactive `--ink-2` 500, hover a half-strength `--raised`, current `--raised` with `--ink` 600 and `aria-current="page"`. The status bar and notices are static rows across the whole grid (a sticky bar at the top would cover the brand and the help pill). `main.page` is `max-width: 800px` with `--gutter` (`40px`) side padding and `32px` top, `64px` bottom padding (`200px` while the install sheet is up). `--rail-w` and `--gutter` are declared inside the media query, never in the first `:root` block.
+
+**Install sheet.** Below 1024px it floats above the tab bar (`left: 50%`, `72px` up). From 1024px it is centred on the content column, `24px` from the bottom, `min(560px, 100vw - rail - 2 gutters)` wide, and it steps aside (`display: none`) while a check-in's details are open, so it never covers Save. The toast is unchanged: it sits inside the check-in card.
+
+**Skip link.** `a.skip-link` is the first Tab stop on every screen, at every width. It is off screen until it has keyboard focus, then drawn like the primary button at the top left. It moves focus to the screen's `h1`, the same move a tab change makes, and does not touch the address.
+
+**Privacy notice.** From 768px the notice, its Back row and its footer line stop at `60ch + 80px` (about 70 characters per line) and are centred.
+
+**Not built yet.** Screens still stack in one column inside the content column at every width. Two-column compositions for Hari ini, Riwayat, Wawasan, Pengaturan and Ringkasan, the sticky Save bar and the consent layout belong to the screen work and are not described here as if they existed.
 
 Spacing rhythm: `4px` between small items (calendar cells, nav buttons), `6px` between chips and mood tiles, `8px` between related controls, `12px` inside stacks and form rows, `14px` between cards, `16px` card padding, `18px` for section breaks (`.mt`, day groups), `20px` top of page. There is no spacing token set; values are literal.
 
-Responsive behaviour that exists: below `560px` mood faces are 30px, from `560px` up 36px. The calendar is a 7-column grid with `4px` gaps and `52px` tall days. The mood picker is a 5-column grid. Below `360px` the install sheet drops its icon column. Nothing else changes with width: at 1280px and wider the app is a stretched phone (588px column, bottom tab bar, large empty margins). Desktop layout is the open gap.
+Other width-dependent rules: below `560px` mood faces are 30px, from `560px` up 36px. The calendar is a 7-column grid with `4px` gaps and `52px` tall days. The mood picker is a 5-column grid. Below `360px` the install sheet drops its icon column.
 
-Accessibility scroll rules: `html` has `scroll-padding-top: 56px` and `scroll-padding-bottom: 96px` so a focused control is never hidden under the sticky status bar or the fixed tab bar (WCAG 2.4.11). A unit test requires the bottom value to be at least 80px.
+Accessibility scroll rules: `html` has `scroll-padding-top: 56px` and `scroll-padding-bottom: 96px` so a focused control is never hidden under the sticky status bar or the fixed tab bar (WCAG 2.4.11). From 1024px nothing is stuck above the content, so the top value drops to `24px`; the bottom stays `96px`, and becomes `200px` while the install sheet is up (its height plus its offset). Unit tests require the bottom values to be at least 80px (and, with the sheet, at least its height plus offset).
 
 Layout rules beyond the mobile column are written inside `@media screen and (min-width: …)` only. The printed summary is measured at paper width (A4 is about 794px portrait and 1123px landscape), so a plain `min-width` rule would reach it; `screen` keeps print untouched.
 
-Print: `@media print` hides the tab bar, top bar, offline bar, sync pill, toast and everything marked `.no-print`; forces a white, black-on-white palette; removes the page max-width and padding; removes card borders, padding and shadow; keeps summary tables and sections from breaking across pages.
+Print: `@media print` hides the rail, tab bar, top bar, offline bar, sync pill, toast and everything marked `.no-print`; forces a white, black-on-white palette; removes the page max-width and padding; removes card borders, padding and shadow; keeps summary tables and sections from breaking across pages.
 
 ## Elevation & Depth
 
@@ -277,7 +301,7 @@ Hybrid, leaning flat. Depth is mostly tonal: page (`--bg`), card (`--surface`) a
 ### Named Rules
 **The Tone First Rule.** Separate surfaces by tone and a hairline before reaching for a shadow. Shadows are ambient, never directional drama.
 
-**The Opaque Bar Rule.** The tab bar is painted with solid `--bg`. No translucency or blur, so label contrast never depends on what scrolls behind it. A unit test enforces this.
+**The Opaque Bar Rule.** The tab bar and the side rail are painted with solid `--bg`. No translucency or blur, so label contrast never depends on what scrolls behind it. A unit test enforces this.
 
 ## Shapes
 
@@ -295,7 +319,7 @@ Soft and rounded, in a short ladder: `18px` for cards, dialogs and the install s
 - **States:** `:active` scales to `0.97`; `:disabled` is `0.5` opacity; focus is the global ring.
 
 ### Help pill ("Butuh bantuan sekarang?")
-- A `32px` tall pill on the top bar: `--surface` fill, `--line` border, Inter 600 13.5px. Always the first control after the live regions, so it is the first Tab stop on every screen. It opens the Help dialog.
+- A `32px` tall pill on the top bar (from 1024px: full rail width, `40px` tall, at the top of the rail under the brand): `--surface` fill, `--line` border, Inter 600 13.5px. It is the first control after the skip link, so it is the second Tab stop on every screen, one tap from everywhere. It opens the Help dialog.
 
 ### Cards / Containers
 - **Corner:** 18px. **Background:** `--surface`. **Border:** `1px --line`. **Shadow:** card shadow. **Padding:** 16px. Cards are the only container: one card per concern (check-in, today's entries, calendar, chart, impact lists, each Settings topic).
@@ -337,16 +361,20 @@ Soft and rounded, in a short ladder: `18px` for cards, dialogs and the install s
 - **Impact lists:** two-column rows, name left, signed delta right in `--up` or `--danger`, with a one-line correlation caveat.
 - **Quadrant grid:** a 2 by 2 of tinted cells (18 to 22% of the quadrant colour) with a Fraunces percentage.
 
-### Navigation (tab bar)
-- **Style:** fixed at the bottom, four equal columns, solid `--bg`, `1px --line` top border, each item an `22px` stroke icon over an 11.5px label. Inactive items are `--muted`; the current one is `--ink` weight 600 with `aria-current="page"`. No background pill, no indicator bar.
-- **Behaviour:** `go(tab)` swaps the view, rewrites the URL with `?tab=`, scrolls to top, and moves focus to the new screen's `h1` (given `tabindex=-1`). Privacy and Ringkasan are not tabs: they are pages entered from Pengaturan and Wawasan, with a Back button (`go(previous)`).
+### Navigation (tab bar below 1024px, side rail from 1024px)
+- **Rail (from 1024px):** the same four buttons in a column inside the sticky `.rail`, see Layout. Same `aria-current`, same order, same `go(tab)`; only the geometry differs.
+- **Tab bar style:** fixed at the bottom, four equal columns, solid `--bg`, `1px --line` top border, each item an `22px` stroke icon over an 11.5px label. Inactive items are `--muted`; the current one is `--ink` weight 600 with `aria-current="page"`. No background pill, no indicator bar.
+- **Behaviour:** `go(tab)` swaps the view, rewrites the URL with `?tab=`, scrolls to top, and moves focus to the new screen's `h1` (given `tabindex=-1`). The navigation comes before the screen in the DOM at every width, so Shift+Tab from the heading lands on it. Privacy and Ringkasan are not tabs: they are pages entered from Pengaturan and Wawasan, with a Back button (`go(previous)`).
 
 ### Dialog (Help, confirm, local data)
 - A modal on a `rgb(10 14 24 / 0.55)` backdrop, centred, `min(440px, 100%)` wide, `100dvh - 32px` tall at most, scrolling inside; 18px radius, 20px padding, 12px gap; Fraunces 21px title, 14.5px `--ink-2` body, actions right-aligned. The background is `inert`, Tab is trapped, Escape closes the top dialog, focus returns to the opener, `data-autofocus` picks the first focus. Destructive confirms use `alertdialog`, the solid danger button and an optional type-the-word field.
 - **Help content:** two `help-service` panels (raised, 14px radius): Healing119 (primary "call" button with `tel:119,8`, a web link) and 112 (solid danger button), a findahelpline.com link and a not-a-medical-device note.
 
 ### Install sheet
-- A fixed card (`min(560px, 100% - 24px)`) centred above the tab bar (`72px` up), `z-index: 11`, with a 44px app icon, title, body or two numbered iOS steps with icons, a primary "Pasang aplikasi" (Chrome and Edge only) and a ghost "Nanti saja", plus a close icon. It slides up (`0.36s`, fade only under reduced motion), appears 1.2s after load, snoozes for 14 days, and is hidden during consent, the local-data question, Help, Privacy, Ringkasan and Pengaturan. It never covers the tab bar.
+- A fixed card (`min(560px, 100% - 24px)`) centred above the tab bar (`72px` up; from 1024px centred on the content column, `24px` up, hidden while a check-in is open), `z-index: 11`, with a 44px app icon, title, body or two numbered iOS steps with icons, a primary "Pasang aplikasi" (Chrome and Edge only) and a ghost "Nanti saja", plus a close icon. It slides up (`0.36s`, fade only under reduced motion), appears 1.2s after load, snoozes for 14 days, and is hidden during consent, the local-data question, Help, Privacy, Ringkasan and Pengaturan. It never covers the tab bar.
+
+### Skip link
+- A primary-style button (`--accent` fill, `--accent-ink` text, 12px radius, `10px 16px`, Inter 600 14px), `position: fixed` at the top left, translated off screen until `:focus-visible`. Text "Lewati ke konten utama" from the catalogue.
 
 ### Toast
 - A dark pill (`--ink` fill, `--bg` text, 13.5px 600) that fades and rises into the bottom centre of the check-in card for 1.8s after saving. It is a polite live region; reduced motion keeps the fade and drops the rise.
@@ -372,7 +400,7 @@ Soft and rounded, in a short ladder: `18px` for cards, dialogs and the install s
 - **Do** write all UI text in Indonesian, addressed to "kamu"; keep it in `src/i18n.ts`, never as a literal in a view.
 - **Do** keep "Butuh bantuan sekarang?" one tap away on every screen, and the streak visible on Hari ini and Wawasan.
 - **Do** keep print clean: `.no-print` for controls, white and black palette, no card chrome.
-- **Do** write every new layout rule inside `@media screen and (min-width: …)`, and make layouts differ by CSS only, never by rendering different markup per viewport.
+- **Do** write every new layout rule inside `@media screen and (min-width: …)`, and make layouts differ by CSS only, never by rendering different markup per viewport. Keep one DOM order: skip link, help, navigation, screen.
 
 ### Don't:
 - **Don't** use a mood or quadrant colour for chrome, decoration or a brand accent.
