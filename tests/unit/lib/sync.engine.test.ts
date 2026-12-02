@@ -33,7 +33,7 @@ describe("push", () => {
     expect(server.state.pushes.map((b) => b.length)).toEqual([200, 50]);
     expect(await outboxSize()).toBe(0);
     expect(server.live()).toHaveLength(250);
-    expect(status).toEqual({ state: "idle", pending: 0, lastSyncedAt: T, errorCode: null });
+    expect(status).toEqual({ state: "idle", pending: 0, lastSyncedAt: T, errorCode: null, paused: false });
   });
 
   it("sends the wire shape: ISO timestamps, client_updated_at from updatedAt, null deleted_at", async () => {
@@ -357,6 +357,9 @@ describe("errors map to states and codes, and keep the outbox", () => {
   it.each([
     ["a network failure (TypeError)", new TypeError("Failed to fetch"), { state: "offline", errorCode: null }],
     ["status 0 (supabase-js reports network errors that way)", { status: 0 }, { state: "offline", errorCode: null }],
+    ["a wrapped fetch failure by message", { message: "TypeError: Failed to fetch" }, { state: "offline", errorCode: null }],
+    ["Safari's wording", new TypeError("Load failed"), { state: "offline", errorCode: null }],
+    ["a programming error is not a network problem", new TypeError("invalid entry"), { state: "error", errorCode: "server" }],
     ["401", { status: 401 }, { state: "error", errorCode: "auth_expired" }],
     ["PGRST301", { code: "PGRST301" }, { state: "error", errorCode: "auth_expired" }],
     ["403", { status: 403 }, { state: "error", errorCode: "consent_required" }],

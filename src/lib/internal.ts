@@ -13,12 +13,14 @@ export const EVENTS = {
   consentCheck: "rasa:consent-check",
   dbUpgradeNeeded: "rasa:db-upgrade-needed",
   authLink: "rasa:auth-link",
+  authChanged: "rasa:auth-changed",
 } as const;
 
 export const KEYS = {
   prefs: "rasa.prefs",
   prefsUpdatedAt: "rasa.prefs.updatedAt",
   consent: "rasa.consent",
+  prefsOwner: "rasa.prefs.owner",
 } as const;
 
 /** Same bounds as the server constraint `entries_ts_range` (§1.2). */

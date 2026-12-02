@@ -10,7 +10,7 @@ import { getSupabase } from "./supabase";
 
 export type SyncState = "disabled" | "idle" | "syncing" | "offline" | "error";
 export type SyncErrorCode = "consent_required" | "auth_expired" | "server" | "quota";
-export type SyncStatus = { state: SyncState; pending: number; lastSyncedAt: number | null; errorCode: SyncErrorCode | null };
+export type SyncStatus = { state: SyncState; pending: number; lastSyncedAt: number | null; errorCode: SyncErrorCode | null; paused: boolean };
 
 // Wire shape and test seam (§2.2)
 export type RemoteEntry = {
@@ -39,6 +39,9 @@ const FULL_RESYNC_MS = 20 * 86_400_000; // shorter than the 30-day tombstone ret
 
 /** The server has no settings row for this user: consent was withdrawn on another device. */
 class ConsentLost extends Error {}
+/** The user paused sync, consent changed, or the account changed while a run was under way: stop quietly. */
+class RunCancelled extends Error {}
+const FETCH_FAILURE = /failed to fetch|load failed|networkerror|network request failed|fetch failed/i;
 
 function toRemote(r: StoredEntry): RemoteEntry {
   const base = { id: r.id, client_updated_at: toIso(r.updatedAt) };
@@ -54,7 +57,7 @@ function classify(e: unknown): "offline" | SyncErrorCode {
   if (x.name === "QuotaExceededError") return "quota";
   if (x.status === 401 || x.code === "PGRST301" || x.code === "PGRST303") return "auth_expired";
   if (x.status === 403 || x.code === "42501") return "consent_required";
-  if (e instanceof TypeError || x.status === 0 || navigator.onLine === false) return "offline";
+  if (x.status === 0 || navigator.onLine === false || FETCH_FAILURE.test(String((e as { message?: unknown } | null)?.message ?? ""))) return "offline";
   return "server";
 }
 
@@ -137,12 +140,13 @@ export function createSyncEngine(transport: SyncTransport, now: () => number = D
   }
 
   async function failed(e: unknown): Promise<SyncStatus> {
+    if (e instanceof RunCancelled) return { state: "disabled", pending: await outboxSize().catch(() => 0), lastSyncedAt, errorCode: null, paused: false };
     const kind = classify(e);
     if (kind === "consent_required") dispatchEvent(new Event(EVENTS.consentCheck));
     const pending = await outboxSize().catch(() => 0);
     return kind === "offline"
-      ? { state: "offline", pending, lastSyncedAt, errorCode: null }
-      : { state: "error", pending, lastSyncedAt, errorCode: kind };
+      ? { state: "offline", pending, lastSyncedAt, errorCode: null, paused: false }
+      : { state: "error", pending, lastSyncedAt, errorCode: kind, paused: false };
   }
 
   return {
@@ -155,7 +159,7 @@ export function createSyncEngine(transport: SyncTransport, now: () => number = D
         await pull();
         await settings(remoteSettings);
         lastSyncedAt = now();
-        return { state: "idle", pending: await outboxSize(), lastSyncedAt, errorCode: null };
+        return { state: "idle", pending: await outboxSize(), lastSyncedAt, errorCode: null, paused: false };
       } catch (e) {
         return failed(e);
       }
@@ -212,13 +216,34 @@ function supabaseTransport(client: SupabaseClient): SyncTransport {
   };
 }
 
+/** Every request is checked before it is sent and again before its answer is used, so a pause or an account change stops the run. */
+function guarded(inner: SyncTransport, isCurrent: () => boolean): SyncTransport {
+  const check = () => { if (!isCurrent()) throw new RunCancelled(); };
+  const wrap = <A extends unknown[], R>(fn: (...args: A) => Promise<R>) => async (...args: A): Promise<R> => {
+    check();
+    const out = await fn(...args);
+    check();
+    return out;
+  };
+  return {
+    pushEntries: wrap(inner.pushEntries),
+    pullEntries: wrap(inner.pullEntries),
+    pushSettings: wrap(inner.pushSettings),
+    pullSettings: wrap(inner.pullSettings),
+  };
+}
+
 // ------------------------------------------------------------------ the app-wide sync service
 
-let status: SyncStatus = { state: "disabled", pending: 0, lastSyncedAt: null, errorCode: null };
+let status: SyncStatus = { state: "disabled", pending: 0, lastSyncedAt: null, errorCode: null, paused: false };
+let pausedNow = false;
+let pauseChanges = 0; // counts the user's own pause/resume, so a slow read of the stored choice cannot overwrite a newer one
+let epoch = 0; // bumped by anything that may make a running sync wrong: pause, resume, account or consent change
+let listening = false;
 const subscribers = new Set<() => void>();
 
 function publish(next: SyncStatus) {
-  if (next.state === status.state && next.pending === status.pending && next.lastSyncedAt === status.lastSyncedAt && next.errorCode === status.errorCode) return;
+  if (next.state === status.state && next.pending === status.pending && next.lastSyncedAt === status.lastSyncedAt && next.errorCode === status.errorCode && next.paused === status.paused) return;
   status = next;
   subscribers.forEach((notify) => notify());
 }
@@ -234,13 +259,12 @@ let failures = 0;
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
 let debounceTimer: ReturnType<typeof setTimeout> | undefined;
 let inflight: Promise<SyncStatus> | null = null;
-let engine: { client: SupabaseClient; syncNow(): Promise<SyncStatus> } | null = null;
 
 const fire = () => { void syncNow().catch(() => undefined); };
 
 /** Records the result and plans the retry: network and server errors back off, anything that needs the user does not. */
 function settle(next: SyncStatus): SyncStatus {
-  const merged = { ...next, lastSyncedAt: next.lastSyncedAt ?? status.lastSyncedAt };
+  const merged = { ...next, paused: pausedNow, lastSyncedAt: next.lastSyncedAt ?? status.lastSyncedAt };
   clearTimeout(retryTimer);
   retryTimer = undefined;
   const retryable = merged.state === "error" ? merged.errorCode === "server" : merged.state === "offline" && navigator.onLine !== false;
@@ -255,7 +279,7 @@ function settle(next: SyncStatus): SyncStatus {
 }
 
 async function quietStatus(state: "disabled" | "offline"): Promise<SyncStatus> {
-  return settle({ state, pending: await outboxSize().catch(() => 0), lastSyncedAt: status.lastSyncedAt, errorCode: null });
+  return settle({ state, pending: await outboxSize().catch(() => 0), lastSyncedAt: status.lastSyncedAt, errorCode: null, paused: pausedNow });
 }
 
 async function run(): Promise<SyncStatus> {
@@ -263,13 +287,23 @@ async function run(): Promise<SyncStatus> {
   // No request to the server at all unless sync is allowed (PR-01, PR-03, PR-06, PR-07, PR-28).
   if (!client || !syncAllowed()) return quietStatus("disabled");
   if (navigator.onLine === false) return quietStatus("offline");
-  if (engine?.client !== client) engine = { client, ...createSyncEngine(supabaseTransport(client)) };
-  const active = engine;
+  listenForChanges();
+  const mine = epoch;
+  const isCurrent = () => epoch === mine && getSupabase() === client && syncAllowed();
+  const active = createSyncEngine(guarded(supabaseTransport(client), isCurrent));
   const exec = async () => {
+    // Waiting for the lock can take long (another tab is syncing); what was true when we queued may not be true now.
+    if (!isCurrent()) return quietStatus("disabled");
     publish({ ...status, state: "syncing", errorCode: null });
     return settle(await active.syncNow());
   };
   return "locks" in navigator ? navigator.locks.request("rasa-sync", exec) : exec(); // one sync at a time across tabs
+}
+
+function listenForChanges() {
+  if (listening) return;
+  listening = true;
+  addEventListener(EVENTS.authChanged, () => { epoch++; });
 }
 
 export function syncNow(): Promise<SyncStatus> {
@@ -283,12 +317,16 @@ export function requestSync(): void {
 }
 
 export async function setSyncPaused(paused: boolean): Promise<void> {
+  epoch++;
+  pausedNow = paused;
+  pauseChanges++;
+  publish({ ...status, paused });
   await setMeta("paused", paused);
   dispatchEvent(new CustomEvent(EVENTS.syncPaused, { detail: paused }));
   if (paused) {
     clearTimeout(retryTimer);
     clearTimeout(debounceTimer);
-    publish({ ...status, state: "disabled", errorCode: null });
+    publish({ ...status, state: "disabled", errorCode: null, paused: true });
   } else {
     fire();
   }
@@ -298,6 +336,9 @@ export function startSync(): () => void {
   const refreshPending = () => { void outboxSize().then((pending) => publish({ ...status, pending })).catch(() => undefined); };
   const whenVisible = () => { if (document.visibilityState === "visible") fire(); };
   const goneOffline = () => { void quietStatus("offline").catch(() => undefined); };
+  listenForChanges();
+  const seen = pauseChanges;
+  void getMeta("paused").then((v) => { if (pauseChanges === seen) { pausedNow = v === true; publish({ ...status, paused: pausedNow }); } }).catch(() => undefined);
   addEventListener("online", fire);
   addEventListener("offline", goneOffline);
   addEventListener(EVENTS.entriesChanged, refreshPending);

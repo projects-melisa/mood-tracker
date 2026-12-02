@@ -44,7 +44,7 @@ describe("syncNow gating", () => {
     h.allowed = false;
     await putLocal(input()); await putLocal(input({ ts: Date.UTC(2026, 10, 21) }));
     const status = await syncNow();
-    expect(status).toEqual({ state: "disabled", pending: 2, lastSyncedAt: null, errorCode: null });
+    expect(status).toEqual({ state: "disabled", pending: 2, lastSyncedAt: null, errorCode: null, paused: false });
     expect(sb.calls.rest).toEqual([]);
   });
 
@@ -74,6 +74,60 @@ describe("syncNow gating", () => {
     await syncNow();
     expect(sb.calls.rest).toContain("select:entries");
     expect(sb.calls.rest).toContain("select:user_settings");
+  });
+});
+
+describe("pause is part of the status", () => {
+  it("setSyncPaused(true) reports paused at once, and resuming clears it", async () => {
+    await setSyncPaused(true);
+    h.allowed = false;
+    expect(await syncNow()).toMatchObject({ state: "disabled", paused: true });
+    h.allowed = true;
+    await setSyncPaused(false);
+    expect(await syncNow()).toMatchObject({ state: "idle", paused: false });
+  });
+
+  it("startSync reads the stored choice, so a paused device reports paused from the first render", async () => {
+    await setMeta("paused", true);
+    h.allowed = false;
+    const { result } = renderHook(() => useSyncStatus());
+    started(startSync());
+    await vi.waitFor(() => expect(result.current.paused).toBe(true));
+    expect(result.current.state).toBe("disabled");
+  });
+
+  it("a disabled status that is not a pause says so", async () => {
+    h.allowed = false;
+    expect(await syncNow()).toMatchObject({ state: "disabled", paused: false });
+  });
+});
+
+describe("a run stops when it is no longer allowed", () => {
+  it("pausing while the push is in flight sends nothing further and applies nothing", async () => {
+    await putLocal(input({ note: "private" }));
+    server.state.afterPush = async () => { await setSyncPaused(true); h.allowed = false; };
+    const status = await syncNow();
+    expect(status.state).toBe("disabled");
+    expect(sb.calls.rest.filter((c) => c === "select:entries")).toEqual([]);
+    expect(sb.calls.rest).not.toContain("select:user_settings");
+  });
+
+  it("an account change event cancels a running sync", async () => {
+    await putLocal(input());
+    server.state.afterPush = () => { dispatchEvent(new Event("rasa:auth-changed")); };
+    const status = await syncNow();
+    expect(status.state).toBe("disabled");
+    expect(sb.calls.rest).not.toContain("select:entries");
+  });
+
+  it("the cancelled run does not schedule a retry", async () => {
+    await putLocal(input());
+    fakeTimers();
+    server.state.afterPush = () => { dispatchEvent(new Event("rasa:auth-changed")); };
+    await syncNow();
+    const before = sb.calls.rest.length;
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(sb.calls.rest.length).toBe(before);
   });
 });
 

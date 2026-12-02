@@ -52,6 +52,7 @@ function apply(next: AuthState) {
   if (same(state, next)) return;
   state = next;
   subscribers.forEach((notify) => notify());
+  dispatchEvent(new Event(EVENTS.authChanged));
 }
 
 // ---- consent and local data decision -------------------------------------------------------------
