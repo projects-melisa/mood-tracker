@@ -122,6 +122,6 @@ export async function disablePush(): Promise<void> {
 
 export async function testPush(): Promise<void> {
   const sub = await currentSub();
-  if (!sub) throw new PushError("denied");
+  if (!sub) throw new PushError("server");
   await post("/api/push/test", { endpoint: sub.endpoint } as TestPushRequest);
 }

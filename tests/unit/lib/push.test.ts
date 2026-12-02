@@ -254,7 +254,7 @@ describe("testPush", () => {
     fetchMock.mockRejectedValueOnce(new TypeError("offline"));
     await expect(testPush()).rejects.toMatchObject({ code: "offline" });
   });
-  it("needs a subscription: without one it is a needs-account/denied style error, not a silent success", async () => {
-    await expect(testPush()).rejects.toBeInstanceOf(PushError);
+  it("without a subscription it fails instead of silently succeeding", async () => {
+    await expect(testPush()).rejects.toMatchObject({ code: "server" });
   });
 });
