@@ -235,8 +235,8 @@ input[type="time"] { width: auto; }
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
   display: grid; grid-template-columns: repeat(4, 1fr);
   padding: 6px max(8px, calc(50vw - 310px)) calc(env(safe-area-inset-bottom) + 6px);
-  background: color-mix(in srgb, var(--bg) 85%, transparent);
-  backdrop-filter: saturate(1.4) blur(16px); -webkit-backdrop-filter: saturate(1.4) blur(16px);
+  /* Opaque: the label contrast (1.4.3) must not depend on what scrolls behind a translucent bar. */
+  background: var(--bg);
   border-top: 1px solid var(--line);
 }
 .tabbar button { border: 0; background: none; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0; color: var(--muted); font-size: 11.5px; }
@@ -294,6 +294,8 @@ input[type="time"] { width: auto; }
 .help-service { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px; border-radius: 14px; background: var(--raised); }
 .help-service h3 { margin: 0; font-size: 16px; }
 .help-service p { margin: 0; }
+/* A link that stands alone on its line is a target of its own: at least 24 CSS px tall (WCAG 2.5.8). */
+.dialog .link { display: inline-flex; align-items: center; min-height: 24px; }
 .help-service .btn { text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; }
 .tips { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
 .tips h3 { margin: 0 0 4px; font-size: 16px; }

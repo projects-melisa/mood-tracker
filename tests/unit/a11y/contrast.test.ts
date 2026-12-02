@@ -79,6 +79,12 @@ describe("rules that cannot be checked in jsdom", () => {
     expect(bottom).toBeGreaterThanOrEqual(80);
   });
 
+  it("paints the tab bar with an opaque colour, so its labels keep their contrast over scrolled content (1.4.3)", () => {
+    const rule = /\.tabbar\s*\{([^}]*)\}/.exec(css)![1];
+    expect(rule).toMatch(/background:\s*var\(--bg\)\s*;/);
+    expect(rule).not.toMatch(/backdrop-filter|color-mix|transparent|rgba?\(/);
+  });
+
   it("gives placeholders the muted text colour at full opacity (1.4.3)", () => {
     expect(css).toMatch(/::placeholder\s*\{[^}]*color:\s*var\(--muted\)[^}]*opacity:\s*1/);
   });
@@ -87,6 +93,11 @@ describe("rules that cannot be checked in jsdom", () => {
     const rule = /\.check input\s*\{([^}]*)\}/.exec(css)![1];
     expect(Number(/width:\s*(\d+)px/.exec(rule)![1])).toBeGreaterThanOrEqual(24);
     expect(Number(/height:\s*(\d+)px/.exec(rule)![1])).toBeGreaterThanOrEqual(24);
+  });
+
+  it("makes the stand-alone links in dialogs (the help panel's WhatsApp and abroad links) at least 24 CSS px tall (2.5.8)", () => {
+    const rule = /\.dialog \.link\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(Number(/min-height:\s*(\d+)px/.exec(rule)?.[1] ?? 0)).toBeGreaterThanOrEqual(24);
   });
 
   it("stops animation and transitions when the person asks for reduced motion (2.3.3)", () => {
