@@ -25,6 +25,12 @@ E2E_PORT=4181 …                                     # another port for the app
 The API of the run starts on a random free port and is stopped at the end. The run exits with 0 (all passed), 1 (a scenario failed) or 2
 (it could not start or the cleanup is incomplete). Ctrl-C stops Chrome and the servers and removes this run's users.
 
+## Leftover test users
+The run removes its own users (`e2e-<run id>-…@rasa.test`) at the end, also after a failure or a first Ctrl-C (a second Ctrl-C gives up at
+once and prints the run id). If a run was killed (second Ctrl-C, `kill -9`, power loss), its users stay. Remove them with
+`RASA_IT_TARGET=dev node tests/integration/cleanup.ts`: it deletes **every** `*@rasa.test` user and prints the remaining counts, so do not run it while
+`npm run test:it` or another e2e run is going. A finished run prints `cleanup: 0 users of this run … left` and writes the counts to `e2e-results.json`.
+
 ## What is kept out of the output
 Sign-in codes, link tokens, keys and the cron secret are redacted from everything printed or written (`lib/redact.mjs`), also in the failure
 paths; page addresses are written without their query; code fields are drawn as dots in screenshots.

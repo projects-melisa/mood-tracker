@@ -19,15 +19,17 @@ const log = (...a) => console.log(...a.map(redact));
 const only = process.argv.slice(2);
 const files = readdirSync(join(root, "tests/e2e/scenarios")).filter((f) => f.endsWith(".mjs")).sort().filter((f) => !only.length || only.some((o) => f.startsWith(o)));
 
-let api, web, browser, started = false, finished = false;
+let api, web, browser, started = false, closing = null;
 const scratch = new Set(); // temporary folders the scenarios ask to have removed (ctx.scratch)
 const results = [];
 const exit = { code: 0 };
 
-/** Stops what this run started and removes this run's users. Safe to call twice (normal end and a signal). */
-async function shutdown() {
-  if (finished) return;
-  finished = true;
+/**
+ * Stops what this run started and removes this run's users. One promise for the whole run: the normal end and a signal share it,
+ * so a Ctrl-C while the cleanup is still deleting users waits for that same cleanup instead of cutting it short.
+ */
+const shutdown = () => (closing ??= doShutdown());
+async function doShutdown() {
   await browser?.close().catch(() => undefined);
   await web?.stop().catch(() => undefined);
   await api?.stop().catch(() => undefined);
@@ -39,7 +41,17 @@ async function shutdown() {
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, "e2e-results.json"), redactJson({ chrome: browser?.version, at: new Date().toISOString(), runId: RUN_ID, cleanup: { thisRunUsersLeft: left, ...others }, results }));
 }
-for (const sig of ["SIGINT", "SIGTERM"]) process.once(sig, () => { console.error(`\n${sig}: stopping and cleaning up`); shutdown().finally(() => process.exit(130)); });
+// First signal: stop and clean up (and wait for a cleanup that is already running). A second one gives up at once.
+let signalled = false;
+for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => {
+  if (signalled) {
+    console.error(`\n${sig} again: giving up. Users of run ${RUN_ID} (e2e-${RUN_ID}-*${TEST_DOMAIN}) may be left; see "Leftover test users" in tests/e2e/README.md`);
+    process.exit(130);
+  }
+  signalled = true;
+  console.error(`\n${sig}: stopping and cleaning up (press again to give up)`);
+  shutdown().finally(() => process.exit(130));
+});
 
 try {
   mkdirSync(out, { recursive: true });

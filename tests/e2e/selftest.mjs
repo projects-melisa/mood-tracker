@@ -57,13 +57,18 @@ await test("two APIs started at once get different ports", async () => {
   const [a, b] = await Promise.all([startApi({ root }), startApi({ root })]);
   try { assert.notEqual(a.port, b.port); } finally { await a.stop(); await b.stop(); }
 });
-await test("the static server never serves a file outside dist/ (also not a sibling that shares the prefix)", async () => {
-  const web = await startStatic({ root, port: await freePort(), apiPort: 1 });
+await test("the static server never serves a file outside dist/, also not a sibling folder that shares the prefix (dist-x)", async () => {
+  const d = mkdtempSync(join(tmpdir(), "rasa-e2e-trav-"));
+  mkdirSync(join(d, "dist"), { recursive: true }); mkdirSync(join(d, "dist-x"), { recursive: true });
+  writeFileSync(join(d, "vercel.json"), JSON.stringify({ headers: [] })); writeFileSync(join(d, "dist/index.html"), "<html>shell");
+  writeFileSync(join(d, "dist-x/secret"), "OUTSIDE-DIST-CONTENT");
+  const web = await startStatic({ root: d, port: await freePort(), apiPort: 1 });
   try {
-    const r = await fetch(`${web.origin}/..%2Fdist-x%2Fsecret`);
-    assert.ok(r.status === 403 || r.status === 200, `status ${r.status}`); // 200 = the SPA fallback (index.html)
-    assert.ok(!(await r.text()).includes("secret"));
-  } finally { await web.stop(); }
+    for (const path of ["/..%2Fdist-x%2Fsecret", "/../dist-x/secret", "/%2e%2e/dist-x/secret"]) {
+      const r = await fetch(`${web.origin}${path}`);
+      assert.ok(!(await r.text()).includes("OUTSIDE-DIST-CONTENT"), `${path} leaked a file outside dist/ (status ${r.status})`);
+    }
+  } finally { await web.stop(); rmSync(d, { recursive: true, force: true }); }
 });
 
 console.log("the build the browser will use");
