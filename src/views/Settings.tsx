@@ -130,9 +130,7 @@ export default function Settings() {
           <div role="status">{reminderMsg && <p className="note">{reminderMsg}</p>}</div>
           {reminderError && <p className="form-error" role="alert">{reminderError}</p>}
         </section>
-      </div>
 
-      <div className="col">
         <section className="card">
           <h2>{t.install}</h2>
           {installed ? <p className="muted with-icon"><Icon name="check" />{t.installed}</p> : (
@@ -155,7 +153,9 @@ export default function Settings() {
             ))}
           </div>
         </section>
+      </div>
 
+      <div className="col">
         <section className="card">
           <h2>{t.tags}</h2>
           <div className="chips">

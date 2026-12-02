@@ -25,15 +25,21 @@ describe("Settings columns", () => {
     expect(parts).toEqual(["head", "col", "col", "about", "about"]);
   });
 
-  it("keeps Account and Reminders in the first column, and Install, Theme, Activities and Data in the second", () => {
+  it("keeps Account, Reminders, Install and Theme in the first column, and Activities and Data in the second", () => {
     const { container } = renderWithStore(<Settings />);
     const [left, right] = [...container.querySelectorAll<HTMLElement>(":scope > .col")];
-    for (const name of [t.reminders]) expect(within(left).getByRole("heading", { name })).toBeInTheDocument();
-    for (const name of [t.install, t.theme, t.tags, t.data]) expect(within(right).getByRole("heading", { name })).toBeInTheDocument();
-    expect(within(left).queryByRole("heading", { name: t.data })).toBeNull();
+    for (const name of [t.reminders, t.install, t.theme]) expect(within(left).getByRole("heading", { name })).toBeInTheDocument();
+    for (const name of [t.tags, t.data]) expect(within(right).getByRole("heading", { name })).toBeInTheDocument();
+    for (const name of [t.tags, t.data]) expect(within(left).queryByRole("heading", { name })).toBeNull();
     // The account card comes first of all, before Reminders.
     const first = left.firstElementChild!;
     expect(first.compareDocumentPosition(within(left).getByRole("heading", { name: t.reminders })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("splits the one phone order in the middle, so the two columns together read exactly like the single column below 1280px", () => {
+    const { container } = renderWithStore(<Settings />);
+    const order = [...container.querySelectorAll<HTMLElement>(":scope > .col h2")].map((h) => h.textContent);
+    expect(order).toEqual([t.accountTitle, t.reminders, t.install, t.theme, t.tags, t.data]);
   });
 
   it("has every card in a column and none loose between the heading and the footnotes", () => {
