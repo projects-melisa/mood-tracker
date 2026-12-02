@@ -60,6 +60,12 @@ export async function run(s, ctx) {
       })()`);
       s.json("icons.json", res);
       for (const r of res) s.check(`${r.src}: ${r.status} ${r.type}, ${r.actual}`, r.status === 200 && /^image\//.test(r.type ?? "") && (r.declared === "any" || r.declared === r.actual), `declared ${r.declared}`);
+      // Android draws a notification badge as a mask: only its alpha channel counts. A fully opaque square becomes a solid block in the status bar.
+      const alpha = await page.eval(`(async () => { const b = await createImageBitmap(await (await fetch("/icons/badge-96.png")).blob());
+        const c = new OffscreenCanvas(b.width, b.height); const g = c.getContext("2d"); g.drawImage(b, 0, 0);
+        const d = g.getImageData(0, 0, b.width, b.height).data; let clear = 0; for (let i = 3; i < d.length; i += 4) if (d[i] < 255) clear++; return { clear, total: d.length / 4 }; })()`);
+      s.json("badge-alpha.json", alpha);
+      if (alpha.clear === 0) s.bug("QA-02", "low", `public/icons/badge-96.png has no transparent pixel (${alpha.total} of ${alpha.total} are opaque: a dark-blue square with the smiley). Android uses a notification badge only as an alpha mask, so the reminder's status-bar icon will be a plain solid square instead of the smiley. Make the badge a white smiley on a transparent background. Needs an Android phone to see it; the file content proves the cause.`);
       // A contact sheet to look at: the "maskable" icon on a circular mask shows whether the artwork survives the crop (safe zone = inner 80%).
       await page.goto(`${ctx.origin}/__e2e/blank.html`);
       await page.eval(`(async () => { document.body.style.cssText = "margin:0;padding:16px;background:#888;display:flex;gap:16px;flex-wrap:wrap;font:12px sans-serif;color:#fff";
