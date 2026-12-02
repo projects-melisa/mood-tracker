@@ -208,6 +208,18 @@ Semua langkah di sini memengaruhi proyek produksi, dan sebagian tidak bisa dilak
 
 Template email Rasa (kode 8 digit dan tautan dalam satu email) **ditolak** oleh proyek tier Free yang memakai email bawaan: API menjawab `400 entitlement_required` untuk `auth.email_templates`, dan seluruh patch Auth ikut ditolak (pengalaman pembuat backend saat `supabase config push`). Tanpa template Rasa, email masuk memakai template bawaan Supabase yang hanya berisi tautan dan **tanpa kode**, sehingga pengguna iOS dengan aplikasi terpasang tidak bisa masuk.
 
+**Bila kamu memilih tanpa SMTP kustom** (seperti deploy pertama proyek ini, 2026-12-03): email masuk memakai template bawaan Supabase, yang hanya berisi tautan, tanpa kode. Aplikasi menerima tautan itu (sesi di `#access_token=…`, `completeLinkSignIn` di `src/lib/auth.ts`), jadi masuk lewat tautan berhasil di browser yang membuka tautan. Konsekuensinya:
+- aplikasi terpasang di iOS tidak bisa masuk, karena tidak ada kode untuk diketik;
+- email hanya terkirim ke alamat anggota tim organisasi Supabase;
+- batasnya 2 email per jam.
+
+`supabase config push` dari repo akan ditolak (`entitlement_required`) karena blok template. Push dari salinan `config.toml` tanpa ketiga blok `[auth.email.template.*]`:
+
+```sh
+mkdir -p /tmp/sbpush/supabase && cp supabase/config.toml /tmp/sbpush/supabase/   # lalu hapus tiga blok [auth.email.template.*] di salinan itu
+supabase config push --project-ref <project-ref> --workdir /tmp/sbpush
+```
+
 - [ ] Atur SMTP kustom di dashboard (Authentication, Emails, SMTP Settings). Ikuti [dokumentasi](https://supabase.com/docs/guides/auth/auth-smtp). Periksa di dashboard: lokasi menu dan apakah paketmu mengizinkan template.
 - [ ] Setelah SMTP aktif, kirim satu email uji ke alamatmu sendiri dari layar login Rasa (langkah 7).
 

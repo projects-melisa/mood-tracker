@@ -99,9 +99,13 @@ describe("Supabase auth config and email templates (PR-18)", () => {
     expect(everything).not.toMatch(/mood|suasana hati|perasaan|feeling|emosi|emotion|mental|kesehatan|health/);
   });
 
-  it("allows the local dev origins as redirect targets", () => {
+  // The linked project is production (DEPLOY 4.2): exact https origin, no wildcard (appsec F10), no localhost.
+  it("points sign-in links at the exact production origin only", () => {
     const auth = section("auth");
-    expect(auth).toContain('additional_redirect_urls = ["http://localhost:5173/", "http://localhost:4173/"]');
+    const site = auth.match(/^site_url = "([^"]+)"$/m)?.[1] ?? "";
+    expect(site).toMatch(/^https:\/\/[a-z0-9.-]+$/);
+    expect(auth).toContain(`additional_redirect_urls = ["${site}/"]`);
+    expect(auth.split("\n").filter((l) => !l.trimStart().startsWith("#")).join("\n")).not.toMatch(/localhost|127\.0\.0\.1|\*/);
     expect(auth).toMatch(/^jwt_expiry = 3600$/m);
   });
 
