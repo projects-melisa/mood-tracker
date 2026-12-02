@@ -118,3 +118,12 @@ describe("Summary", () => {
     expect(at("print").body).toMatch(/\.no-print[^{]*\{[^}]*display:\s*none/);
   });
 });
+
+describe("Consent", () => {
+  it("is one card of at most 680px, centred, from 768px, with the five rows as label and text side by side", () => {
+    const r = rule(tablet.body, 'main[data-screen="consent"] .consent')!;
+    expect(r).toMatch(/max-width:\s*680px/);
+    expect(r).toMatch(/margin-inline:\s*auto/);
+    expect(tablet.body).toMatch(/\.consent-list > div\s*\{[^}]*grid-template-columns:\s*10rem\s+minmax\(0,\s*1fr\)/);
+  });
+});

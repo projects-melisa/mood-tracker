@@ -434,6 +434,11 @@ input[type="time"] { width: auto; }
   main[data-screen="insights"] > .head, main[data-screen="insights"] > .stat-strip { grid-column: 1 / -1; }
   main[data-screen="insights"] > .card { align-self: start; }
   main[data-screen="insights"] > .card:nth-child(2):last-child { grid-column: 1 / -1; }
+
+  /* Consent replaces the screen: one card with the five facts as label and text side by side, instead of stacked. */
+  main[data-screen="consent"] .consent { max-width: 680px; margin-inline: auto; padding: 24px 28px; }
+  .consent-list > div { display: grid; grid-template-columns: 10rem minmax(0, 1fr); column-gap: 16px; }
+  .consent-list dd { margin: 0; }
 }
 
 /* From 1024px a side rail replaces the tab bar, and nothing is fixed or sticky over the content. */
