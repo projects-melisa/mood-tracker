@@ -550,6 +550,61 @@ describe("the account is at its entry limit (D24)", () => {
     });
   });
 
+  describe("a long queue of new entries in front of the deletes (review R7-1)", () => {
+    async function oldEntries(n: number) {
+      const out: string[] = [];
+      for (let i = 0; i < n; i++) out.push((await putLocal(input({ note: `old ${i}`, ts: t(-90000 + i) }))).id);
+      await engine().syncNow(); // on the server and confirmed
+      return out;
+    }
+    const manyNew = async (n: number) => { for (let i = 0; i < n; i++) await putLocal(input({ note: `new ${i}`, ts: t(-50000 + i) })); };
+
+    it("200 new entries refused, then a delete behind them: the delete still reaches the server (PH)", async () => {
+      const [gone] = await oldEntries(1);
+      await manyNew(200);
+      at(T + 1000); // strictly later than the new entries, so the delete is really behind them in the queue
+      await tombstoneLocal(gone);
+      const sent: string[][] = [];
+      const status = await createSyncEngine(limited(sent), () => clockNow).syncNow();
+      expect(status).toMatchObject({ state: "error", errorCode: "quota", pending: 200 });
+      expect(server.rows.get(gone)!.deleted_at).not.toBeNull();
+      expect(sent.length).toBeLessThanOrEqual(3);
+      expect(sent.at(-1)).toEqual([gone]);
+      expect(await outboxSize()).toBe(200);
+    });
+
+    it("150 new entries refused with 60 deletes behind them: all 60 deletes arrive (PH2)", async () => {
+      const olds = await oldEntries(60);
+      await manyNew(150);
+      at(T + 1000);
+      for (const id of olds) await tombstoneLocal(id);
+      const sent: string[][] = [];
+      const status = await createSyncEngine(limited(sent), () => clockNow).syncNow();
+      expect(status).toMatchObject({ errorCode: "quota", pending: 150 });
+      expect(olds.every((id) => server.rows.get(id)!.deleted_at !== null)).toBe(true);
+      expect(sent.length).toBeLessThanOrEqual(3);
+    });
+
+    it("an edit of an entry the server holds, behind 200 new ones, arrives too", async () => {
+      const [old] = await oldEntries(1);
+      await manyNew(200);
+      at(T + 1000);
+      await putLocal({ ...input({ note: "edited", ts: t(-90000) }), id: old });
+      const status = await createSyncEngine(limited(), () => clockNow).syncNow();
+      expect(status).toMatchObject({ errorCode: "quota", pending: 200 });
+      expect(server.rows.get(old)!.note).toBe("edited");
+    });
+
+    it("the number of requests stays bounded by the batch limit however long the queue is", async () => {
+      await oldEntries(1);
+      await manyNew(450);
+      const sent: string[][] = [];
+      const status = await createSyncEngine(limited(sent), () => clockNow).syncNow();
+      expect(status).toMatchObject({ errorCode: "quota", pending: 450 });
+      expect(sent).toHaveLength(1); // the first batch is refused; there is nothing to free, so nothing more is sent
+    });
+  });
+
   it("a rate limit is not an entry quota: nothing is resent", async () => {
     const old = await oneOnServer();
     await putLocal(input({ note: "new", ts: t(-4000) }));

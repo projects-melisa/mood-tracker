@@ -71,11 +71,16 @@ export function createSyncEngine(transport: SyncTransport, now: () => number = D
     const tried = new Set<string>(); // id@version: a row the server did not answer for is not resent within this run
     let held: unknown = null; // the entry-quota error of a batch of which some entries had to wait
     let lastQuota: unknown = null;
+    let limited = false; // the server has refused this run's entries for the account's limit: only what can free room is worth sending now
+    const key = (r: StoredEntry) => `${r.id}@${r.updatedAt}`;
     for (let batches = 0; batches < MAX_PUSH_BATCHES; batches++) {
-      const queued = await readOutbox(PUSH_BATCH);
-      const batch = queued.filter((r) => !tried.has(`${r.id}@${r.updatedAt}`));
+      // Once at the limit, look through the whole queue for deletes and edits (new entries held back must not hide them).
+      const queued = limited
+        ? await readOutbox(PUSH_BATCH, (r) => !tried.has(key(r)) && (r.deletedAt != null || r.syncedAt != null))
+        : await readOutbox(PUSH_BATCH);
+      const batch = queued.filter((r) => !tried.has(key(r)));
       if (batch.length === 0) break;
-      for (const r of batch) tried.add(`${r.id}@${r.updatedAt}`);
+      for (const r of batch) tried.add(key(r));
       // A row that cannot be sent would make the server refuse the whole batch every time: drop it from the queue.
       const sendable = batch.filter((r) => r.deletedAt != null || sanitizeEntry(r) !== null);
       const unsendable = batch.filter((r) => !sendable.includes(r));
@@ -97,13 +102,18 @@ export function createSyncEngine(transport: SyncTransport, now: () => number = D
         try {
           reply = await transport.pushEntries(step.map(toRemote));
           sent = step;
-          if (i > 0) held = held ?? lastQuota;
+          if (i > 0) { held = held ?? lastQuota; limited = true; }
           break;
         } catch (e) {
-          if (!isEntryQuota(e) || i === steps.length - 1) throw e;
+          if (!isEntryQuota(e)) throw e;
           lastQuota = e;
+          if (i === steps.length - 1) { // nothing smaller to try: this batch waits, and the run goes on looking for what can free room
+            held = held ?? e;
+            limited = true;
+          }
         }
       }
+      if (!reply) continue;
 
       // One transaction: rows edited while the request was in flight keep their newer local version and stay queued;
       // the others leave the queue and take the server's version.

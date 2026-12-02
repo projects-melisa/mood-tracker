@@ -178,15 +178,16 @@ export async function tombstoneLocal(id: string): Promise<void> {
   if (removed) notifyEntriesChanged();
 }
 
-export async function readOutbox(limit: number): Promise<StoredEntry[]> {
+/** The oldest queued rows, at most `limit`. `keep` is applied before the limit, so a long run of rows it rejects does not hide the ones behind. */
+export async function readOutbox(limit: number, keep?: (row: StoredEntry) => boolean): Promise<StoredEntry[]> {
   const tx = (await openDb()).transaction(["outbox", "entries"]);
   const queue = ((await tx.objectStore("outbox").getAll()) as OutboxRow[])
-    .sort((a, b) => a.queuedAt - b.queuedAt || (a.id < b.id ? -1 : 1))
-    .slice(0, limit);
+    .sort((a, b) => a.queuedAt - b.queuedAt || (a.id < b.id ? -1 : 1));
   const out: StoredEntry[] = [];
   for (const q of queue) {
+    if (out.length >= limit) break;
     const row = (await tx.objectStore("entries").get(q.id)) as StoredEntry | undefined;
-    if (row) out.push(row);
+    if (row && (!keep || keep(row))) out.push(row);
   }
   return out;
 }
