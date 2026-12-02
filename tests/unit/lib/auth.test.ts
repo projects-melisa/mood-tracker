@@ -532,8 +532,9 @@ describe("signOut (§2.7, PR-24)", () => {
   });
 
   it("with wipeDevice and unsent changes throws pending_changes and changes nothing", async () => {
-    await db.putLocal(input());
     await signedIn();
+    await sync.syncNow(); // the first sync after sign-in is done, so what is written next is unsent
+    await db.putLocal(input());
     online(false);
     await expect(auth.signOut({ wipeDevice: true, discardPending: false })).rejects.toMatchObject({ code: "pending_changes" });
     expect(sb.client.auth.signOut).not.toHaveBeenCalled();
@@ -543,8 +544,9 @@ describe("signOut (§2.7, PR-24)", () => {
   });
 
   it("discardPending lets the wipe go ahead with unsent changes", async () => {
-    await db.putLocal(input());
     await signedIn();
+    await sync.syncNow();
+    await db.putLocal(input());
     online(false);
     await auth.signOut({ wipeDevice: true, discardPending: true });
     expect(await db.listEntries()).toEqual([]);
@@ -642,5 +644,173 @@ describe("deleteAccount (§6.1, PR-24, PR-27)", () => {
     fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
     await expect(auth.deleteAccount()).rejects.toMatchObject({ code: "offline" });
     expect(await db.listEntries()).toHaveLength(1);
+  });
+});
+
+// ---- round 1 review: data that only exists on this device, prefs that belong to an account, pause, first sync ----
+
+const PRIVATE_TAG = { id: "private-therapy", label: "Private therapy", icon: "", group: "health" };
+const prefsJson = () => JSON.parse(localStorage.getItem("rasa.prefs") ?? "{}") as { lang?: string; theme?: string; tags?: { id: string }[] };
+
+/** A database exactly as the v1 app left it: entries only, no outbox, no meta. */
+async function seedV1(count = 2) {
+  const { openDB } = await import("idb");
+  const v1 = await openDB("rasa", 1, { upgrade(d) { d.createObjectStore("entries", { keyPath: "id" }).createIndex("ts", "ts"); } });
+  for (let i = 0; i < count; i++) await v1.put("entries", { id: crypto.randomUUID(), ts: T + i * 60_000, mood: 3, emotions: [], tags: [] });
+  v1.close();
+}
+
+describe("signOut: what counts as unsent (§2.7, PR-24)", () => {
+  it("v1 data, consent none: every entry is unsent although the outbox is empty", async () => {
+    await seedV1();
+    await signedIn();
+    expect(await db.outboxSize()).toBe(0);
+    await expect(auth.signOut({ wipeDevice: true, discardPending: false })).rejects.toMatchObject({ code: "pending_changes" });
+    expect(await db.listEntries()).toHaveLength(2);
+    expect(sb.client.auth.signOut).not.toHaveBeenCalled();
+  });
+
+  it("v1 data, consent given but the upload question unanswered (localDecision pending)", async () => {
+    await seedV1();
+    server.state.consents.push(consentRow(1));
+    await signedIn();
+    expect(auth.getAuthState()).toMatchObject({ consent: "given", localDecision: "pending" });
+    await expect(auth.signOut({ wipeDevice: true, discardPending: false })).rejects.toMatchObject({ code: "pending_changes" });
+    expect(await db.listEntries()).toHaveLength(2);
+  });
+
+  it("another account's data on this device (foreign), even with an empty outbox", async () => {
+    await seedV1();
+    await db.listEntries(); // opens and upgrades
+    await db.setMeta("ownerId", "someone-else");
+    server.state.consents.push(consentRow(1));
+    await signedIn();
+    expect(auth.getAuthState().localDecision).toBe("foreign");
+    await expect(auth.signOut({ wipeDevice: true, discardPending: false })).rejects.toMatchObject({ code: "pending_changes" });
+    expect(await db.listEntries()).toHaveLength(2);
+  });
+
+  it("after consent is withdrawn the server copy is gone, so all local entries count again", async () => {
+    server.state.consents.push(consentRow(1));
+    await db.setMeta("ownerId", ME.id);
+    await db.putLocal(input());
+    await signedIn();
+    await sync.syncNow(); // uploaded: the outbox is empty and the server has the entry
+    expect(await db.outboxSize()).toBe(0);
+    expect(server.live()).toHaveLength(1);
+    await auth.forgetServerData();
+    expect(auth.getAuthState().consent).toBe("none");
+    await expect(auth.signOut({ wipeDevice: true, discardPending: false })).rejects.toMatchObject({ code: "pending_changes" });
+  });
+
+  it("an account's own synced data with an empty outbox wipes without a question", async () => {
+    server.state.consents.push(consentRow(1));
+    await db.setMeta("ownerId", ME.id);
+    const e = await db.putLocal(input());
+    await db.ackOutbox([{ id: e.id, updatedAt: e.updatedAt }]);
+    await signedIn();
+    await expect(auth.signOut({ wipeDevice: true, discardPending: false })).resolves.toBeUndefined();
+    expect(await databases()).not.toContain("rasa");
+  });
+
+  it("discardPending lets a device-only wipe go ahead", async () => {
+    await seedV1();
+    await signedIn();
+    await expect(auth.signOut({ wipeDevice: true, discardPending: true })).resolves.toBeUndefined();
+  });
+});
+
+describe("synced settings belong to an account (PR-01)", () => {
+  async function accountAOnDevice() {
+    await seedV1(0);
+    await db.listEntries();
+    await db.setMeta("ownerId", "user-a");
+    localStorage.setItem("rasa.prefs", JSON.stringify({ lang: "id", theme: "dark", tags: [PRIVATE_TAG], reminderTimes: ["06:30"], skipIfLogged: false }));
+    localStorage.setItem("rasa.prefs.updatedAt", "123");
+  }
+
+  it("a foreign device: the previous account's tags and times are cleared at sign-in, language and theme stay", async () => {
+    await accountAOnDevice();
+    server.state.consents.push(consentRow(1));
+    await signedIn();
+    expect(auth.getAuthState().localDecision).toBe("foreign");
+    expect(prefsJson().tags?.some((t) => t.id === PRIVATE_TAG.id)).toBe(false);
+    expect(prefsJson()).toMatchObject({ lang: "id", theme: "dark", reminderTimes: ["20:00"], skipIfLogged: true });
+    expect(localStorage.getItem("rasa.prefs.updatedAt")).toBeNull();
+  });
+
+  it("consent by the new account on a foreign device sends no tag of the old one", async () => {
+    await accountAOnDevice();
+    await signedIn();
+    await auth.giveConsent({ locale: "en", ageConfirmed: true });
+    expect(JSON.stringify(sb.calls.rpc.filter((c) => c.fn === "give_consent"))).not.toContain("Private therapy");
+    expect(prefsJson().tags?.some((t) => t.id === PRIVATE_TAG.id)).toBe(false);
+  });
+
+  it("settings stamped for another account are cleared even when the data is gone (owner key mismatch)", async () => {
+    localStorage.setItem("rasa.prefs", JSON.stringify({ tags: [PRIVATE_TAG] }));
+    localStorage.setItem("rasa.prefs.owner", "user-a");
+    await signedIn();
+    expect(prefsJson().tags?.some((t) => t.id === PRIVATE_TAG.id)).toBe(false);
+    expect(localStorage.getItem("rasa.prefs.owner")).toBeNull();
+  });
+
+  it("the same account signing back in keeps its settings", async () => {
+    server.state.consents.push(consentRow(1));
+    await db.setMeta("ownerId", ME.id);
+    localStorage.setItem("rasa.prefs", JSON.stringify({ tags: [PRIVATE_TAG] }));
+    localStorage.setItem("rasa.prefs.owner", ME.id);
+    localStorage.setItem("rasa.prefs.updatedAt", String(Date.now() + 60_000)); // newer than the server's copy: it is not replaced
+    await signedIn();
+    expect(prefsJson().tags?.some((t) => t.id === PRIVATE_TAG.id)).toBe(true);
+  });
+
+  it("device settings made before any account are the device's own: consent uploads them and binds them to the account", async () => {
+    localStorage.setItem("rasa.prefs", JSON.stringify({ tags: [PRIVATE_TAG] }));
+    await signedIn();
+    expect(prefsJson().tags?.some((t) => t.id === PRIVATE_TAG.id)).toBe(true);
+    await auth.giveConsent({ locale: "en", ageConfirmed: true });
+    expect(JSON.stringify(sb.calls.rpc.filter((c) => c.fn === "give_consent"))).toContain("Private therapy");
+    expect(localStorage.getItem("rasa.prefs.owner")).toBe(ME.id);
+  });
+
+  it("signing out with a wipe removes the binding along with the settings", async () => {
+    server.state.consents.push(consentRow(1));
+    await signedIn();
+    expect(localStorage.getItem("rasa.prefs.owner")).toBe(ME.id);
+    await auth.signOut({ wipeDevice: true, discardPending: true });
+    expect(localStorage.getItem("rasa.prefs.owner")).toBeNull();
+  });
+
+  it("signing out without a wipe keeps the binding, so the next account cannot read them", async () => {
+    server.state.consents.push(consentRow(1));
+    await signedIn();
+    localStorage.setItem("rasa.prefs", JSON.stringify({ tags: [PRIVATE_TAG] }));
+    await auth.signOut({ wipeDevice: false, discardPending: false });
+    expect(localStorage.getItem("rasa.prefs.owner")).toBe(ME.id);
+    sb.signIn(OTHER);
+    await vi.waitFor(() => expect(auth.getAuthState()).toMatchObject({ status: "signed-in", userId: OTHER.id }));
+    expect(prefsJson().tags?.some((t) => t.id === PRIVATE_TAG.id)).toBe(false);
+  });
+});
+
+describe("pause survives wiping the device (PR-28)", () => {
+  it("discardLocalData, signOut with a wipe", async () => {
+    server.state.consents.push(consentRow(1));
+    await signedIn();
+    await db.setMeta("paused", true);
+    await auth.discardLocalData();
+    expect(await db.getMeta("paused")).toBe(true);
+    await auth.signOut({ wipeDevice: true, discardPending: true });
+    expect(await db.getMeta("paused")).toBe(true);
+  });
+});
+
+describe("the first sync after sign-in does not wait for the debounce", () => {
+  it("consent given and nothing to decide: entries are requested right away", async () => {
+    server.state.consents.push(consentRow(1));
+    await db.setMeta("ownerId", ME.id);
+    await signedIn();
+    await vi.waitFor(() => expect(sb.calls.rest).toContain("select:entries"));
   });
 });

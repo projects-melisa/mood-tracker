@@ -5,6 +5,7 @@ import { useSyncExternalStore } from "react";
 import type { AccountDeleteRequest } from "../../shared/api-contract";
 import type { Lang } from "../i18n";
 import { getMeta, listEntries, markAllDirty, outboxSize, setMeta, wipeLocal } from "./db";
+import { wipeKeepingPause } from "./local";
 import { defaultPrefs, EVENTS, KEYS, readPrefs, readPrefsUpdatedAt, toIso, writePrefs } from "./internal";
 import { disablePush } from "./push";
 import { getSupabase } from "./supabase";
@@ -89,6 +90,36 @@ async function decideLocal(userId: string, consent: ConsentStatus): Promise<Loca
   return "none";
 }
 
+// ---- settings belong to an account ---------------------------------------------------------------
+
+const readOwnerKey = (): string | null => {
+  try { return localStorage.getItem(KEYS.prefsOwner); } catch { return null; }
+};
+
+/** Settings (tags, reminder times) are health data of whoever made them; theme and language are the device's. */
+async function clearAccountPrefs() {
+  const { lang, theme } = readPrefs();
+  const clean = { ...defaultPrefs(), lang, theme };
+  const untouched = JSON.stringify(readPrefs()) === JSON.stringify(clean) && localStorage.getItem(KEYS.prefsUpdatedAt) === null && readOwnerKey() === null;
+  if (!untouched) {
+    try {
+      localStorage.removeItem(KEYS.prefsUpdatedAt);
+      localStorage.removeItem(KEYS.prefsOwner);
+    } catch { /* storage refused: the write below reports it the same way */ }
+    writePrefs(clean, null);
+  }
+  await setMeta("settingsDirty", false);
+}
+
+/** Another account's settings never reach this one: not through consent, not through sync. */
+async function bindPrefs(userId: string, consent: ConsentStatus, decision: LocalDecision) {
+  const owner = readOwnerKey();
+  if (decision === "foreign" || (owner !== null && owner !== userId)) { await clearAccountPrefs(); return; }
+  if (consent === "given" && decision === "none" && owner === null) {
+    try { localStorage.setItem(KEYS.prefsOwner, userId); } catch { /* the binding is retried on the next refresh */ }
+  }
+}
+
 async function refreshState() {
   const run = ++generation;
   const client = getSupabase();
@@ -98,8 +129,13 @@ async function refreshState() {
   const consent = await readConsent(client, userId);
   const localDecision = await decideLocal(userId, consent);
   if (run !== generation) return;
+  await bindPrefs(userId, consent, localDecision);
+  if (run !== generation) return;
+  const wasAllowed = syncAllowed();
   apply({ status: "signed-in", userId, email, consent, localDecision });
-  requestSync(); // the answer to "may we sync?" may have changed
+  // Sync may have just become allowed: start at once, instead of showing "disabled" until a debounce runs out.
+  if (!wasAllowed && syncAllowed()) void syncNow().catch(() => undefined);
+  else requestSync();
 }
 
 async function recomputeLocal() {
@@ -212,6 +248,7 @@ export async function giveConsent(opts: { locale: Lang; ageConfirmed: boolean })
   if (opts.ageConfirmed !== true) throw new AccountError("age_not_confirmed");
   const client = requireAccountClient();
   if (navigator.onLine === false) throw new AccountError("offline");
+  await bindPrefs(state.userId ?? "", state.consent, state.localDecision); // never send settings that are not this account's
   const prefs = readPrefs();
   const changedAt = readPrefsUpdatedAt() || Date.now();
   const { error } = await client.rpc("give_consent", {
@@ -250,7 +287,7 @@ export async function uploadLocalData(): Promise<{ queued: number }> {
 
 export async function discardLocalData(): Promise<void> {
   requireAccountClient();
-  await wipeLocal();
+  await wipeKeepingPause();
   await setMeta("ownerId", state.userId);
   await refreshState();
   void syncNow().catch(() => undefined); // the first sync on an empty device is a full pull
@@ -274,10 +311,20 @@ function clearAccountCaches() {
   } catch { /* nothing to clear */ }
 }
 
+/**
+ * How many check-ins exist only on this device. When the server holds no copy of this device's data (no consent, not this
+ * account's data, or the account's server data was forgotten) that is every entry; otherwise it is what is still queued.
+ */
+async function unsentCount(): Promise<number> {
+  const owner = (await getMeta("ownerId")) ?? null;
+  const covered = state.status === "signed-in" && state.consent === "given" && owner !== null && owner === state.userId && state.localDecision === "none";
+  return covered ? outboxSize() : (await listEntries()).length;
+}
+
 export async function signOut(opts: { wipeDevice: boolean; discardPending: boolean }): Promise<void> {
   const client = getSupabase();
   if (navigator.onLine !== false && syncAllowed()) await syncNow().catch(() => undefined);
-  if (opts.wipeDevice && !opts.discardPending && (await outboxSize()) > 0) throw new AccountError("pending_changes");
+  if (opts.wipeDevice && !opts.discardPending && (await unsentCount()) > 0) throw new AccountError("pending_changes");
   await disablePush().catch(() => undefined); // needs the session, so before it ends
   if (client) {
     const { error } = await client.auth.signOut({ scope: "local" }).catch((e: unknown) => ({ error: e }));
@@ -287,7 +334,8 @@ export async function signOut(opts: { wipeDevice: boolean; discardPending: boole
   clearAccountCaches();
   if (opts.wipeDevice) {
     const { lang, theme } = readPrefs();
-    await wipeLocal();
+    await wipeKeepingPause();
+    try { localStorage.removeItem(KEYS.prefsOwner); } catch { /* nothing to clear */ }
     writePrefs({ ...defaultPrefs(), lang, theme }, null);
   }
   await refreshState();
@@ -320,6 +368,7 @@ export async function deleteAccount(): Promise<void> {
   if (!res.ok) throw new AccountError((await apiErrorCode(res)) === "delete_incomplete" ? "delete_incomplete" : "server");
   await client.auth.signOut({ scope: "local" }).catch(() => undefined); // the account is gone; this only clears the local session
   session = null;
+  paused = false;
   await wipeLocal();
   for (let i = localStorage.length - 1; i >= 0; i--) {
     const key = localStorage.key(i);
