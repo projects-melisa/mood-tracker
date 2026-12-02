@@ -6,7 +6,8 @@ import type { AccountDeleteRequest } from "../../shared/api-contract";
 import type { Lang } from "../i18n";
 import { getMeta, listEntries, markAllDirty, outboxSize, setMeta, wipeLocal } from "./db";
 import { wipeKeepingPause } from "./local";
-import { defaultPrefs, EVENTS, KEYS, readPrefs, readPrefsUpdatedAt, toIso, writePrefs } from "./internal";
+import { cancelSyncRuns, holdSync } from "./runstate";
+import { defaultPrefs, EVENTS, KEYS, OTP_LENGTH, readPrefs, readPrefsUpdatedAt, toIso, writePrefs } from "./internal";
 import { disablePush } from "./push";
 import { getSupabase } from "./supabase";
 import { requestSync, syncNow } from "./sync";
@@ -205,7 +206,7 @@ export async function requestCode(email: string): Promise<void> {
 export async function verifyCode(email: string, code: string): Promise<void> {
   const client = requireClient();
   const token = code.replace(/\s/g, "");
-  if (!/^\d{6}$/.test(token)) throw new AuthFlowError("invalid_code");
+  if (!new RegExp(`^\\d{${OTP_LENGTH}}$`).test(token)) throw new AuthFlowError("invalid_code");
   const { data, error } = await client.auth.verifyOtp({ email: email.trim(), token, type: "email" });
   if (error) throw authError(error, "verify");
   session = data.session as Session | null;
@@ -296,10 +297,17 @@ export async function discardLocalData(): Promise<void> {
 export async function forgetServerData(): Promise<void> {
   const client = requireAccountClient();
   if (navigator.onLine === false) throw new AccountError("offline");
-  const { error } = await client.rpc("forget_my_data");
-  if (error) throw new AccountError(isNetwork(error) ? "offline" : "server");
-  await disablePush().catch(() => undefined);
-  await refreshState();
+  // Stop sync before the withdrawal: a run that is still reading or sending would race the server's cleanup.
+  const release = holdSync();
+  try {
+    await cancelSyncRuns();
+    const { error } = await client.rpc("forget_my_data");
+    if (error) throw new AccountError(isNetwork(error) ? "offline" : "server");
+    await disablePush().catch(() => undefined);
+    await refreshState(); // consent is now "none", so syncAllowed() stays false once the hold ends
+  } finally {
+    release();
+  }
 }
 
 // ---- sign-out and account deletion ---------------------------------------------------------------
@@ -369,6 +377,7 @@ export async function deleteAccount(): Promise<void> {
   await client.auth.signOut({ scope: "local" }).catch(() => undefined); // the account is gone; this only clears the local session
   session = null;
   paused = false;
+  dispatchEvent(new CustomEvent(EVENTS.syncPaused, { detail: false })); // the stored pause is gone with the database
   await wipeLocal();
   for (let i = localStorage.length - 1; i >= 0; i--) {
     const key = localStorage.key(i);

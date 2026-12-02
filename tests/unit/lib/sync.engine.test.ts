@@ -368,11 +368,26 @@ describe("errors map to states and codes, and keep the outbox", () => {
     ["503", { status: 503 }, { state: "error", errorCode: "server" }],
     ["an unknown error", new Error("???"), { state: "error", errorCode: "server" }],
     ["a full disk", Object.assign(new Error("full"), { name: "QuotaExceededError" }), { state: "error", errorCode: "quota" }],
+    ["the server's rate limit (429)", { status: 429 }, { state: "error", errorCode: "quota" }],
+    ["the server's entry quota, by message", { message: "entry_quota_exceeded", status: 400 }, { state: "error", errorCode: "quota" }],
+    ["the server's sync rate, by message", { message: "sync_rate_limited" }, { state: "error", errorCode: "quota" }],
   ])("%s", async (_n, failure, expected) => {
     server.state.failure = failure instanceof Error ? { message: failure.message } : failure;
     if (failure instanceof Error) server.transport.pushEntries = async () => { throw failure; };
     const status = await engine().syncNow();
     expect(status).toMatchObject({ ...expected, pending: 1, lastSyncedAt: null });
+  });
+
+  it("the server's quota signals live in one table: adding a code there is enough", async () => {
+    const { SERVER_QUOTA } = await import("../../../src/lib/internal");
+    server.state.failure = { code: "ZZ001", status: 400 };
+    expect(await engine().syncNow()).toMatchObject({ errorCode: "server" });
+    SERVER_QUOTA.codes.push("ZZ001");
+    try {
+      expect(await engine().syncNow()).toMatchObject({ errorCode: "quota" });
+    } finally {
+      SERVER_QUOTA.codes.pop();
+    }
   });
 
   it("keeps the time of the last successful sync across a failure", async () => {

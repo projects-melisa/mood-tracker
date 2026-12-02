@@ -72,7 +72,7 @@ describe("local-only mode (VITE_SUPABASE_* empty)", () => {
     expect(auth.getAuthState()).toEqual({ status: "unconfigured", userId: null, email: null, consent: "unknown", localDecision: "none" });
     expect(auth.syncAllowed()).toBe(false);
     await expect(auth.requestCode("a@b.co")).rejects.toMatchObject({ code: "unconfigured" });
-    await expect(auth.verifyCode("a@b.co", "123456")).rejects.toMatchObject({ code: "unconfigured" });
+    await expect(auth.verifyCode("a@b.co", "12345678")).rejects.toMatchObject({ code: "unconfigured" });
     await expect(auth.giveConsent({ locale: "en", ageConfirmed: true })).rejects.toMatchObject({ code: "server" });
     expect(await auth.completeLinkSignIn()).toBe("none");
   });
@@ -228,12 +228,12 @@ describe("requestCode", () => {
 });
 
 describe("verifyCode", () => {
-  it("verifies the 6 digits with type email, and the state is ready when it resolves", async () => {
-    await auth.verifyCode("me@example.com", " 123 456 ");
-    expect(sb.client.auth.verifyOtp).toHaveBeenCalledWith({ email: "me@example.com", token: "123456", type: "email" });
+  it("verifies the 8 digits (otp_length = 8, D19) with type email, and the state is ready when it resolves", async () => {
+    await auth.verifyCode("me@example.com", " 1234 5678 ");
+    expect(sb.client.auth.verifyOtp).toHaveBeenCalledWith({ email: "me@example.com", token: "12345678", type: "email" });
     expect(auth.getAuthState()).toMatchObject({ status: "signed-in", email: "me@example.com" });
   });
-  it.each(["", "12345", "1234567", "abcdef", "12 34 5a"])("rejects %j as invalid_code without a request", async (code) => {
+  it.each(["", "123456", "1234567", "123456789", "abcdefgh", "1234 567a"])("rejects %j as invalid_code without a request", async (code) => {
     await expect(auth.verifyCode("me@example.com", code)).rejects.toMatchObject({ code: "invalid_code" });
     expect(sb.client.auth.verifyOtp).not.toHaveBeenCalled();
   });
@@ -245,7 +245,7 @@ describe("verifyCode", () => {
     ["a server error", { status: 500 }, "unknown"],
   ])("maps %s to %s", async (_n, failure, code) => {
     server.state.failure = failure;
-    await expect(auth.verifyCode("me@example.com", "123456")).rejects.toMatchObject({ code });
+    await expect(auth.verifyCode("me@example.com", "12345678")).rejects.toMatchObject({ code });
     expect(auth.getAuthState().status).not.toBe("signed-in");
   });
 });
@@ -474,6 +474,63 @@ describe("giveConsent", () => {
   });
 });
 
+describe("forgetServerData stops sync first (appsec F11.8)", () => {
+  it("waits for a running sync to end, and that run reads nothing after the withdrawal started", async () => {
+    server.state.consents.push(consentRow(1));
+    await db.setMeta("ownerId", ME.id);
+    await db.putLocal(input());
+    await signedIn();
+    await vi.waitFor(() => expect(sb.calls.rest).toContain("select:entries")); // the first sync after sign-in is done
+    await db.putLocal(input({ ts: T + 1 }));
+    sb.calls.rest.length = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    server.state.afterPush = () => gate;
+    const running = sync.syncNow();
+    await vi.waitFor(() => expect(sb.calls.rest).toContain("rpc:sync_entries"));
+
+    const forgetting = auth.forgetServerData();
+    await Promise.resolve();
+    expect(sb.calls.rest).not.toContain("rpc:forget_my_data"); // still waiting for the run
+    release();
+    await forgetting;
+    await running;
+    expect(sb.calls.rest.filter((c) => c === "select:entries")).toEqual([]);
+    expect(sb.calls.rest.indexOf("rpc:sync_entries")).toBeLessThan(sb.calls.rest.indexOf("rpc:forget_my_data"));
+  });
+
+  it("no new sync starts while the withdrawal is under way", async () => {
+    server.state.consents.push(consentRow(1));
+    await db.setMeta("ownerId", ME.id);
+    await signedIn();
+    await vi.waitFor(() => expect(sb.calls.rest).toContain("select:entries"));
+    sb.calls.rest.length = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const real = sb.client.rpc.getMockImplementation()!;
+    let reached = false;
+    sb.client.rpc.mockImplementation(async (fn: string, args: Record<string, unknown>) => { if (fn === "forget_my_data") { reached = true; await gate; } return real(fn, args); });
+    const forgetting = auth.forgetServerData();
+    await vi.waitFor(() => expect(reached).toBe(true));
+    expect((await sync.syncNow()).state).toBe("disabled");
+    expect(sb.calls.rest.filter((c) => c === "select:entries" || c === "rpc:sync_entries")).toEqual([]);
+    release();
+    await forgetting;
+  });
+
+  it("a failed withdrawal lets sync run again", async () => {
+    server.state.consents.push(consentRow(1));
+    await db.setMeta("ownerId", ME.id);
+    await signedIn();
+    await vi.waitFor(() => expect(sb.calls.rest).toContain("select:entries"));
+    const real = sb.client.rpc.getMockImplementation()!;
+    sb.client.rpc.mockImplementationOnce(async () => ({ data: null, error: { message: "boom", code: "XX000" }, status: 500 }));
+    await expect(auth.forgetServerData()).rejects.toMatchObject({ code: "server" });
+    sb.client.rpc.mockImplementation(real);
+    expect((await sync.syncNow()).state).toBe("idle");
+  });
+});
+
 describe("forgetServerData (§6.3, PR-05)", () => {
   it("withdraws consent on the server, stops push, and keeps the data on this device", async () => {
     server.state.consents.push(consentRow(1));
@@ -601,6 +658,18 @@ describe("deleteAccount (§6.1, PR-24, PR-27)", () => {
     localStorage.setItem("rasa.anything", "x");
     localStorage.setItem("unrelated", "keep me");
     await signedIn();
+  });
+
+  it("a paused sync is no longer reported as paused once the account is gone", async () => {
+    server.state.consents.push(consentRow(1));
+    await db.setMeta("ownerId", ME.id);
+    await signedIn();
+    await sync.setSyncPaused(true);
+    expect(sync.useSyncStatus).toBeDefined();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 })));
+    await auth.deleteAccount();
+    const { renderHook } = await import("@testing-library/react");
+    expect(renderHook(() => sync.useSyncStatus()).result.current.paused).toBe(false);
   });
 
   it("posts to the API with the JWT, then signs out, deletes the database, and removes every rasa.* key", async () => {

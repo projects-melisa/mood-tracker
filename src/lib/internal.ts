@@ -168,3 +168,24 @@ export function fromRemote(r: RemoteEntry): StoredEntry | null {
   const fields = sanitizeEntry({ id: r.id, ts, mood: r.mood, energy: r.energy, emotions: r.emotions, tags: r.tags, note: r.note });
   return fields && { ...fields, updatedAt, deletedAt: null };
 }
+
+/** Length of the e-mailed sign-in code (Supabase `otp_length`, D19). Change together with supabase/config.toml. */
+export const OTP_LENGTH = 8;
+
+/**
+ * How the server says "too many entries" or "too many syncs" (D19: 20,000 entries per user, `sync_entries` at most 60 a minute).
+ * One place to match them: add the exact SQLSTATE or message once t05 fixes it.
+ */
+export const SERVER_QUOTA = {
+  status: [429] as number[],
+  codes: [] as string[],
+  messages: [/entry_quota|quota_exceeded|sync_rate|rate_limit|too_many_(entries|requests)/i] as RegExp[],
+};
+
+export function isServerQuota(e: unknown): boolean {
+  const x = (e ?? {}) as { status?: unknown; code?: unknown; message?: unknown };
+  const message = typeof x.message === "string" ? x.message : "";
+  return (typeof x.status === "number" && SERVER_QUOTA.status.includes(x.status))
+    || (typeof x.code === "string" && SERVER_QUOTA.codes.includes(x.code))
+    || SERVER_QUOTA.messages.some((re) => re.test(message));
+}

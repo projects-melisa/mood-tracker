@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getMeta, newId, putLocal, setMeta, wipeLocal, type EntryInput } from "../../../src/lib/db";
-import { createFakeServer, createFakeSupabase, type FakeServer, type FakeSupabase } from "./fakes";
+import { getMeta, listEntries, newId, putLocal, setMeta, wipeLocal, type EntryInput } from "../../../src/lib/db";
+import { createFakeServer, createFakeSupabase, remote, type FakeServer, type FakeSupabase } from "./fakes";
 
 const h = vi.hoisted(() => ({ allowed: true, sb: null as unknown }));
 vi.mock("../../../src/lib/auth", () => ({ syncAllowed: () => h.allowed }));
@@ -38,6 +38,8 @@ afterEach(async () => {
   vi.restoreAllMocks();
   Reflect.deleteProperty(navigator, "locks");
 });
+/** The current published status. */
+const status = () => renderHook(() => useSyncStatus()).result.current;
 const rpcCount = () => sb.calls.rpc.filter((c) => c.fn === "sync_entries").length;
 
 describe("syncNow gating", () => {
@@ -129,6 +131,53 @@ describe("a run stops when it is no longer allowed", () => {
     const before = sb.calls.rest.length;
     await vi.advanceTimersByTimeAsync(10 * 60_000);
     expect(sb.calls.rest.length).toBe(before);
+  });
+});
+
+describe("pause and resume while a run is in flight (review R1)", () => {
+  it("resuming starts a fresh run instead of settling for the cancelled one", async () => {
+    await putLocal(input({ note: "pending" }));
+    let once = true;
+    server.state.afterPush = async () => {
+      if (!once) return;
+      once = false;
+      await setSyncPaused(true);
+      h.allowed = false;
+      h.allowed = true; // resumed before the old run noticed
+      await setSyncPaused(false);
+    };
+    const first = await syncNow();
+    expect(first.state).toBe("disabled"); // the old run was cancelled
+    await vi.waitFor(() => expect(status().state).toBe("idle"));
+    expect(sb.calls.rest).toContain("select:entries");
+    expect(status().pending).toBe(0);
+  });
+});
+
+describe("paging uses a quoted keyset filter (review R3)", () => {
+  it("two rows with the same updated_at on a page boundary are both pulled through the real transport", async () => {
+    const stamp = new Date(Date.UTC(2026, 11, 2)).toISOString();
+    for (let i = 0; i < 499; i++) server.put(remote({ id: crypto.randomUUID() }), new Date(Date.UTC(2026, 11, 1) - i * 1000).toISOString());
+    server.put(remote({ id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" }), stamp);
+    server.put(remote({ id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" }), stamp);
+    await syncNow();
+    expect((await listEntries()).map((e) => e.id)).toContain("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
+    expect((await listEntries()).length).toBe(501);
+  });
+
+  it("the or() filter quotes both timestamps and the id", async () => {
+    const seen: string[] = [];
+    const real = sb.client.from;
+    vi.spyOn(sb.client, "from").mockImplementation(((table: string) => {
+      const q = real(table) as unknown as { or: (e: string) => unknown };
+      const or = q.or.bind(q);
+      q.or = (e: string) => { seen.push(e); return or(e); };
+      return q;
+    }) as never);
+    for (let i = 0; i < 501; i++) server.put(remote({ id: crypto.randomUUID() }), new Date(Date.UTC(2026, 11, 1) + i * 1000).toISOString());
+    await syncNow();
+    expect(seen.length).toBeGreaterThan(0);
+    for (const expr of seen) expect(expr).toMatch(/^updated_at\.gt\."[^"]+",and\(updated_at\.eq\."[^"]+",id\.gt\."[^"]+"\)$/);
   });
 });
 

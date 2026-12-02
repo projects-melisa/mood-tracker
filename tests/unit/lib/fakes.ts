@@ -128,7 +128,8 @@ export function createFakeSupabase(server: FakeServer) {
     lt(col: string, val: string) { this.filters.push({ col, op: "lt", val }); return this; }
     is(col: string, val: null) { this.filters.push({ col, op: "is", val }); return this; }
     or(expr: string) {
-      const m = /^updated_at\.gt\.([^,]+),and\(updated_at\.eq\.([^,]+),id\.gt\.([^)]+)\)$/.exec(expr);
+      // PostgREST needs values with reserved characters (: . +) in double quotes; the fake refuses anything else.
+      const m = /^updated_at\.gt\."([^"]+)",and\(updated_at\.eq\."([^"]+)",id\.gt\."([^"]+)"\)$/.exec(expr);
       if (!m || m[1] !== m[2]) throw new Error(`fake: unsupported or() ${expr}`);
       this.keyset = { updatedAt: m[1], id: m[3] };
       return this;

@@ -5,7 +5,8 @@ import type { Tag } from "../moods";
 import { syncAllowed } from "./auth";
 import { ackOutbox, applyRemote, getMeta, listEntries, outboxSize, readOutbox, setMeta, type StoredEntry } from "./db";
 import { settlePush } from "./local";
-import { EVENTS, fromRemote, normalizePrefs, parseTime, readPrefs, readPrefsUpdatedAt, sanitizeEntry, toIso, writePrefs } from "./internal";
+import { bumpEpoch, currentEpoch, syncHeld, trackRun } from "./runstate";
+import { EVENTS, fromRemote, isServerQuota, normalizePrefs, parseTime, readPrefs, readPrefsUpdatedAt, sanitizeEntry, toIso, writePrefs } from "./internal";
 import { getSupabase } from "./supabase";
 
 export type SyncState = "disabled" | "idle" | "syncing" | "offline" | "error";
@@ -54,7 +55,7 @@ function toRemote(r: StoredEntry): RemoteEntry {
 function classify(e: unknown): "offline" | SyncErrorCode {
   if (e instanceof ConsentLost) return "consent_required";
   const x = (e ?? {}) as { name?: string; status?: number; code?: string };
-  if (x.name === "QuotaExceededError") return "quota";
+  if (x.name === "QuotaExceededError" || isServerQuota(e)) return "quota";
   if (x.status === 401 || x.code === "PGRST301" || x.code === "PGRST303") return "auth_expired";
   if (x.status === 403 || x.code === "42501") return "consent_required";
   if (x.status === 0 || navigator.onLine === false || FETCH_FAILURE.test(String((e as { message?: unknown } | null)?.message ?? ""))) return "offline";
@@ -201,7 +202,8 @@ function supabaseTransport(client: SupabaseClient): SyncTransport {
       return rows(await call(() => {
         let q = client.from("entries").select(ENTRY_COLUMNS);
         if (after !== null && after.id === null) q = q.gt("updated_at", after.updatedAt);
-        else if (after !== null) q = q.or(`updated_at.gt.${after.updatedAt},and(updated_at.eq.${after.updatedAt},id.gt.${after.id})`);
+        // Values are quoted: timestamps contain ':' '.' '+', which are reserved in PostgREST's filter syntax.
+        else if (after !== null) q = q.or(`updated_at.gt."${after.updatedAt}",and(updated_at.eq."${after.updatedAt}",id.gt."${after.id}")`);
         return q.order("updated_at", { ascending: true }).order("id", { ascending: true }).limit(limit);
       }));
     },
@@ -238,7 +240,7 @@ function guarded(inner: SyncTransport, isCurrent: () => boolean): SyncTransport 
 let status: SyncStatus = { state: "disabled", pending: 0, lastSyncedAt: null, errorCode: null, paused: false };
 let pausedNow = false;
 let pauseChanges = 0; // counts the user's own pause/resume, so a slow read of the stored choice cannot overwrite a newer one
-let epoch = 0; // bumped by anything that may make a running sync wrong: pause, resume, account or consent change
+let inflightEpoch = 0;
 let listening = false;
 const subscribers = new Set<() => void>();
 
@@ -285,11 +287,11 @@ async function quietStatus(state: "disabled" | "offline"): Promise<SyncStatus> {
 async function run(): Promise<SyncStatus> {
   const client = getSupabase();
   // No request to the server at all unless sync is allowed (PR-01, PR-03, PR-06, PR-07, PR-28).
-  if (!client || !syncAllowed()) return quietStatus("disabled");
+  if (!client || !syncAllowed() || syncHeld()) return quietStatus("disabled");
   if (navigator.onLine === false) return quietStatus("offline");
   listenForChanges();
-  const mine = epoch;
-  const isCurrent = () => epoch === mine && getSupabase() === client && syncAllowed();
+  const mine = currentEpoch();
+  const isCurrent = () => currentEpoch() === mine && !syncHeld() && getSupabase() === client && syncAllowed();
   const active = createSyncEngine(guarded(supabaseTransport(client), isCurrent));
   const exec = async () => {
     // Waiting for the lock can take long (another tab is syncing); what was true when we queued may not be true now.
@@ -303,11 +305,21 @@ async function run(): Promise<SyncStatus> {
 function listenForChanges() {
   if (listening) return;
   listening = true;
-  addEventListener(EVENTS.authChanged, () => { epoch++; });
+  addEventListener(EVENTS.authChanged, () => { bumpEpoch(); });
+  addEventListener(EVENTS.syncPaused, (e) => {
+    // Another module cleared the pause (the account was deleted): the local flag follows, without a second write.
+    if ((e as CustomEvent<boolean>).detail === false && pausedNow) { pausedNow = false; publish({ ...status, paused: false }); }
+  });
 }
 
 export function syncNow(): Promise<SyncStatus> {
-  inflight ??= run().finally(() => { inflight = null; });
+  // A run that began before a pause, resume or account change is being cancelled: wait for it, then start a fresh one.
+  if (inflight && inflightEpoch !== currentEpoch()) return inflight.then(() => syncNow());
+  if (!inflight) {
+    inflightEpoch = currentEpoch();
+    inflight = run().finally(() => { inflight = null; });
+    trackRun(inflight);
+  }
   return inflight;
 }
 
@@ -317,7 +329,7 @@ export function requestSync(): void {
 }
 
 export async function setSyncPaused(paused: boolean): Promise<void> {
-  epoch++;
+  bumpEpoch();
   pausedNow = paused;
   pauseChanges++;
   publish({ ...status, paused });
