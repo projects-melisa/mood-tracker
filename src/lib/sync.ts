@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 import type { Tag } from "../moods";
 import { syncAllowed } from "./auth";
 import { ackOutbox, applyRemote, getMeta, listEntries, outboxSize, readOutbox, setMeta, type StoredEntry } from "./db";
-import { EVENTS, normalizePrefs, readPrefs, readPrefsUpdatedAt, sanitizeEntry, toIso, writePrefs } from "./internal";
+import { EVENTS, fromRemote, normalizePrefs, parseTime, readPrefs, readPrefsUpdatedAt, sanitizeEntry, toIso, writePrefs } from "./internal";
 import { getSupabase } from "./supabase";
 
 export type SyncState = "disabled" | "idle" | "syncing" | "offline" | "error";
@@ -37,34 +37,12 @@ const FULL_RESYNC_MS = 20 * 86_400_000; // shorter than the 30-day tombstone ret
 /** The server has no settings row for this user: consent was withdrawn on another device. */
 class ConsentLost extends Error {}
 
-const parseTime = (x: unknown): number | null => {
-  if (typeof x !== "string") return null;
-  const ms = Date.parse(x);
-  return Number.isFinite(ms) ? ms : null;
-};
-
 function toRemote(r: StoredEntry): RemoteEntry {
   const base = { id: r.id, client_updated_at: toIso(r.updatedAt) };
   if (r.deletedAt != null) {
     return { ...base, ts: null, mood: null, energy: null, emotions: [], tags: [], note: "", deleted_at: toIso(r.deletedAt) };
   }
   return { ...base, ts: toIso(r.ts), mood: r.mood, energy: r.energy, emotions: r.emotions, tags: r.tags, note: r.note, deleted_at: null };
-}
-
-/** A server row as a local row, or null when it fails validation (the same rules as imports). */
-function fromRemote(r: RemoteEntry): StoredEntry | null {
-  if (typeof r !== "object" || r === null || typeof r.id !== "string") return null;
-  const updatedAt = parseTime(r.client_updated_at);
-  if (updatedAt === null) return null;
-  if (r.deleted_at !== null && r.deleted_at !== undefined) {
-    const deletedAt = parseTime(r.deleted_at);
-    // The content of a delete is never read: applyRemote only removes the local row.
-    return deletedAt === null ? null : { id: r.id, ts: 0, mood: 3, energy: null, emotions: [], tags: [], note: "", updatedAt, deletedAt };
-  }
-  const ts = parseTime(r.ts);
-  if (ts === null) return null;
-  const fields = sanitizeEntry({ id: r.id, ts, mood: r.mood, energy: r.energy, emotions: r.emotions, tags: r.tags, note: r.note });
-  return fields && { ...fields, updatedAt, deletedAt: null };
 }
 
 function classify(e: unknown): "offline" | SyncErrorCode {

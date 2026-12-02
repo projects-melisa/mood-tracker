@@ -116,6 +116,7 @@ export function createFakeSupabase(server: FakeServer) {
     private op: "select" | "update" = "select";
     private filters: { col: string; op: "gt" | "lt" | "is"; val: string | null }[] = [];
     private ascending = true;
+    private window: [number, number] | null = null;
     private lim = 1000;
     private patch: Record<string, unknown> = {};
     private single = false;
@@ -127,6 +128,7 @@ export function createFakeSupabase(server: FakeServer) {
     is(col: string, val: null) { this.filters.push({ col, op: "is", val }); return this; }
     order(_col?: string, opts?: { ascending?: boolean }) { this.ascending = opts?.ascending ?? true; return this; }
     limit(n: number) { this.lim = n; return this; }
+    range(from: number, to: number) { this.window = [from, to]; return this; }
     maybeSingle() { this.single = true; return this; }
     then<R1 = unknown, R2 = never>(res?: ((v: unknown) => R1 | PromiseLike<R1>) | null, rej?: ((e: unknown) => R2 | PromiseLike<R2>) | null) {
       return this.run().then(res, rej);
@@ -137,7 +139,13 @@ export function createFakeSupabase(server: FakeServer) {
       if (failed) return failed;
       if (this.table === "entries") {
         const since = (this.filters.find((f) => f.col === "updated_at" && f.op === "gt")?.val as string | undefined) ?? null;
-        try { return ok(await server.transport.pullEntries(since, this.lim)); } catch (e) { return { data: null, error: e, status: (e as { status?: number }).status ?? 500 }; }
+        try {
+          if (this.window) {
+            const all = await server.transport.pullEntries(since, Infinity);
+            return ok(all.slice(this.window[0], this.window[1] + 1));
+          }
+          return ok(await server.transport.pullEntries(since, this.lim));
+        } catch (e) { return { data: null, error: e, status: (e as { status?: number }).status ?? 500 }; }
       }
       if (this.table === "user_settings") {
         if (this.op === "update") {

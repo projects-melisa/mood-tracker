@@ -1,7 +1,8 @@
 // Private helpers shared by the src/lib modules. Not part of the frozen contract (ARCHITECTURE.md §7):
 // views must not import from here.
-import type { Entry } from "./db";
+import type { Entry, StoredEntry } from "./db";
 import type { Prefs } from "./prefs";
+import type { RemoteEntry } from "./sync";
 import { detectLang } from "../i18n";
 import { DEFAULT_TAGS, type Energy, type Mood, type Tag } from "../moods";
 
@@ -142,4 +143,26 @@ export function writePrefs(prefs: Prefs, updatedAt: number | null): boolean {
   }
   dispatchEvent(new Event(EVENTS.prefsChanged));
   return persisted;
+}
+
+export const parseTime = (x: unknown): number | null => {
+  if (typeof x !== "string") return null;
+  const ms = Date.parse(x);
+  return Number.isFinite(ms) ? ms : null;
+};
+
+/** A server row as a local row, or null when it fails validation (the same rules as imports). */
+export function fromRemote(r: RemoteEntry): StoredEntry | null {
+  if (typeof r !== "object" || r === null || typeof r.id !== "string") return null;
+  const updatedAt = parseTime(r.client_updated_at);
+  if (updatedAt === null) return null;
+  if (r.deleted_at !== null && r.deleted_at !== undefined) {
+    const deletedAt = parseTime(r.deleted_at);
+    // The content of a delete is never read: applyRemote only removes the local row.
+    return deletedAt === null ? null : { id: r.id, ts: 0, mood: 3, energy: null, emotions: [], tags: [], note: "", updatedAt, deletedAt };
+  }
+  const ts = parseTime(r.ts);
+  if (ts === null) return null;
+  const fields = sanitizeEntry({ id: r.id, ts, mood: r.mood, energy: r.energy, emotions: r.emotions, tags: r.tags, note: r.note });
+  return fields && { ...fields, updatedAt, deletedAt: null };
 }
