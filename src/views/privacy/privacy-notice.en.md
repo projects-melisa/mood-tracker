@@ -20,7 +20,7 @@ Rasa is a mood tracker for self-reflection. What you log about your mood can say
 
 **On this device only (no account, or account without sync).** Your check-ins live in your browser's storage on this device. We never receive them. If you clear your browser data or lose the device, they are gone unless you exported them.
 
-**With an account and sync.** You sign in with a link sent to your email. After you agree on the consent page, your check-ins are stored on our server and synced to your other devices.
+**With an account and sync.** You sign in with a one-time code or link that we send to your email. After you agree on the consent page, your check-ins are stored on our server and synced to your other devices.
 
 ## What we store and why
 

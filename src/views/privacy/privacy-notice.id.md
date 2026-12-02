@@ -20,7 +20,7 @@ Rasa adalah pencatat suasana hati untuk refleksi diri. Apa yang kamu catat tenta
 
 **Hanya di perangkat ini (tanpa akun, atau akun tanpa sinkron).** Check-in tersimpan di penyimpanan browser di perangkat ini. Kami tidak pernah menerimanya. Kalau data browser dihapus atau perangkat hilang, check-in ikut hilang kecuali sudah kamu ekspor.
 
-**Dengan akun dan sinkron.** Kamu masuk lewat tautan yang dikirim ke email. Setelah kamu setuju di layar persetujuan, check-in disimpan di server kami dan tersinkron ke perangkatmu yang lain.
+**Dengan akun dan sinkron.** Kamu masuk dengan kode sekali pakai atau tautan yang kami kirim ke email. Setelah kamu setuju di layar persetujuan, check-in disimpan di server kami dan tersinkron ke perangkatmu yang lain.
 
 ## Data yang kami simpan dan alasannya
 

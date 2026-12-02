@@ -44,6 +44,12 @@ describe.each(["en", "id"] as const)("privacy notice (%s) matches the behaviour"
     expect(section).toMatch(lang === "en" ? /short-lived technical logs/ : /log teknis singkat/);
   });
 
+  it("says sign-in is by a one-time code or link sent by email (D10)", () => {
+    const section = text.split(/^## /m).find((s) => /^(Two ways to use Rasa|Dua cara memakai Rasa)\n/.test(s))!;
+    expect(section).toContain(lang === "en" ? "You sign in with a one-time code or link that we send to your email." : "Kamu masuk dengan kode sekali pakai atau tautan yang kami kirim ke email.");
+    expect(section).not.toMatch(lang === "en" ? /with a link sent to your email/ : /lewat tautan yang dikirim/);
+  });
+
   it("explains how long the consent record is kept (P-8)", () => {
     const section = text.split(/^## /m).find((s) => /^(How long we keep it|Berapa lama kami menyimpannya)\n/.test(s))!;
     expect(section).toMatch(lang === "en" ? /\*\*Consent record:\*\* kept while your account exists, including after you withdraw consent/ : /\*\*Catatan persetujuan:\*\* disimpan selama akunmu ada, termasuk setelah kamu menarik persetujuan/);
