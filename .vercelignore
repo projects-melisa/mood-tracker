@@ -1,0 +1,10 @@
+# Never upload local secrets, mission notes or build leftovers to Vercel.
+.env
+.env.*
+!.env.example
+.mission
+.claude
+.vercel
+node_modules
+dist
+coverage

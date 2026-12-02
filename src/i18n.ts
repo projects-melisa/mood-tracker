@@ -131,7 +131,7 @@ const enBase = {
   accountIntro: "Optional. Sign in with your email to keep your check-ins on all your devices. Without an account, Rasa works on this device only.",
   accountUnconfigured: "Sign-in isn't available in this version of Rasa. Your check-ins stay on this device.",
   emailLabel: "Email address", sendCode: "Send me a code", sendingCode: "Sending…",
-  codeSent: "We sent a {n}-digit code to {email}. Enter it below, or open the link in that email.",
+  codeSent: "We sent a sign-in email to {email}. Open the link in it, or enter the {n}-digit code below if the email has one.",
   codeLabel: "{n}-digit code", signIn: "Sign in", signingIn: "Signing in…", resendCode: "Send a new code", otherEmail: "Use a different email",
   loginEmailNote: "We only use your email to sign you in.",
   authErr: {
@@ -345,7 +345,7 @@ const idBase: typeof enBase = {
   accountIntro: "Opsional. Masuk dengan emailmu agar check-in tersimpan di semua perangkatmu. Tanpa akun, Rasa hanya berjalan di perangkat ini.",
   accountUnconfigured: "Masuk belum tersedia di versi Rasa ini. Check-in-mu tetap di perangkat ini.",
   emailLabel: "Alamat email", sendCode: "Kirim kode", sendingCode: "Mengirim…",
-  codeSent: "Kami mengirim kode {n} digit ke {email}. Masukkan di bawah, atau buka tautan di email itu.",
+  codeSent: "Kami mengirim email masuk ke {email}. Buka tautan di email itu, atau masukkan kode {n} digit di bawah bila email itu memuatnya.",
   codeLabel: "Kode {n} digit", signIn: "Masuk", signingIn: "Sedang masuk…", resendCode: "Kirim kode baru", otherEmail: "Pakai email lain",
   loginEmailNote: "Emailmu hanya dipakai untuk memasukkanmu ke akun.",
   authErr: {

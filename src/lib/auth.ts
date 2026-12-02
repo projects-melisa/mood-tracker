@@ -265,8 +265,38 @@ export async function verifyCode(email: string, code: string): Promise<void> {
   await refreshState();
 }
 
-/** Called once by main.tsx. Handles ?auth=link&token_hash=…&type=email|email_change, then removes it from the URL. */
+/**
+ * Supabase's default email templates (used while the project has no custom SMTP) link to /auth/v1/verify, which redirects
+ * back with the session, or an error, in the fragment: #access_token=…&refresh_token=…&type=magiclink|signup|email_change,
+ * or #error=…&error_code=otp_expired. A first-step email-change link (double confirmation) returns only #message=….
+ */
+const FRAGMENT_TYPES = ["magiclink", "signup", "invite", "email_change"] as const;
+
+async function completeFragmentSignIn(fragment: URLSearchParams): Promise<"signed-in" | "email-changed" | "none" | "error"> {
+  // Tokens leave the address bar before anything else happens, as for ?token_hash.
+  history.replaceState(null, "", "/");
+  if (fragment.has("error") || fragment.has("error_code")) return "error";
+  const access = fragment.get("access_token"), refresh = fragment.get("refresh_token"), type = fragment.get("type");
+  if (!access) return "none"; // #message=… from the first email-change step: nothing to sign in yet
+  const client = getSupabase();
+  if (!client || !refresh || access.length > 8192 || refresh.length > 512 || !(FRAGMENT_TYPES as readonly (string | null)[]).includes(type)) return "error";
+  // setSession checks the access token with the Auth server (getUser) before it is stored.
+  const { data, error } = await client.auth.setSession({ access_token: access, refresh_token: refresh });
+  if (error || !data.session) return "error";
+  session = data.session as Session;
+  await refreshState();
+  return type === "email_change" ? "email-changed" : "signed-in";
+}
+
+/**
+ * Called once by main.tsx. Handles ?auth=link&token_hash=…&type=email|email_change (Rasa's email templates) and the
+ * fragment of Supabase's default templates, then removes either from the URL.
+ */
 export async function completeLinkSignIn(): Promise<"signed-in" | "email-changed" | "none" | "error"> {
+  const fragment = new URLSearchParams(location.hash.slice(1));
+  if (fragment.has("access_token") || fragment.has("error") || fragment.has("error_code") || (fragment.has("message") && fragment.size === 1)) {
+    return completeFragmentSignIn(fragment);
+  }
   const params = new URLSearchParams(location.search);
   if (params.get("auth") !== "link") return "none";
   const hash = params.get("token_hash"), type = params.get("type");

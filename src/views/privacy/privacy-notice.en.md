@@ -1,6 +1,6 @@
 # Rasa privacy notice
 
-Effective [EFFECTIVE_DATE]. Version 2026-12-02.
+Effective 2026-12-03. Version 2026-12-02.
 
 Rasa is a mood tracker for self-reflection. What you log about your mood can say a lot about your mental health, so we treat it as **health data** and keep what we collect to a minimum.
 
@@ -14,7 +14,7 @@ Rasa is a mood tracker for self-reflection. What you log about your mood can say
 
 ## Who we are
 
-[CONTROLLER], [CONTROLLER_ADDRESS], is responsible for your data (the "controller"). Contact for anything about privacy: **[PRIVACY_EMAIL]**.
+NRZNGR, Indonesia, is responsible for your data (the "controller"). Contact for anything about privacy: open an issue at **https://github.com/projects-melisa/mood-tracker/issues**. Issues there are public, so never write your check-ins or other health details in them; say what you need and we will reply there.
 
 ## Two ways to use Rasa
 
@@ -47,7 +47,7 @@ Reminders need sync to be on, because your reminder times are stored with your a
 |---|---|---|
 | Supabase | Database, sign-in, backups | Database in **Singapore**. Logs are stored in the EU. Support from the US |
 | Vercel | Hosts the app and the reminder service | App files from Vercel's global network; the reminder and account functions run in Singapore. Vercel, Inc. is in the United States |
-| [EMAIL_PROVIDER] | Sends your sign-in emails | [EMAIL_PROVIDER_COUNTRY] |
+| Supabase (built-in email service) | Sends your sign-in emails | United States |
 
 Each provider may only use your data to run Rasa for us, under a data processing agreement. Some of these countries do not have data protection law that the EU or Indonesia has recognised as equivalent. For those transfers we rely on contractual safeguards, the EU Standard Contractual Clauses (GDPR Art. 46; UU PDP Art. 56(3)). By agreeing on the consent page you also accept these transfers (UU PDP Art. 56(4)).
 
@@ -69,7 +69,7 @@ You can, at any time:
 - **Correct it.** Edit any check-in, or change your email.
 - **Withdraw consent.** Settings → "Stop syncing and delete my mood data from the server". Rasa keeps working on your device.
 - **Delete your account.** Settings → Delete account. This erases your account and everything linked to it from our server and clears Rasa from this device.
-- **Ask us** to restrict processing, explain anything in this notice, or handle a request the app can't. Write to [PRIVACY_EMAIL]. We act on requests to access, correct, restrict or stop processing within **3 x 24 hours** (the Indonesian legal deadline), and answer any other request within one month at the latest.
+- **Ask us** to restrict processing, explain anything in this notice, or handle a request the app can't. Open an issue at https://github.com/projects-melisa/mood-tracker/issues (public: no health details in it). We act on requests to access, correct, restrict or stop processing within **3 x 24 hours** (the Indonesian legal deadline), and answer any other request within one month at the latest.
 - **Complain** to a data protection authority: in the EU, the authority where you live; in Indonesia, the personal data protection authority (lembaga PDP) once it is established.
 
 ## Age

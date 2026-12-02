@@ -233,6 +233,13 @@ export function createFakeSupabase(server: FakeServer) {
         emit("SIGNED_IN");
         return { data: { session: sessionOf(), user }, error: null };
       }),
+      setSession: vi.fn(async (_args: { access_token: string; refresh_token: string }) => {
+        const f = server.state.failure;
+        if (f) return { data: { session: null, user: null }, error: { ...f, message: f.message ?? "failure" } };
+        if (!user) user = { id: "user-1", email: "link@example.com" };
+        emit("SIGNED_IN");
+        return { data: { session: sessionOf(), user }, error: null };
+      }),
       updateUser: vi.fn(async (_attrs: unknown) => (server.state.failure ? { data: { user: null }, error: { ...server.state.failure, message: "failure" } } : { data: { user }, error: null })),
       refreshSession: vi.fn(async () => ({ data: { session: sessionOf() }, error: null })),
       signOut: vi.fn(async (_opts?: unknown) => { user = null; emit("SIGNED_OUT"); return { error: null }; }),

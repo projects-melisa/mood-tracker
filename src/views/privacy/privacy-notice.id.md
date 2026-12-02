@@ -1,6 +1,6 @@
 # Pemberitahuan privasi Rasa
 
-Berlaku sejak [EFFECTIVE_DATE]. Versi 2026-12-02.
+Berlaku sejak 2026-12-03. Versi 2026-12-02.
 
 Rasa adalah pencatat suasana hati untuk refleksi diri. Apa yang kamu catat tentang mood bisa menggambarkan kesehatan mentalmu. Karena itu kami memperlakukannya sebagai **data kesehatan** dan hanya mengumpulkan seperlunya.
 
@@ -14,7 +14,7 @@ Rasa adalah pencatat suasana hati untuk refleksi diri. Apa yang kamu catat tenta
 
 ## Siapa kami
 
-[CONTROLLER], [CONTROLLER_ADDRESS], bertanggung jawab atas datamu (Pengendali Data Pribadi). Kontak untuk urusan privasi: **[PRIVACY_EMAIL]**.
+NRZNGR, Indonesia, bertanggung jawab atas datamu (Pengendali Data Pribadi). Kontak untuk urusan privasi: buka issue di **https://github.com/projects-melisa/mood-tracker/issues**. Issue di sana terbuka untuk umum, jadi jangan pernah menulis check-in atau detail kesehatan lain di sana; cukup sebutkan apa yang kamu perlukan dan kami membalas di sana.
 
 ## Dua cara memakai Rasa
 
@@ -47,7 +47,7 @@ Pengingat hanya bisa jalan kalau sinkron aktif, karena jam pengingatmu disimpan 
 |---|---|---|
 | Supabase | Database, login, backup | Database di **Singapura**. Log disimpan di Uni Eropa. Dukungan dari Amerika Serikat |
 | Vercel | Hosting aplikasi dan layanan pengingat | Berkas aplikasi dari jaringan global Vercel; fungsi pengingat dan akun berjalan di Singapura. Vercel, Inc. berkedudukan di Amerika Serikat |
-| [EMAIL_PROVIDER] | Mengirim email untuk masuk (kode dan tautan) | [EMAIL_PROVIDER_COUNTRY] |
+| Supabase (layanan email bawaan) | Mengirim email untuk masuk | Amerika Serikat |
 
 Setiap penyedia hanya boleh memakai datamu untuk menjalankan Rasa atas nama kami, berdasarkan perjanjian pemrosesan data. Sebagian negara tersebut belum ditetapkan memiliki pelindungan data yang setara dengan Indonesia atau Uni Eropa. Untuk transfer itu kami memakai pelindungan kontraktual yang mengikat (UU PDP Pasal 56 ayat (3); Klausul Kontrak Standar UE, GDPR Pasal 46). Dengan menyetujui layar persetujuan, kamu juga menyetujui transfer ini (UU PDP Pasal 56 ayat (4)).
 
@@ -69,7 +69,7 @@ Kapan saja kamu bisa:
 - **Memperbaikinya.** Ubah check-in mana pun, atau ganti email.
 - **Menarik persetujuan.** Pengaturan → "Berhenti sinkron dan hapus data mood saya dari server". Rasa tetap jalan di perangkatmu.
 - **Menghapus akun.** Pengaturan → Hapus akun. Akun dan semua data terkait dihapus dari server kami, dan data Rasa di perangkat ini dibersihkan.
-- **Menghubungi kami** untuk membatasi pemrosesan, menanyakan isi pemberitahuan ini, atau permintaan yang tidak bisa dilakukan di aplikasi. Kirim email ke [PRIVACY_EMAIL]. Permintaan akses, perbaikan, pembatasan, atau penghentian pemrosesan kami jalankan paling lambat **3 x 24 jam** (tenggat UU PDP), dan permintaan lain kami jawab paling lambat satu bulan.
+- **Menghubungi kami** untuk membatasi pemrosesan, menanyakan isi pemberitahuan ini, atau permintaan yang tidak bisa dilakukan di aplikasi. Buka issue di https://github.com/projects-melisa/mood-tracker/issues (terbuka untuk umum: jangan tulis detail kesehatan). Permintaan akses, perbaikan, pembatasan, atau penghentian pemrosesan kami jalankan paling lambat **3 x 24 jam** (tenggat UU PDP), dan permintaan lain kami jawab paling lambat satu bulan.
 - **Mengadu** ke otoritas pelindungan data: di Indonesia, lembaga pelindungan data pribadi setelah terbentuk; di Uni Eropa, otoritas di negara tempat tinggalmu.
 
 ## Usia

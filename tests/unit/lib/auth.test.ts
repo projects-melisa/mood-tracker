@@ -293,6 +293,63 @@ describe("completeLinkSignIn", () => {
     expect(sb.client.auth.verifyOtp).not.toHaveBeenCalled();
     expect(location.search).toBe("");
   });
+
+  describe("Supabase default template (session in the fragment)", () => {
+    const tokens = (type: string) => `#access_token=at.jwt.sig&expires_in=3600&refresh_token=rt123&token_type=bearer&type=${type}`;
+
+    it.each(["magiclink", "signup"])("signs in with the session from #… (type %s) and removes it from the URL", async (type) => {
+      open(tokens(type));
+      expect(await auth.completeLinkSignIn()).toBe("signed-in");
+      expect(sb.client.auth.setSession).toHaveBeenCalledWith({ access_token: "at.jwt.sig", refresh_token: "rt123" });
+      expect(location.pathname + location.search + location.hash).toBe("/");
+      expect(auth.getAuthState().status).toBe("signed-in");
+    });
+
+    it("reports email-changed for type email_change", async () => {
+      sb.setUserQuietly(ME);
+      open(tokens("email_change"));
+      expect(await auth.completeLinkSignIn()).toBe("email-changed");
+      expect(location.hash).toBe("");
+    });
+
+    it("reports error for an expired link (#error_code=otp_expired) without calling Supabase, and cleans the URL", async () => {
+      open("#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired");
+      expect(await auth.completeLinkSignIn()).toBe("error");
+      expect(sb.client.auth.setSession).not.toHaveBeenCalled();
+      expect(location.hash).toBe("");
+    });
+
+    it("reports error when Supabase rejects the session, and still cleans the URL", async () => {
+      server.state.failure = { status: 403, code: "bad_jwt" };
+      open(tokens("magiclink"));
+      expect(await auth.completeLinkSignIn()).toBe("error");
+      expect(location.hash).toBe("");
+    });
+
+    it.each([
+      ["an unknown type", tokens("recovery")],
+      ["a missing refresh token", "#access_token=at.jwt.sig&type=magiclink"],
+      ["an oversized refresh token", `#access_token=at.jwt.sig&refresh_token=${"r".repeat(600)}&type=magiclink`],
+    ])("reports error for %s without calling Supabase, and cleans the URL", async (_n, frag) => {
+      open(frag);
+      expect(await auth.completeLinkSignIn()).toBe("error");
+      expect(sb.client.auth.setSession).not.toHaveBeenCalled();
+      expect(location.hash).toBe("");
+    });
+
+    it("treats the first email-change step (#message=… only) as nothing to do, and cleans the URL", async () => {
+      open("#message=Confirmation+link+accepted.+Please+proceed+to+confirm+link+sent+to+the+other+email");
+      expect(await auth.completeLinkSignIn()).toBe("none");
+      expect(sb.client.auth.setSession).not.toHaveBeenCalled();
+      expect(location.hash).toBe("");
+    });
+
+    it("leaves unrelated fragments alone", async () => {
+      open("#insights");
+      expect(await auth.completeLinkSignIn()).toBe("none");
+      expect(location.hash).toBe("#insights");
+    });
+  });
 });
 
 describe("requestEmailChange (PR-26)", () => {

@@ -24,11 +24,14 @@ describe.each(["en", "id"] as const)("privacy notice (%s) matches the behaviour"
     expect(text).not.toMatch(/\[1 \/ 7\]|\[1 hour|\[1 jam|\[7\]|and Singapore for|dan Singapura untuk/);
   });
 
-  it("keeps the placeholders only a person can fill in", () => {
-    for (const p of ["[CONTROLLER]", "[CONTROLLER_ADDRESS]", "[PRIVACY_EMAIL]", "[EMAIL_PROVIDER]", "[EMAIL_PROVIDER_COUNTRY]", "[EFFECTIVE_DATE]"]) {
-      expect(text, p).toContain(p);
-    }
-    expect([...text.matchAll(/\[[A-Z_]{4,}\]/g)].map((m) => m[0]).every((p) => ["[CONTROLLER]", "[CONTROLLER_ADDRESS]", "[PRIVACY_EMAIL]", "[EMAIL_PROVIDER]", "[EMAIL_PROVIDER_COUNTRY]", "[EFFECTIVE_DATE]"].includes(p))).toBe(true);
+  it("names the controller, the contact, the email provider and the effective date, with no placeholder left", () => {
+    expect(text).toMatch(lang === "en" ? /Effective 2026-12-03\./ : /Berlaku sejak 2026-12-03\./);
+    expect(text).toMatch(/NRZNGR, Indonesia,/);
+    expect(text).toContain("https://github.com/projects-melisa/mood-tracker/issues");
+    // The contact is a public issue tracker: the notice must warn against posting health details there.
+    expect(text).toMatch(lang === "en" ? /never write your check-ins or other health details/ : /jangan pernah menulis check-in atau detail kesehatan/);
+    expect(text).toMatch(lang === "en" ? /\| Supabase \(built-in email service\) \| Sends your sign-in emails \| United States \|/ : /\| Supabase \(layanan email bawaan\) \| Mengirim email untuk masuk \| Amerika Serikat \|/);
+    expect(text.match(/\[[A-Z][A-Z_]*\]/g)).toBeNull();
   });
 
   it("says reminders need sync and stop when consent is withdrawn (P-3)", () => {
@@ -65,8 +68,8 @@ describe.each(["en", "id"] as const)("privacy notice (%s) matches the behaviour"
     expect(section).not.toMatch(/dan lembaga bila diwajibkan/);
   });
 
-  it("says the email provider sends the sign-in code and link (V-5)", () => {
-    expect(text).toMatch(lang === "en" ? /\| Sends your sign-in emails \|/ : /\| Mengirim email untuk masuk \(kode dan tautan\) \|/);
+  it("says the email provider sends the sign-in emails, without promising a code the default template does not send (V-5)", () => {
+    expect(text).toMatch(lang === "en" ? /\| Sends your sign-in emails \|/ : /\| Mengirim email untuk masuk \|/);
     expect(text).not.toContain("Mengirim email tautan masuk");
   });
 
