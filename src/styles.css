@@ -420,6 +420,9 @@ input[type="time"] { width: auto; }
   .topbar { max-width: 784px; padding-inline: 32px; }
   .notice { max-width: 720px; }
   .tabbar { padding-inline: max(8px, calc(50vw - 360px)); }
+  /* The page got wider, so the privacy notice keeps a reading measure of about 70 characters instead of following it. */
+  main[data-screen="privacy"] > .head, main[data-screen="privacy"] > .card.prose, main[data-screen="privacy"] > .about { width: 100%; max-width: calc(60ch + 80px); margin-inline: auto; }
+  main[data-screen="privacy"] > .card.prose { padding: 32px 40px; }
 }
 
 /* From 1024px a side rail replaces the tab bar, and nothing is fixed or sticky over the content. */

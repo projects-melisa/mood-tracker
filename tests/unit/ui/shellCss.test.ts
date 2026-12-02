@@ -65,6 +65,15 @@ describe("desktop rules never reach print or small screens", () => {
   });
 });
 
+describe("the privacy notice keeps a reading measure on a wider page", () => {
+  it("limits the prose card and the lines around it to 60ch plus padding, centred, from 768px", () => {
+    const r = /main\[data-screen="privacy"\] > \.card\.prose[^{]*\{([^}]*)\}/.exec(tablet.body)![1];
+    expect(r).toMatch(/max-width:\s*calc\(60ch \+ 80px\)/);
+    expect(r).toMatch(/margin-inline:\s*auto/);
+    expect(tablet.body).toMatch(/main\[data-screen="privacy"\] > \.head[^{]*main\[data-screen="privacy"\] > \.about\s*\{[^}]*max-width:\s*calc\(60ch \+ 80px\)/);
+  });
+});
+
 describe("the side rail from 1024px", () => {
   it("is opaque and sticky, and a stylesheet-level variable gives its width", () => {
     const r = rule(desktop.body, ".rail")!;
