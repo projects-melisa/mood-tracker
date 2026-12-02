@@ -11,6 +11,9 @@ function toLocalInput(ts: number) {
   return d.toISOString().slice(0, 16);
 }
 
+/** Smooth scrolling is motion the person triggered; it stops when they ask the system for reduced motion (WCAG 2.3.3). */
+const scrollBehavior = (): ScrollBehavior => (matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
+
 export default function CheckIn() {
   const { t, lang, editing, edit, openHelp } = useStore();
   const ids = useId();
@@ -34,7 +37,7 @@ export default function CheckIn() {
 
   // Opening the app from a reminder, or tapping Edit, brings the check-in into view.
   useEffect(() => {
-    const focus = () => { top.current?.scrollIntoView({ behavior: "smooth", block: "start" }); top.current?.querySelector<HTMLElement>("input, button")?.focus(); };
+    const focus = () => { top.current?.scrollIntoView({ behavior: scrollBehavior(), block: "start" }); top.current?.querySelector<HTMLElement>("input, button")?.focus(); };
     if (new URLSearchParams(location.search).has("checkin")) focus();
     addEventListener("rasa:checkin", focus);
     return () => removeEventListener("rasa:checkin", focus);
@@ -43,7 +46,7 @@ export default function CheckIn() {
   useEffect(() => {
     setMood(editing?.mood ?? null); setEnergy(editing?.energy ?? null); setEmotions(editing?.emotions ?? []);
     setTags(editing?.tags ?? []); setNote(editing?.note ?? ""); setWhen(editing?.ts ?? null); setError(null);
-    if (editing) top.current?.scrollIntoView({ behavior: "smooth" });
+    if (editing) top.current?.scrollIntoView({ behavior: scrollBehavior() });
   }, [editing]);
 
   const toggle = (list: string[], set: (v: string[]) => void, v: string) => set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);

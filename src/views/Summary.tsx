@@ -18,6 +18,7 @@ export default function Summary() {
   const { entries } = useEntries();
   const [prefs] = usePrefs();
   const ids = useId();
+  const errId = `${ids}-range-error`;
   const today = dayKey(Date.now());
   const [range, setRange] = useState<Range>("7");
   const [custom, setCustom] = useState(() => lastDays(7));
@@ -50,12 +51,14 @@ export default function Summary() {
           {range === "custom" && (
             <div className="inline-form mt">
               <label className="field"><span className="legend">{t.rangeFrom}</span>
-                <input type="date" value={custom.from} max={today} onChange={(e) => setCustom({ ...custom, from: e.target.value })} /></label>
+                <input type="date" value={custom.from} max={today} aria-invalid={valid ? undefined : true} aria-describedby={valid ? undefined : errId}
+                  onChange={(e) => setCustom({ ...custom, from: e.target.value })} /></label>
               <label className="field"><span className="legend">{t.rangeTo}</span>
-                <input type="date" value={custom.to} max={today} onChange={(e) => setCustom({ ...custom, to: e.target.value })} /></label>
+                <input type="date" value={custom.to} max={today} aria-invalid={valid ? undefined : true} aria-describedby={valid ? undefined : errId}
+                  onChange={(e) => setCustom({ ...custom, to: e.target.value })} /></label>
             </div>
           )}
-          {!valid && <p className="form-error" role="alert">{t.rangeInvalid}</p>}
+          {!valid && <p id={errId} className="form-error" role="alert">{t.rangeInvalid}</p>}
           <div className="check mt">
             <input id={`${ids}-notes`} type="checkbox" checked={withNotes} aria-describedby={`${ids}-notes-hint`} onChange={(e) => setWithNotes(e.target.checked)} />
             <div>
@@ -75,7 +78,7 @@ export default function Summary() {
             <>
               <dl className="summary-stats">
                 <div><dt>{t.summaryCheckins}</dt><dd>{sum.checkins}</dd></div>
-                <div><dt>{t.summaryDays}</dt><dd>{sum.days.size}</dd><small className="muted">{tpl(t.summaryOutOf, { n: spanDays })}</small></div>
+                <div><dt>{t.summaryDays}</dt><dd>{sum.days.size}</dd><dd className="muted">{tpl(t.summaryOutOf, { n: spanDays })}</dd></div>
                 <div><dt>{t.summaryAverage}</dt><dd>{sum.average.toFixed(1)} {tpl(t.summaryOutOf, { n: 5 })}</dd></div>
               </dl>
 

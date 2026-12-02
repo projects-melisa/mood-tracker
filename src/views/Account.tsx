@@ -109,7 +109,7 @@ function SignedIn() {
           </>
         ) : (
           <>
-            <p>
+            <p role="status">
               {paused ? t.syncPaused
                 : sync.state === "syncing" ? t.syncSyncing
                 : sync.state === "offline" ? t.syncOffline
@@ -203,7 +203,8 @@ function ChangeEmail() {
       <p className="hint">{t.changeEmailNote}</p>
       <button className="btn" type="submit" disabled={busy || !email.trim()}>{t.sendConfirmation}</button>
       {error && <p id={errId} className="form-error" role="alert">{error}</p>}
-      {sent && <p className="note" role="status">{t.emailChangeSent}</p>}
+      {/* Already in the page when the text arrives, so a screen reader announces it (WCAG 4.1.3). */}
+      <div role="status">{sent && <p className="note">{t.emailChangeSent}</p>}</div>
     </form>
   );
 }

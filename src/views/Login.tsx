@@ -16,7 +16,7 @@ export default function Login() {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const errId = useId();
+  const errId = useId(), sentId = useId();
   const codeInput = useRef<HTMLInputElement>(null);
 
   // The email field disappears when the code step starts, so focus goes to the code field instead of the page.
@@ -46,12 +46,18 @@ export default function Login() {
         </label>
       ) : (
         <>
-          <p className="note" role="status">{tpl(t.codeSent, { email: step.email, n: OTP_LENGTH })}</p>
+          <p id={sentId} className="note" role="status">{tpl(t.codeSent, { email: step.email, n: OTP_LENGTH })}</p>
           <label className="field">
             <span className="legend">{tpl(t.codeLabel, { n: OTP_LENGTH })}</span>
-            <input ref={codeInput} type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={OTP_LENGTH} pattern={`[0-9]{${OTP_LENGTH}}`} value={code}
-              aria-invalid={error ? true : undefined} aria-describedby={error ? errId : undefined}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, OTP_LENGTH))} />
+            {/* No maxLength: the browser would cut a pasted "1234 5678" or "1234-5678" before the separators are removed below (WCAG 3.3.8). */}
+            <input ref={codeInput} type="text" inputMode="numeric" autoComplete="one-time-code" pattern={`[0-9]{${OTP_LENGTH}}`} value={code}
+              aria-invalid={error ? true : undefined} aria-describedby={error ? `${sentId} ${errId}` : sentId}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, OTP_LENGTH))}
+              onPaste={(e) => {
+                // A new code pasted over a full field replaces it, instead of being cut off at the old one.
+                const digits = e.clipboardData.getData("text").replace(/\D/g, "");
+                if (digits.length === OTP_LENGTH) { e.preventDefault(); setCode(digits); }
+              }} />
           </label>
         </>
       )}

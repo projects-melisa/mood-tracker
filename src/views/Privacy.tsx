@@ -18,7 +18,7 @@ export default function Privacy() {
         <button className="btn ghost small" onClick={goBack}>← {t.back}</button>
         <div className="seg small">
           {(["en", "id"] as Lang[]).map((l) => (
-            <button key={l} aria-pressed={lang === l} className={lang === l ? "on" : ""} onClick={() => setPrefs({ lang: l })}>
+            <button key={l} lang={l} aria-pressed={lang === l} className={lang === l ? "on" : ""} onClick={() => setPrefs({ lang: l })}>
               {l === "en" ? "English" : "Bahasa Indonesia"}
             </button>
           ))}

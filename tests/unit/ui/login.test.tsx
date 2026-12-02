@@ -39,7 +39,7 @@ describe("Login: email, then an 8-digit code", () => {
     const code = screen.getByRole("textbox", { name: codeLabel });
     expect(code).toHaveAttribute("autocomplete", "one-time-code");
     expect(code).toHaveAttribute("inputmode", "numeric");
-    expect(code).toHaveAttribute("maxlength", "8");
+    expect(code).not.toHaveAttribute("maxlength"); // a maxlength would cut a pasted "1234 5678" short (WCAG 3.3.8); onChange caps the digits instead
     expect(code).toHaveFocus(); // the email field is gone, so focus must not fall back to the page
   });
 
@@ -49,7 +49,8 @@ describe("Login: email, then an 8-digit code", () => {
     await user.type(email(), "ada@example.com");
     await user.click(sendCode());
     const code = await screen.findByRole("textbox", { name: codeLabel });
-    expect(code).toHaveAttribute("maxlength", String(OTP_LENGTH));
+    await user.type(code, "1".repeat(OTP_LENGTH + 3));
+    expect(code).toHaveValue("1".repeat(OTP_LENGTH)); // capped in onChange, not by a maxlength attribute (that would break pasting "1234 5678")
     expect(code).toHaveAttribute("pattern", `[0-9]{${OTP_LENGTH}}`);
     expect(OTP_LENGTH).toBe(8); // D19: if t06 changes the length, this fails on purpose and so do the texts below');
     for (const s of [stringsFor("en", "local"), stringsFor("id", "local")]) {

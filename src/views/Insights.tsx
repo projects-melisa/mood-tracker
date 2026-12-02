@@ -27,7 +27,7 @@ function TrendChart({ points, t, lang }: { points: { date: Date; avg: number | n
         {[1, 2, 3, 4, 5].map((v) => <line key={v} x1={P} x2={W - P} y1={y(v)} y2={y(v)} className="grid" />)}
         {segs.map((d, i) => <path key={i} d={d} className="line" />)}
         {points.map((p, i) => p.avg !== null && (
-          <circle key={i} cx={x(i)} cy={y(p.avg)} r={3.5} fill={moodOf(p.avg).color}>
+          <circle key={i} cx={x(i)} cy={y(p.avg)} r={3.5} fill={moodOf(p.avg).color} style={{ ["--c" as string]: moodOf(p.avg).color }}>
             <title>{`${p.date.toLocaleDateString(lang)}: ${p.avg.toFixed(1)}`}</title>
           </circle>
         ))}
@@ -95,7 +95,7 @@ export default function Insights() {
             const label = new Date(2024, 0, 7 + d).toLocaleDateString(lang, { weekday: "short" });
             return (
               <div key={d} className="bar-col" role="listitem" aria-label={tpl(t.weekdayBar, { day: label, avg: fmt(w.avg), count: countCheckins(t, w.n) })} title={`${label}: ${fmt(w.avg)} (${w.n})`}>
-                <div className="bar-track" aria-hidden="true"><div className="bar" style={{ height: w.n ? `${((w.avg - 1) / 4) * 100}%` : 0, background: w.n ? moodOf(w.avg).color : undefined }} /></div>
+                <div className="bar-track" aria-hidden="true"><div className="bar" style={{ height: w.n ? `${((w.avg - 1) / 4) * 100}%` : 0, background: w.n ? moodOf(w.avg).color : undefined, ["--c" as string]: w.n ? moodOf(w.avg).color : undefined, ...(w.n ? {} : { border: 0 }) }} /></div>
                 <span className="bar-label" aria-hidden="true">{label}</span>
               </div>
             );
