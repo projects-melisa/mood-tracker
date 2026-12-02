@@ -234,3 +234,14 @@ describe("Insights, short column", () => {
   });
 });
 
+describe("the check-in list on a wide window", () => {
+  it("gives a long note the width under the words and the buttons from 1280px, without a new DOM order", () => {
+    const r = rule(wide.body, ".entry")!;
+    expect(r).toMatch(/display:\s*grid/);
+    expect(r).toMatch(/gap:\s*0 12px/); // the row gap of the flex row (12px) would push the words down
+    expect(wide.body).toMatch(/\.entry-body\s*\{[^}]*display:\s*contents/);
+    expect(rule(wide.body, ".entry-note")).toMatch(/grid-column:\s*2\s*\/\s*-1/);
+    expect(plain).not.toMatch(/\.entry\s*\{[^}]*display:\s*grid/);
+  });
+});
+

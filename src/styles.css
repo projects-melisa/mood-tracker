@@ -539,6 +539,16 @@ html:has(.install-sheet) { scroll-padding-bottom: calc(env(safe-area-inset-botto
   /* Wrappers, not CSS columns: a column-count layout moves cards between columns whenever one grows (an opened sign-in form), and the reading order would change with it. */
   .col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 
+  /* A check-in row: face, words and buttons keep their places; the note drops to its own line under the words and runs under the buttons too,
+     so a long note is no longer a 230px column. The body is display: contents, so the DOM (and Tab and reading order) is untouched. */
+  .entry { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 0 12px; }
+  .entry-body { display: contents; }
+  .entry-face { grid-row: 1 / span 3; }
+  .entry-top { grid-column: 2; grid-row: 1; }
+  .entry-words { grid-column: 2; grid-row: 2; }
+  .entry-note { grid-column: 2 / -1; grid-row: 3; }
+  .entry-actions { grid-column: 3; grid-row: 1 / span 2; }
+
   /* Summary: the controls (Back, Print, period) in a 300px column, the sheet beside it. The sheet stops at 760px, which is about 85 characters of
      text, and the pair is centred. The sheet itself is untouched: print never sees these rules. */
   .summary-layout { display: grid; grid-template-columns: 300px minmax(0, 760px); column-gap: 24px; justify-content: center; align-items: start; }
