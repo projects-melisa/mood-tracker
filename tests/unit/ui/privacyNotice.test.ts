@@ -50,9 +50,35 @@ describe.each(["en", "id"] as const)("privacy notice (%s) matches the behaviour"
     expect(section).not.toMatch(lang === "en" ? /with a link sent to your email/ : /lewat tautan yang dikirim/);
   });
 
+  it("states the same deadlines in both languages (V-3)", () => {
+    const section = text.split(/^## /m).find((s) => /^(Your rights|Hak-hakmu)\n/.test(s))!;
+    expect(section).toContain(lang === "en"
+      ? "We act on requests to access, correct, restrict or stop processing within **3 x 24 hours** (the Indonesian legal deadline), and answer any other request within one month at the latest."
+      : "Permintaan akses, perbaikan, pembatasan, atau penghentian pemrosesan kami jalankan paling lambat **3 x 24 jam** (tenggat UU PDP), dan permintaan lain kami jawab paling lambat satu bulan.");
+    expect(section).not.toMatch(/We aim to respond/);
+  });
+
+  it("names both breach deadlines and both authorities in both languages (V-4)", () => {
+    const section = text.split(/^## /m).find((s) => /^(Security|Keamanan)\n/.test(s))!;
+    expect(section).toMatch(lang === "en" ? /tell you and the Indonesian data protection authority in writing within 3 x 24 hours \(UU PDP Art\. 46\), and the EU authority within 72 hours where required \(GDPR Art\. 33\)/
+      : /memberitahumu dan lembaga PDP secara tertulis paling lambat 3 x 24 jam \(UU PDP Pasal 46\), serta otoritas di Uni Eropa dalam 72 jam bila diwajibkan \(GDPR Pasal 33\)/);
+    expect(section).not.toMatch(/dan lembaga bila diwajibkan/);
+  });
+
+  it("says the email provider sends the sign-in code and link (V-5)", () => {
+    expect(text).toMatch(lang === "en" ? /\| Sends your sign-in emails \|/ : /\| Mengirim email untuk masuk \(kode dan tautan\) \|/);
+    expect(text).not.toContain("Mengirim email tautan masuk");
+  });
+
+  it("says an unfinished sign-up is deleted after 7 days (V-6)", () => {
+    expect(text).toContain(lang === "en"
+      ? "- **Unfinished sign-ups:** if you ask for a code but never sign in, your email address is deleted after 7 days."
+      : "- **Pendaftaran yang tidak selesai:** kalau kamu meminta kode tetapi tidak pernah masuk, alamat emailmu dihapus setelah 7 hari.");
+  });
+
   it("explains how long the consent record is kept (P-8)", () => {
     const section = text.split(/^## /m).find((s) => /^(How long we keep it|Berapa lama kami menyimpannya)\n/.test(s))!;
     expect(section).toMatch(lang === "en" ? /\*\*Consent record:\*\* kept while your account exists, including after you withdraw consent/ : /\*\*Catatan persetujuan:\*\* disimpan selama akunmu ada, termasuk setelah kamu menarik persetujuan/);
-    expect(lines(section).filter((l) => l.startsWith("- ")).length).toBe(6);
+    expect(lines(section).filter((l) => l.startsWith("- ")).length).toBe(7);
   });
 });

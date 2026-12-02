@@ -55,6 +55,7 @@ Each provider may only use your data to run Rasa for us, under a data processing
 
 - **Check-ins and tags:** until you delete them, withdraw consent, or delete your account. When you delete a check-in, its content is erased immediately, and a small deletion marker (no content) used for syncing is removed within 30 days.
 - **Inactive accounts:** if there has been no sign-in or sync on your account for 24 months, we delete it automatically, with all its data. Signing in or syncing once resets the clock.
+- **Unfinished sign-ups:** if you ask for a code but never sign in, your email address is deleted after 7 days.
 - **Push subscriptions:** until you turn reminders off, sign out on that device, or the browser reports the subscription as expired.
 - **Hosting logs:** Supabase up to 1 day, Vercel up to 1 hour.
 - **Backups:** deleted data can remain in database backups for up to 7 days, then disappears.
@@ -68,7 +69,7 @@ You can, at any time:
 - **Correct it.** Edit any check-in, or change your email.
 - **Withdraw consent.** Settings → "Stop syncing and delete my mood data from the server". Rasa keeps working on your device.
 - **Delete your account.** Settings → Delete account. This erases your account and everything linked to it from our server and clears Rasa from this device.
-- **Ask us** to restrict processing, explain anything in this notice, or handle a request the app can't. Write to [PRIVACY_EMAIL]. We aim to respond within **3 x 24 hours** (the Indonesian legal deadline), and never later than one month.
+- **Ask us** to restrict processing, explain anything in this notice, or handle a request the app can't. Write to [PRIVACY_EMAIL]. We act on requests to access, correct, restrict or stop processing within **3 x 24 hours** (the Indonesian legal deadline), and answer any other request within one month at the latest.
 - **Complain** to a data protection authority: in the EU, the authority where you live; in Indonesia, the personal data protection authority (lembaga PDP) once it is established.
 
 ## Age
@@ -77,7 +78,7 @@ You must be at least 18 to create an account and sync. Without an account, none 
 
 ## Security
 
-Data travels encrypted (HTTPS). Database access rules allow each account to reach only its own rows. Secret keys stay on the server. Access by our team is limited and protected with two-factor sign-in. If a breach affects your data, we will tell you, and the authorities where required, within the legal deadlines (3 x 24 hours under UU PDP Art. 46; 72 hours to the EU authority under GDPR Art. 33).
+Data travels encrypted (HTTPS). Database access rules allow each account to reach only its own rows. Secret keys stay on the server. Access by our team is limited and protected with two-factor sign-in. If a breach affects your data, we will tell you and the Indonesian data protection authority in writing within 3 x 24 hours (UU PDP Art. 46), and the EU authority within 72 hours where required (GDPR Art. 33).
 
 ## Not a medical device
 

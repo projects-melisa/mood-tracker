@@ -47,7 +47,7 @@ Pengingat hanya bisa jalan kalau sinkron aktif, karena jam pengingatmu disimpan 
 |---|---|---|
 | Supabase | Database, login, backup | Database di **Singapura**. Log disimpan di Uni Eropa. Dukungan dari Amerika Serikat |
 | Vercel | Hosting aplikasi dan layanan pengingat | Berkas aplikasi dari jaringan global Vercel; fungsi pengingat dan akun berjalan di Singapura. Vercel, Inc. berkedudukan di Amerika Serikat |
-| [EMAIL_PROVIDER] | Mengirim email tautan masuk | [EMAIL_PROVIDER_COUNTRY] |
+| [EMAIL_PROVIDER] | Mengirim email untuk masuk (kode dan tautan) | [EMAIL_PROVIDER_COUNTRY] |
 
 Setiap penyedia hanya boleh memakai datamu untuk menjalankan Rasa atas nama kami, berdasarkan perjanjian pemrosesan data. Sebagian negara tersebut belum ditetapkan memiliki pelindungan data yang setara dengan Indonesia atau Uni Eropa. Untuk transfer itu kami memakai pelindungan kontraktual yang mengikat (UU PDP Pasal 56 ayat (3); Klausul Kontrak Standar UE, GDPR Pasal 46). Dengan menyetujui layar persetujuan, kamu juga menyetujui transfer ini (UU PDP Pasal 56 ayat (4)).
 
@@ -55,6 +55,7 @@ Setiap penyedia hanya boleh memakai datamu untuk menjalankan Rasa atas nama kami
 
 - **Check-in dan tag:** sampai kamu menghapusnya, menarik persetujuan, atau menghapus akun. Saat kamu menghapus check-in, isinya langsung terhapus. Penanda penghapusan kecil (tanpa isi) yang dipakai untuk sinkron dihapus dalam 30 hari.
 - **Akun tidak aktif:** kalau akunmu tidak dipakai masuk atau sinkron selama 24 bulan, kami menghapusnya otomatis beserta semua datanya. Sekali masuk atau sinkron sudah cukup untuk mengulang hitungannya.
+- **Pendaftaran yang tidak selesai:** kalau kamu meminta kode tetapi tidak pernah masuk, alamat emailmu dihapus setelah 7 hari.
 - **Langganan push:** sampai kamu mematikan pengingat, keluar di perangkat itu, atau browser melaporkan langganannya kedaluwarsa.
 - **Log hosting:** Supabase paling lama 1 hari, Vercel paling lama 1 jam.
 - **Backup:** data yang sudah dihapus bisa tersisa di backup database paling lama 7 hari, lalu hilang.
@@ -68,7 +69,7 @@ Kapan saja kamu bisa:
 - **Memperbaikinya.** Ubah check-in mana pun, atau ganti email.
 - **Menarik persetujuan.** Pengaturan → "Berhenti sinkron dan hapus data mood saya dari server". Rasa tetap jalan di perangkatmu.
 - **Menghapus akun.** Pengaturan → Hapus akun. Akun dan semua data terkait dihapus dari server kami, dan data Rasa di perangkat ini dibersihkan.
-- **Menghubungi kami** untuk membatasi pemrosesan, menanyakan isi pemberitahuan ini, atau permintaan yang tidak bisa dilakukan di aplikasi. Kirim email ke [PRIVACY_EMAIL]. Kami menanggapi paling lambat **3 x 24 jam**.
+- **Menghubungi kami** untuk membatasi pemrosesan, menanyakan isi pemberitahuan ini, atau permintaan yang tidak bisa dilakukan di aplikasi. Kirim email ke [PRIVACY_EMAIL]. Permintaan akses, perbaikan, pembatasan, atau penghentian pemrosesan kami jalankan paling lambat **3 x 24 jam** (tenggat UU PDP), dan permintaan lain kami jawab paling lambat satu bulan.
 - **Mengadu** ke otoritas pelindungan data: di Indonesia, lembaga pelindungan data pribadi setelah terbentuk; di Uni Eropa, otoritas di negara tempat tinggalmu.
 
 ## Usia
@@ -77,7 +78,7 @@ Kamu harus berusia minimal 18 tahun untuk membuat akun dan memakai sinkron. Tanp
 
 ## Keamanan
 
-Data dikirim terenkripsi (HTTPS). Aturan akses database membuat setiap akun hanya bisa menjangkau barisnya sendiri. Kunci rahasia hanya ada di server. Akses tim kami dibatasi dan dilindungi login dua langkah. Bila terjadi kegagalan pelindungan yang mengenai datamu, kami memberitahumu secara tertulis, dan lembaga bila diwajibkan, paling lambat 3 x 24 jam (UU PDP Pasal 46).
+Data dikirim terenkripsi (HTTPS). Aturan akses database membuat setiap akun hanya bisa menjangkau barisnya sendiri. Kunci rahasia hanya ada di server. Akses tim kami dibatasi dan dilindungi login dua langkah. Bila terjadi kegagalan pelindungan yang mengenai datamu, kami memberitahumu dan lembaga PDP secara tertulis paling lambat 3 x 24 jam (UU PDP Pasal 46), serta otoritas di Uni Eropa dalam 72 jam bila diwajibkan (GDPR Pasal 33).
 
 ## Bukan alat medis
 
