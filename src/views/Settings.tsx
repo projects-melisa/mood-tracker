@@ -87,100 +87,106 @@ export default function Settings() {
     <>
       <header className="head"><h1>{t.settings}</h1></header>
 
-      <Account />
+      {/* Two stacks, so that from 1280px CSS can show them side by side without moving a card between columns when one grows
+          (an opened sign-in form, an error). Below that the wrappers draw nothing and the cards read top to bottom as before. */}
+      <div className="col">
+        <Account />
 
-      <section className="card">
-        <h2>{t.reminders}</h2>
-        <p className="hint">{t.remindersHint}</p>
-        <div className="times">
-          {prefs.reminderTimes.map((time, i) => (
-            <div key={i} className="time">
-              <input type="time" value={time} aria-label={`${t.reminders} ${i + 1}`} onChange={(e) => e.target.value && setTime(i, e.target.value)} />
-              {prefs.reminderTimes.length > 1 && (
-                <button className="icon-btn" aria-label={`${t.remove} ${time}`} onClick={() => setPrefs({ reminderTimes: prefs.reminderTimes.filter((_, j) => j !== i) })}><Icon name="close" /></button>
-              )}
-            </div>
-          ))}
-          {prefs.reminderTimes.length < 6 && (
-            <button className="btn ghost small with-icon" onClick={() => setPrefs({ reminderTimes: [...prefs.reminderTimes, "12:30"] })}><Icon name="plus" />{t.addTime}</button>
-          )}
-        </div>
-        <label className="check">
-          <input type="checkbox" checked={prefs.skipIfLogged} onChange={(e) => setPrefs({ skipIfLogged: e.target.checked })} />
-          <span>{t.skipIfLogged}</span>
-        </label>
-        <div className="actions start">
-          {push === "on" ? (
+        <section className="card">
+          <h2>{t.reminders}</h2>
+          <p className="hint">{t.remindersHint}</p>
+          <div className="times">
+            {prefs.reminderTimes.map((time, i) => (
+              <div key={i} className="time">
+                <input type="time" value={time} aria-label={`${t.reminders} ${i + 1}`} onChange={(e) => e.target.value && setTime(i, e.target.value)} />
+                {prefs.reminderTimes.length > 1 && (
+                  <button className="icon-btn" aria-label={`${t.remove} ${time}`} onClick={() => setPrefs({ reminderTimes: prefs.reminderTimes.filter((_, j) => j !== i) })}><Icon name="close" /></button>
+                )}
+              </div>
+            ))}
+            {prefs.reminderTimes.length < 6 && (
+              <button className="btn ghost small with-icon" onClick={() => setPrefs({ reminderTimes: [...prefs.reminderTimes, "12:30"] })}><Icon name="plus" />{t.addTime}</button>
+            )}
+          </div>
+          <label className="check">
+            <input type="checkbox" checked={prefs.skipIfLogged} onChange={(e) => setPrefs({ skipIfLogged: e.target.checked })} />
+            <span>{t.skipIfLogged}</span>
+          </label>
+          <div className="actions start">
+            {push === "on" ? (
+              <>
+                <button className="btn ghost" disabled={busy} onClick={() => void turnOff()}>{t.disable}</button>
+                <button className="btn" disabled={busy} onClick={() => void sendTest()}>{t.test}</button>
+              </>
+            ) : push === "off" ? (
+              <button className="btn primary" disabled={busy} onClick={() => void turnOn()}>{t.enable}</button>
+            ) : null}
+          </div>
+          {push === "unsupported" && <p className="note">{t.pushUnsupported}</p>}
+          {push === "ios-needs-install" && <p className="note">{t.pushIosInstall}</p>}
+          {push === "needs-account" && <p className="note">{t.pushNeedsAccount}</p>}
+          {push === "denied" && <p className="note">{t.pushDenied}</p>}
+          {/* Status regions are in the page before their text appears, so it is announced (WCAG 4.1.3). */}
+          <div role="status">{reminderMsg && <p className="note">{reminderMsg}</p>}</div>
+          {reminderError && <p className="form-error" role="alert">{reminderError}</p>}
+        </section>
+      </div>
+
+      <div className="col">
+        <section className="card">
+          <h2>{t.install}</h2>
+          {installed ? <p className="muted with-icon"><Icon name="check" />{t.installed}</p> : (
             <>
-              <button className="btn ghost" disabled={busy} onClick={() => void turnOff()}>{t.disable}</button>
-              <button className="btn" disabled={busy} onClick={() => void sendTest()}>{t.test}</button>
+              <p className="hint">{t.installHint}</p>
+              {canInstall ? (
+                <button className="btn primary" onClick={() => void showInstall()}>{t.install}</button>
+              ) : ios ? <p className="note">{t.installIos}</p> : null}
             </>
-          ) : push === "off" ? (
-            <button className="btn primary" disabled={busy} onClick={() => void turnOn()}>{t.enable}</button>
-          ) : null}
-        </div>
-        {push === "unsupported" && <p className="note">{t.pushUnsupported}</p>}
-        {push === "ios-needs-install" && <p className="note">{t.pushIosInstall}</p>}
-        {push === "needs-account" && <p className="note">{t.pushNeedsAccount}</p>}
-        {push === "denied" && <p className="note">{t.pushDenied}</p>}
-        {/* Status regions are in the page before their text appears, so it is announced (WCAG 4.1.3). */}
-        <div role="status">{reminderMsg && <p className="note">{reminderMsg}</p>}</div>
-        {reminderError && <p className="form-error" role="alert">{reminderError}</p>}
-      </section>
+          )}
+        </section>
 
-      <section className="card">
-        <h2>{t.install}</h2>
-        {installed ? <p className="muted with-icon"><Icon name="check" />{t.installed}</p> : (
-          <>
-            <p className="hint">{t.installHint}</p>
-            {canInstall ? (
-              <button className="btn primary" onClick={() => void showInstall()}>{t.install}</button>
-            ) : ios ? <p className="note">{t.installIos}</p> : null}
-          </>
-        )}
-      </section>
+        <section className="card">
+          <h2>{t.theme}</h2>
+          <div className="seg">
+            {(["auto", "light", "dark"] as const).map((th) => (
+              <button key={th} aria-pressed={prefs.theme === th} className={prefs.theme === th ? "on" : ""} onClick={() => setPrefs({ theme: th })}>
+                {{ auto: t.themeAuto, light: t.themeLight, dark: t.themeDark }[th]}
+              </button>
+            ))}
+          </div>
+        </section>
 
-      <section className="card">
-        <h2>{t.theme}</h2>
-        <div className="seg">
-          {(["auto", "light", "dark"] as const).map((th) => (
-            <button key={th} aria-pressed={prefs.theme === th} className={prefs.theme === th ? "on" : ""} onClick={() => setPrefs({ theme: th })}>
-              {{ auto: t.themeAuto, light: t.themeLight, dark: t.themeDark }[th]}
-            </button>
-          ))}
-        </div>
-      </section>
+        <section className="card">
+          <h2>{t.tags}</h2>
+          <div className="chips">
+            {prefs.tags.map((tag) => (
+              <span key={tag.id} className="chip static">
+                {tag.icon} {word(tag.label)}
+                <button className="chip-x" aria-label={`${t.remove} ${word(tag.label)}`} onClick={() => setPrefs({ tags: prefs.tags.filter((x) => x.id !== tag.id) })}><Icon name="close" /></button>
+              </span>
+            ))}
+          </div>
+          <form className="inline-form" onSubmit={(e) => { e.preventDefault(); addTag(); }}>
+            <input value={newTag} maxLength={30} placeholder={t.tagPlaceholder} aria-label={t.addTag} onChange={(e) => setNewTag(e.target.value)} />
+            <button className="btn" type="submit">{t.addTag}</button>
+          </form>
+        </section>
 
-      <section className="card">
-        <h2>{t.tags}</h2>
-        <div className="chips">
-          {prefs.tags.map((tag) => (
-            <span key={tag.id} className="chip static">
-              {tag.icon} {word(tag.label)}
-              <button className="chip-x" aria-label={`${t.remove} ${word(tag.label)}`} onClick={() => setPrefs({ tags: prefs.tags.filter((x) => x.id !== tag.id) })}><Icon name="close" /></button>
-            </span>
-          ))}
-        </div>
-        <form className="inline-form" onSubmit={(e) => { e.preventDefault(); addTag(); }}>
-          <input value={newTag} maxLength={30} placeholder={t.tagPlaceholder} aria-label={t.addTag} onChange={(e) => setNewTag(e.target.value)} />
-          <button className="btn" type="submit">{t.addTag}</button>
-        </form>
-      </section>
-
-      <section className="card">
-        <h2>{t.data}</h2>
-        <p className="hint">{t.dataHint}</p>
-        <p className="hint">{entries.length} {t.entries}</p>
-        <div className="actions start wrap">
-          <button className="btn" onClick={() => void exportAs("json")}>{t.exportJson}</button>
-          <button className="btn" onClick={() => void exportAs("csv")}>{t.exportCsv}</button>
-          <button className="btn" onClick={() => file.current?.click()}>{t.importJson}</button>
-          <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void importJson(f); e.target.value = ""; }} />
-          <button className="btn danger" onClick={() => setWiping(true)}>{t.deleteAll}</button>
-        </div>
-        <div role="status">{dataMsg && <p className="note">{dataMsg}</p>}</div>
-        {dataError && <p className="form-error" role="alert">{dataError}</p>}
-      </section>
+        <section className="card">
+          <h2>{t.data}</h2>
+          <p className="hint">{t.dataHint}</p>
+          <p className="hint">{entries.length} {t.entries}</p>
+          <div className="actions start wrap">
+            <button className="btn" onClick={() => void exportAs("json")}>{t.exportJson}</button>
+            <button className="btn" onClick={() => void exportAs("csv")}>{t.exportCsv}</button>
+            <button className="btn" onClick={() => file.current?.click()}>{t.importJson}</button>
+            <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void importJson(f); e.target.value = ""; }} />
+            <button className="btn danger" onClick={() => setWiping(true)}>{t.deleteAll}</button>
+          </div>
+          <div role="status">{dataMsg && <p className="note">{dataMsg}</p>}</div>
+          {dataError && <p className="form-error" role="alert">{dataError}</p>}
+        </section>
+      </div>
 
       <p className="about">{t.about}</p>
       <p className="about"><PrivacyLink /></p>

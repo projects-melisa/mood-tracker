@@ -79,3 +79,17 @@ describe("Insights", () => {
     expect(tablet.body).toMatch(/main\[data-screen="insights"\] > \.card:nth-child\(2\):last-child\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/);
   });
 });
+
+describe("Settings", () => {
+  it("is two equal columns from 1280, each column a stack of cards", () => {
+    expect(rule(wide.body, 'main[data-screen="settings"]')).toMatch(/grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
+    const col = rule(wide.body, ".col")!;
+    expect(col).toMatch(/display:\s*flex/);
+    expect(col).toMatch(/flex-direction:\s*column/);
+    expect(col).toMatch(/min-width:\s*0/);
+  });
+
+  it("puts the heading and the two footnotes across both columns", () => {
+    expect(wide.body).toMatch(/main\[data-screen="settings"\] > \.head, main\[data-screen="settings"\] > \.about\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/);
+  });
+});

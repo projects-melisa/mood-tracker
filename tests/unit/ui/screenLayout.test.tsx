@@ -1,0 +1,39 @@
+// The screens that gained a wrapper so CSS can lay them out in columns without moving anything in the DOM.
+// Below 1280px the wrappers are display: contents (screenCss.test.ts), so the order asserted here is also what a phone and a screen reader get.
+import { within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import Settings from "../../../src/views/Settings";
+import { fake } from "./fakeLib";
+import { renderWithStore, t } from "./render";
+
+vi.mock("../../../src/lib/data", async () => (await import("./fakeLib")).dataModule());
+vi.mock("../../../src/lib/prefs", async () => (await import("./fakeLib")).prefsModule());
+vi.mock("../../../src/lib/auth", async () => (await import("./fakeLib")).authModule());
+vi.mock("../../../src/lib/sync", async () => (await import("./fakeLib")).syncModule());
+vi.mock("../../../src/lib/push", async () => (await import("./fakeLib")).pushModule());
+
+beforeEach(() => fake.reset());
+
+describe("Settings columns", () => {
+  it("has two column wrappers directly under the page: heading first, footnotes last, in the order they are read", () => {
+    const { container } = renderWithStore(<Settings />);
+    const parts = [...container.children].map((el) => el.className || el.tagName.toLowerCase());
+    expect(parts).toEqual(["head", "col", "col", "about", "about"]);
+  });
+
+  it("keeps Account and Reminders in the first column, and Install, Theme, Activities and Data in the second", () => {
+    const { container } = renderWithStore(<Settings />);
+    const [left, right] = [...container.querySelectorAll<HTMLElement>(":scope > .col")];
+    for (const name of [t.reminders]) expect(within(left).getByRole("heading", { name })).toBeInTheDocument();
+    for (const name of [t.install, t.theme, t.tags, t.data]) expect(within(right).getByRole("heading", { name })).toBeInTheDocument();
+    expect(within(left).queryByRole("heading", { name: t.data })).toBeNull();
+    // The account card comes first of all, before Reminders.
+    const first = left.firstElementChild!;
+    expect(first.compareDocumentPosition(within(left).getByRole("heading", { name: t.reminders })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("has every card in a column and none loose between the heading and the footnotes", () => {
+    const { container } = renderWithStore(<Settings />);
+    expect(container.querySelectorAll(":scope > .card, :scope > section")).toHaveLength(0);
+  });
+});

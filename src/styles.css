@@ -404,6 +404,8 @@ input[type="time"] { width: auto; }
    below 1024px the rail disappears into its parent, so the top bar and the fixed tab bar look exactly as before. */
 .rail { display: contents; }
 .brand { display: none; }
+/* Column wrappers (Settings, Summary): they draw nothing until a wide window turns them into columns. */
+.col, .summary-layout { display: contents; }
 .skip-link {
   position: fixed; z-index: 200; left: 8px; top: 8px; transform: translateY(-200%);
   padding: 10px 16px; border-radius: 12px; font-size: 14px; font-weight: 600; text-decoration: none;
@@ -496,5 +498,9 @@ input[type="time"] { width: auto; }
   main[data-screen="today"] > .card { align-self: start; }
   /* The page itself is wider only where there are two columns to fill; reading screens (Privacy, Consent) keep their narrow column. */
   main[data-screen="history"] { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
-  main[data-screen="today"], main[data-screen="history"], main[data-screen="insights"] { max-width: 1280px; }
+  main[data-screen="settings"] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; row-gap: 14px; align-content: start; }
+  main[data-screen="settings"] > .head, main[data-screen="settings"] > .about { grid-column: 1 / -1; }
+  /* Wrappers, not CSS columns: a column-count layout moves cards between columns whenever one grows (an opened sign-in form), and the reading order would change with it. */
+  .col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  main[data-screen="today"], main[data-screen="history"], main[data-screen="insights"], main[data-screen="settings"] { max-width: 1280px; }
 }
