@@ -210,6 +210,64 @@ describe("authentication", () => {
       expect((await post(call, good)).status).toBe(401);
     });
 
+    // t08 R2-1: a failed FIRST fetch must not lock everybody out for a minute, and must not look like a bad token.
+    it("when the first JWKS fetch fails: 503 (not 401) meanwhile, a retry after 5 s, then 200", async () => {
+      let calls = 0;
+      const { call, db, state } = setup({
+        fetchJwks: async () => {
+          if (++calls === 1) throw new Error("auth server unreachable");
+          return { keys: [{ kid: "real", kty: "EC", alg: "ES256" }] } as never;
+        },
+      });
+      const good = jwt({ alg: "ES256", kid: "real" });
+      db.signIn(good);
+      const at = async (seconds: number) => {
+        state.clock = new Date(Date.parse("2026-12-02T10:00:00.000Z") + seconds * 1000);
+        return post(call, good);
+      };
+      const first = await at(0);
+      expect(first.status).toBe(503);
+      expect(await code(first)).toBe("internal");
+      expect((await at(1)).status).toBe(503);
+      expect((await at(4)).status).toBe(503);
+      expect(calls).toBe(1);
+      expect((await at(6)).status).toBe(200);
+      expect(calls).toBe(2);
+      expect((await at(7)).status).toBe(200);
+    });
+
+    it("keeps answering 503 while the JWKS endpoint stays down, retrying at most every 5 s", async () => {
+      let calls = 0;
+      const { call, state } = setup({ fetchJwks: async () => { calls++; throw new Error("down"); } });
+      const token = jwt({ alg: "ES256", kid: "real" });
+      for (let t = 0; t < 30; t++) {
+        state.clock = new Date(Date.parse("2026-12-02T10:00:00.000Z") + t * 1000);
+        expect((await post(call, token)).status).toBe(503);
+      }
+      expect(calls).toBe(6);
+    });
+
+    it("two simultaneous requests on a cold instance share one JWKS fetch (t08 N1)", async () => {
+      let calls = 0;
+      let release!: () => void;
+      const gate = new Promise<void>((r) => { release = r; });
+      const { call, db } = setup({
+        fetchJwks: async () => {
+          calls++;
+          await gate;
+          return { keys: [{ kid: "real", kty: "EC", alg: "ES256" }] } as never;
+        },
+      });
+      const good = jwt({ alg: "ES256", kid: "real" });
+      db.signIn(good);
+      const both = Promise.all([post(call, good), post(call, good)]);
+      await new Promise((r) => setTimeout(r, 20));
+      release();
+      const [a, b] = await both;
+      expect([a.status, b.status]).toEqual([200, 200]);
+      expect(calls).toBe(1);
+    });
+
     it("keeps serving from the cache when a refresh fails", async () => {
       let calls = 0;
       const { call, db, state } = setup({
@@ -224,6 +282,36 @@ describe("authentication", () => {
       state.clock = new Date(state.clock.getTime() + 700_000);
       expect((await post(call, good)).status).toBe(200);
       expect(calls).toBe(2);
+    });
+
+    // appsec L1: a revoked key must not stay trusted for as long as the Auth server is unreachable.
+    it("drops the cached keys after 2x TTL without a successful refresh: 503, then recovery", async () => {
+      let calls = 0;
+      let down = false;
+      const { call, db, state } = setup({
+        fetchJwks: async () => {
+          calls++;
+          if (down) throw new Error("jwks endpoint down");
+          return { keys: [{ kid: "real", kty: "EC", alg: "ES256" }] } as never;
+        },
+      });
+      const good = jwt({ alg: "ES256", kid: "real" });
+      db.signIn(good);
+      const t0 = state.clock.getTime();
+      expect((await post(call, good)).status).toBe(200);
+      down = true;
+      for (const min of [11, 15, 19.9]) { // past the TTL but within 2x TTL: still served from the cache
+        state.clock = new Date(t0 + min * 60_000);
+        expect((await post(call, good)).status).toBe(200);
+      }
+      state.clock = new Date(t0 + 20.1 * 60_000);
+      const dropped = await post(call, good);
+      expect(dropped.status).toBe(503);
+      expect(await code(dropped)).toBe("internal");
+      down = false;
+      state.clock = new Date(t0 + 20.2 * 60_000);
+      expect((await post(call, good)).status).toBe(200);
+      expect(calls).toBeGreaterThan(2);
     });
   });
 

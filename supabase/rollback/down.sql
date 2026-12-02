@@ -1,4 +1,4 @@
--- Rollback for supabase/migrations/20261203*.sql (0100-0400, round 1: 0500-0502, round 2: 0503). DESTRUCTIVE: drops every Rasa table and all data in them.
+-- Rollback for supabase/migrations/20261203*.sql (0100-0400, round 1: 0500-0502, round 2: 0503, round 3: 0504). DESTRUCTIVE: drops every Rasa table and all data in them.
 -- Run by hand in the SQL editor, only before there is production data. After launch, fix forward with a new migration.
 -- It does not remove auth users, the Vault secrets, or the extensions (other things may use them).
 
@@ -9,6 +9,8 @@ begin
 end $$;
 
 drop function if exists private.invoke_reminders();
+drop function if exists public.global_quota_usage();
+drop function if exists public.set_global_quota_limit(bigint);
 drop function if exists public.purge_old();
 drop function if exists private.purge_old_at(timestamptz);
 drop function if exists public.claim_push_test(uuid, text, timestamptz);
@@ -36,6 +38,8 @@ drop table if exists public.entries;
 drop table if exists private.push_test_state;
 drop table if exists private.sync_rate;
 drop table if exists private.entry_quota;
+drop table if exists private.settings;
+drop function if exists private.global_quota_limit();
 drop function if exists private.entries_quota_upd();
 drop function if exists private.entries_quota_del();
 drop function if exists private.entry_bytes(text, text[], text[]);
@@ -61,4 +65,4 @@ alter default privileges in schema public grant all on sequences to anon, authen
 alter default privileges for role postgres grant execute on functions to public;
 
 delete from supabase_migrations.schema_migrations where version in ('20261203000100', '20261203000200', '20261203000300', '20261203000400',
-                                                          '20261203000500', '20261203000501', '20261203000502', '20261203000503');
+                                                          '20261203000500', '20261203000501', '20261203000502', '20261203000503', '20261203000504');

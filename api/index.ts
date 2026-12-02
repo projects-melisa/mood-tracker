@@ -86,6 +86,12 @@ const JWT_ALGS = new Set(["ES256", "RS256"]);
 // and cannot lock anybody out.
 export const JWKS_REFRESH_MIN_MS = 60_000;
 export const JWKS_TTL_MS = 600_000;
+// While the instance has no keys at all (the first fetch failed), it may try again after this short pause instead of the
+// full minute, and answers 503 meanwhile: the Auth server being unreachable is not the user's token being wrong.
+export const JWKS_RETRY_MS = 5_000;
+// Keys that could not be refreshed for twice the TTL are dropped (fail closed, appsec L1): a revoked key must not stay
+// trusted for as long as the Auth server is unreachable. Requests then get the same 503 as a cold instance without keys.
+export const JWKS_MAX_AGE_MS = 2 * JWKS_TTL_MS;
 
 function jwtHeader(token: string): { alg: unknown; kid: string } | null {
   const parts = token.split(".");
@@ -132,7 +138,8 @@ export function createApp(deps: ApiDeps): Hono {
   const smallBody = bodyLimit({ maxSize: 1024, onError: (c) => err(c, "payload_too_large") });
 
   let jwks: Jwks | null = null;
-  let jwksFetchedAt = 0;
+  let jwksFetchedAt = 0; // last attempt, successful or not
+  let jwksOkAt = 0; // last successful fetch
   let jwksInflight: Promise<void> | null = null;
 
   // One fetch at a time, shared by every request waiting for it. A failed fetch keeps whatever is cached.
@@ -141,7 +148,10 @@ export function createApp(deps: ApiDeps): Hono {
       jwksFetchedAt = deps.now().getTime();
       try {
         const fresh = await deps.fetchJwks();
-        if (Array.isArray(fresh?.keys) && fresh.keys.length > 0) jwks = fresh;
+        if (Array.isArray(fresh?.keys) && fresh.keys.length > 0) {
+          jwks = fresh;
+          jwksOkAt = deps.now().getTime();
+        }
       } catch { /* keep the cached keys */ } finally {
         jwksInflight = null;
       }
@@ -149,14 +159,23 @@ export function createApp(deps: ApiDeps): Hono {
     return jwksInflight;
   }
 
-  async function keyFor(kid: string): Promise<Jwks | null> {
+  async function keyFor(kid: string): Promise<Jwks | null | "unavailable"> {
     const age = () => deps.now().getTime() - jwksFetchedAt;
-    if (jwks === null && jwksFetchedAt === 0) await refreshJwks();
-    else if (jwks !== null && age() > JWKS_TTL_MS) await refreshJwks();
-    if (jwks?.keys.some((k) => k.kid === kid)) return jwks;
+    if (jwksInflight) await jwksInflight; // a fetch is already running: wait for it instead of starting another
+    if (jwks !== null && deps.now().getTime() - jwksOkAt > JWKS_MAX_AGE_MS) jwks = null;
+    let keys = jwks as Jwks | null;
+    if (keys === null) {
+      if (jwksFetchedAt === 0 || age() >= JWKS_RETRY_MS) await refreshJwks();
+      keys = jwks as Jwks | null;
+      return keys === null ? "unavailable" : keys.keys.some((k) => k.kid === kid) ? keys : null;
+    }
+    if (deps.now().getTime() - jwksOkAt > JWKS_TTL_MS && age() >= JWKS_RETRY_MS) await refreshJwks();
+    keys = jwks as Jwks | null;
+    if (keys?.keys.some((k) => k.kid === kid)) return keys;
     if (age() >= JWKS_REFRESH_MIN_MS) {
       await refreshJwks();
-      if (jwks?.keys.some((k) => k.kid === kid)) return jwks;
+      keys = jwks as Jwks | null;
+      if (keys?.keys.some((k) => k.kid === kid)) return keys;
     }
     return null;
   }
@@ -172,6 +191,9 @@ export function createApp(deps: ApiDeps): Hono {
       const header = jwtHeader(token);
       if (!header || typeof header.alg !== "string" || !JWT_ALGS.has(header.alg) || header.kid === "") return err(c, "unauthorized");
       const known = await keyFor(header.kid);
+      // No keys at all: the Auth server could not be reached. 503 with the existing `internal` code, not a 401, so a
+      // client does not ask a signed-in user to sign in again.
+      if (known === "unavailable") return c.json({ error: { code: "internal" } } satisfies ApiError, 503);
       if (!known) return err(c, "unauthorized");
       keys = known;
     }

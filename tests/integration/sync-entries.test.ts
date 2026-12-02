@@ -371,11 +371,77 @@ describe.skipIf(!process.env.RASA_IT)("sync_entries (ARCHITECTURE §1.6, §2.4)"
       expect(big.error?.code).toBe("54000");
       expect(big.error?.message).toBe("entry_quota");
       expect(big.error?.hint).toBe("bytes");
-      expect((await sync([entry()], b)).error).toBeNull();
+      const small = entry();
+      expect((await sync([small], b)).error).toBeNull();
+
+      // appsec I5: an edit that grows a live row near the limit is refused, one that shrinks a row passes.
+      const grow = await sync([{ ...small, note: heavy, client_updated_at: new Date().toISOString() }], b);
+      expect(grow.error?.code).toBe("54000");
+      expect(grow.error?.hint).toBe("bytes");
+      const shrink = await sync([{ id: rows[2].id, ts: stamp, mood: 3, energy: 2, emotions: [], tags: [], note: "", client_updated_at: new Date().toISOString() }], b);
+      expect(shrink.error).toBeNull();
 
       const swap = await sync([entry({ note: heavy }), { id: rows[0].id, deleted_at: stamp, client_updated_at: new Date().toISOString() }, { id: rows[1].id, deleted_at: stamp, client_updated_at: new Date().toISOString() }], b);
       expect(swap.error).toBeNull();
     }, 180_000);
+
+    // D25: global tripwire. The limit is lowered for the test (set_global_quota_limit refuses while any account that is
+    // not @rasa.test exists), never filled with 300 MB.
+    describe("global tripwire (D25)", () => {
+      const usage = async () => {
+        const { data, error } = await admin.rpc("global_quota_usage");
+        expect(error).toBeNull();
+        return data as { used: number; limit: number; live_bytes: number; tombstones: number };
+      };
+      const setLimit = async (bytes: number | null) => expect((await admin.rpc("set_global_quota_limit", { p_bytes: bytes })).error).toBeNull();
+      afterAll(async () => { await admin.rpc("set_global_quota_limit", { p_bytes: null }); });
+
+      it("reports the default limit of 300 MiB and can only be lowered, never raised", async () => {
+        await setLimit(null);
+        expect((await usage()).limit).toBe(314_572_800);
+        await setLimit(10_000_000_000);
+        expect((await usage()).limit).toBe(314_572_800);
+        await setLimit(5_000);
+        expect((await usage()).limit).toBe(5_000);
+        await setLimit(null);
+        expect((await usage()).limit).toBe(314_572_800);
+      });
+
+      it("refuses a NEW live entry over the limit with hint global; deletes, edits and tombstones still pass", async () => {
+        const g = await newUser();
+        await giveConsent(g);
+        const keep = entry({ note: "x".repeat(1000) });
+        const del = entry({ note: "y".repeat(1000) });
+        expect((await sync([keep, del], g)).error).toBeNull();
+        try {
+          const u0 = await usage();
+          await setLimit(u0.used + 3_000); // room for about two more small entries, not for a 6,000-byte one
+          const small = entry({ note: "z".repeat(100) });
+          expect((await sync([small], g)).error).toBeNull();
+
+          const big = await sync([entry({ note: "w".repeat(2000) }), entry({ note: "w".repeat(2000) })], g);
+          expect(big.error?.code).toBe("54000");
+          expect(big.error?.message).toBe("entry_quota");
+          expect(big.error?.hint).toBe("global");
+
+          await setLimit(Math.max(0, (await usage()).used - 500)); // now already over the limit
+          const refused = await sync([entry()], g);
+          expect(refused.error?.hint).toBe("global");
+          // Edits (growing too), deletes, and a batch of one new entry plus one delete all pass.
+          const now = () => new Date().toISOString();
+          expect((await sync([{ ...keep, note: "x".repeat(2000), client_updated_at: now() }], g)).error).toBeNull();
+          expect((await sync([{ id: del.id, deleted_at: now(), client_updated_at: now() }], g)).error).toBeNull();
+          expect((await sync([entry(), { id: small.id, deleted_at: now(), client_updated_at: now() }], g)).error).toBeNull();
+          // A refused batch wrote nothing: the user holds keep + the swapped-in entry, nothing from the big batch.
+          const { count } = await admin.from("entries").select("id", { count: "exact", head: true }).eq("user_id", g.id).is("deleted_at", null);
+          expect(count).toBe(2);
+        } finally {
+          await setLimit(null);
+        }
+        // Back at the default limit a new entry is accepted again.
+        expect((await sync([entry()], g)).error).toBeNull();
+      }, 60_000);
+    });
 
     it("allows 60 calls in a minute and refuses the 61st with sync_rate_limited", async () => {
       const r = await newUser();
