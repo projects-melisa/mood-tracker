@@ -250,8 +250,12 @@ export async function giveConsent(opts: { locale: Lang; ageConfirmed: boolean })
   const client = requireAccountClient();
   if (navigator.onLine === false) throw new AccountError("offline");
   await bindPrefs(state.userId ?? "", state.consent, state.localDecision); // never send settings that are not this account's
-  const prefs = readPrefs();
-  const changedAt = readPrefsUpdatedAt() || Date.now();
+  const device = readPrefs();
+  // While the question "upload this device's data?" is open, the device's tags and times are part of that data (PR-01):
+  // the account starts with the defaults, and uploadLocalData() sends the device's settings if the user says yes.
+  const waiting = state.localDecision === "pending";
+  const prefs = waiting ? { ...defaultPrefs(), lang: device.lang, theme: device.theme } : device;
+  const changedAt = waiting ? Date.now() : (readPrefsUpdatedAt() || Date.now());
   const { error } = await client.rpc("give_consent", {
     p_consent_version: CONSENT_VERSION, p_notice_version: NOTICE_VERSION, p_locale: opts.locale, p_age_confirmed: true,
     p_settings: {
@@ -260,9 +264,11 @@ export async function giveConsent(opts: { locale: Lang; ageConfirmed: boolean })
     },
   });
   if (error) throw new AccountError(isNetwork(error) ? "offline" : "server");
-  // The server now holds exactly these settings.
-  writePrefs(prefs, changedAt);
-  await setMeta("settingsDirty", false);
+  if (!waiting) {
+    // The server now holds exactly these settings.
+    writePrefs(prefs, changedAt);
+    await setMeta("settingsDirty", false);
+  }
   await refreshState();
 }
 
@@ -281,6 +287,9 @@ export async function uploadLocalData(): Promise<{ queued: number }> {
   // Queue first, claim second: if this is interrupted the user is asked again and queuing is safe to repeat.
   const queued = await markAllDirty();
   await setMeta("ownerId", state.userId);
+  // The device's own settings go with its data: newer than what consent stored, so they win and are pushed.
+  writePrefs(readPrefs(), Date.now());
+  await setMeta("settingsDirty", true);
   await refreshState();
   void syncNow().catch(() => undefined);
   return { queued };
@@ -290,6 +299,7 @@ export async function discardLocalData(): Promise<void> {
   requireAccountClient();
   await wipeKeepingPause();
   await setMeta("ownerId", state.userId);
+  if (readOwnerKey() === null) await clearAccountPrefs(); // settings made on this device belong to the data being discarded
   await refreshState();
   void syncNow().catch(() => undefined); // the first sync on an empty device is a full pull
 }
@@ -377,8 +387,8 @@ export async function deleteAccount(): Promise<void> {
   await client.auth.signOut({ scope: "local" }).catch(() => undefined); // the account is gone; this only clears the local session
   session = null;
   paused = false;
-  dispatchEvent(new CustomEvent(EVENTS.syncPaused, { detail: false })); // the stored pause is gone with the database
   await wipeLocal();
+  dispatchEvent(new CustomEvent(EVENTS.syncPaused, { detail: false })); // the stored pause went with the database
   for (let i = localStorage.length - 1; i >= 0; i--) {
     const key = localStorage.key(i);
     if (key?.startsWith("rasa.")) localStorage.removeItem(key);

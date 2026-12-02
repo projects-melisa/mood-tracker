@@ -37,15 +37,16 @@ export async function settlePush(sent: StoredEntry[], replies: StoredEntry[]): P
     for (const s of sent) {
       const local = (await entries.get(s.id)) as StoredEntry | undefined;
       if (!local) { await outbox.delete(s.id); continue; } // wiped meanwhile
-      if (local.updatedAt !== s.updatedAt || (local.deletedAt ?? null) !== (s.deletedAt ?? null)) continue;
-      await outbox.delete(s.id);
+      if (!sameRow(local, s) || (local.deletedAt ?? null) !== (s.deletedAt ?? null)) continue;
       const reply = byId.get(s.id);
-      if (local.deletedAt != null || reply?.deletedAt != null) { // the delete is confirmed, or the server says it is gone
+      if (!reply) continue; // no answer for this row: it stays queued
+      await outbox.delete(s.id);
+      if (local.deletedAt != null || reply.deletedAt != null) { // the delete is confirmed, or the server says it is gone
         await entries.delete(s.id);
-        if (reply?.deletedAt != null || local.deletedAt != null) touched++;
+        touched++;
         continue;
       }
-      if (reply && !sameRow(local, reply)) { await entries.put({ ...reply, deletedAt: null }); touched++; }
+      if (!sameRow(local, reply)) { await entries.put({ ...reply, deletedAt: null }); touched++; }
     }
     return touched;
   });

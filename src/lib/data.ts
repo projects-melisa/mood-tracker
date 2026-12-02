@@ -40,9 +40,15 @@ async function read() {
     do {
       readAgain = false;
       const mine = generation;
-      const entries = await listEntries().catch(() => null);
+      const entries = (await listEntries().catch(() => null)) ?? (await listEntries().catch(() => null)); // one retry
       if (mine !== generation) { readAgain = subscribers.size > 0; continue; } // everyone left (or came back) meanwhile: this answer is stale
-      if (!entries || (snapshot.ready && sameEntries(snapshot.entries, entries))) continue;
+      if (!entries) {
+        // Never leave the screen loading forever: say so, show what we have (nothing yet), and let the UI explain.
+        dispatchEvent(new Event(EVENTS.dbError));
+        if (!snapshot.ready) { snapshot = { ready: true, entries: snapshot.entries }; for (const notify of [...subscribers]) notify(); }
+        continue;
+      }
+      if (snapshot.ready && sameEntries(snapshot.entries, entries)) continue;
       snapshot = { ready: true, entries };
       for (const notify of [...subscribers]) notify();
     } while (readAgain);
@@ -54,7 +60,7 @@ async function read() {
 function attach() {
   const onChange = () => { void read(); };
   const channel = typeof BroadcastChannel === "function" ? new BroadcastChannel("rasa") : null;
-  if (channel) channel.onmessage = onChange;
+  if (channel) channel.onmessage = (e) => { if ((e.data as { type?: unknown } | null)?.type === "entries-changed") onChange(); };
   addEventListener(EVENTS.entriesChanged, onChange);
   detach = () => {
     removeEventListener(EVENTS.entriesChanged, onChange);

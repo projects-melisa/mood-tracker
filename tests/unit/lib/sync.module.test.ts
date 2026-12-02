@@ -1,5 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { openDB } from "idb";
 import { getMeta, listEntries, newId, putLocal, setMeta, wipeLocal, type EntryInput } from "../../../src/lib/db";
 import { createFakeServer, createFakeSupabase, remote, type FakeServer, type FakeSupabase } from "./fakes";
 
@@ -102,6 +103,90 @@ describe("pause is part of the status", () => {
   it("a disabled status that is not a pause says so", async () => {
     h.allowed = false;
     expect(await syncNow()).toMatchObject({ state: "disabled", paused: false });
+  });
+});
+
+describe("pause is shared between tabs (PR-28, review N1)", () => {
+  const pauseInAnotherTab = async (value: boolean) => {
+    const other = await openDB("rasa");
+    await other.put("meta", value, "paused"); // what setSyncPaused does in the tab that pauses; this tab hears nothing
+    other.close();
+  };
+
+  it("a pause written by another tab stops this tab from sending, with no event", async () => {
+    await pauseInAnotherTab(true);
+    await putLocal(input({ note: "written after the pause" }));
+    const status = await syncNow();
+    expect(status.state).toBe("disabled");
+    expect(sb.calls.rpc.filter((c) => c.fn === "sync_entries")).toHaveLength(0);
+    expect(sb.calls.rest).not.toContain("select:entries");
+    expect(status.paused).toBe(true);
+    expect(server.live()).toHaveLength(0);
+  });
+
+  it("a pause that appears while a run is in flight stops the run before its next request", async () => {
+    await putLocal(input());
+    server.state.afterPush = async () => { server.state.afterPush = null; await pauseInAnotherTab(true); };
+    const status = await syncNow();
+    expect(status.state).toBe("disabled");
+    expect(sb.calls.rest).not.toContain("select:entries");
+  });
+
+  it("a resume written by another tab is picked up at the next run", async () => {
+    await setSyncPaused(true);
+    await pauseInAnotherTab(false);
+    h.allowed = true;
+    expect(await syncNow()).toMatchObject({ state: "idle", paused: false });
+  });
+
+  it("this tab's own pause is not undone by its slow write (no flicker back to running)", async () => {
+    const run = setSyncPaused(true);
+    h.allowed = false;
+    expect(await syncNow()).toMatchObject({ paused: true });
+    await run;
+    expect(status().paused).toBe(true);
+  });
+
+  it("a pause message from another tab updates the status here, and tells the rest of the app", async () => {
+    const { result } = renderHook(() => useSyncStatus());
+    started(startSync());
+    const heard = vi.fn();
+    const on = (e: Event) => heard((e as CustomEvent).detail);
+    addEventListener("rasa:sync-paused", on);
+    const other = new BroadcastChannel("rasa");
+    await setMeta("paused", true); // the other tab stores its choice first, then announces it
+    other.postMessage({ type: "sync-paused", paused: true });
+    await vi.waitFor(() => expect(result.current.paused).toBe(true));
+    expect(heard).toHaveBeenCalledWith(true);
+    await setMeta("paused", false);
+    other.postMessage({ type: "sync-paused", paused: false });
+    await vi.waitFor(() => expect(result.current.paused).toBe(false));
+    removeEventListener("rasa:sync-paused", on);
+    other.close();
+  });
+
+  it("this tab announces its own pause to the others", async () => {
+    const other = new BroadcastChannel("rasa");
+    const got: unknown[] = [];
+    other.onmessage = (e) => got.push(e.data);
+    await setSyncPaused(true);
+    await vi.waitFor(() => expect(got).toContainEqual({ type: "sync-paused", paused: true }));
+    other.close();
+  });
+
+  it("pause, resume, and a run that was already going: the new run starts and the status does not stick (review R1)", async () => {
+    await putLocal(input({ note: "pending" }));
+    let once = true;
+    server.state.afterPush = async () => {
+      if (!once) return;
+      once = false;
+      await setSyncPaused(true);
+      await setSyncPaused(false);
+    };
+    expect((await syncNow()).state).toBe("disabled");
+    await vi.waitFor(() => expect(status().state).toBe("idle"));
+    expect(status().paused).toBe(false);
+    expect(sb.calls.rest).toContain("select:entries");
   });
 });
 

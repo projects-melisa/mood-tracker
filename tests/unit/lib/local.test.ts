@@ -56,6 +56,23 @@ describe("settlePush", () => {
     expect(await outboxSize()).toBe(0);
   });
 
+  it("a row whose content differs from what was sent is treated as edited, even with the same updatedAt", async () => {
+    const e = await putLocal(input);
+    const sent = (await stored(e.id))!;
+    await (await openDb()).put("entries", { ...sent, note: "changed behind our back" });
+    await settlePush([sent], [reply(sent, { note: "server" })]);
+    expect((await listEntries())[0].note).toBe("changed behind our back");
+    expect(await outboxSize()).toBe(1);
+  });
+
+  it("a row that was sent but got no reply stays queued", async () => {
+    const e = await putLocal(input);
+    const sent = (await stored(e.id))!;
+    await settlePush([sent], []);
+    expect(await outboxSize()).toBe(1);
+    expect((await listEntries())[0].note).toBe("v1");
+  });
+
   it("a row that was wiped meanwhile is not brought back", async () => {
     const e = await putLocal(input);
     const sent = (await stored(e.id))!;

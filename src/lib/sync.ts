@@ -66,9 +66,12 @@ export function createSyncEngine(transport: SyncTransport, now: () => number = D
   let lastSyncedAt: number | null = null;
 
   async function push() {
+    const tried = new Set<string>(); // id@version: a row the server did not answer for is not resent within this run
     for (let batches = 0; batches < MAX_PUSH_BATCHES; batches++) {
-      const batch = await readOutbox(PUSH_BATCH);
+      const queued = await readOutbox(PUSH_BATCH);
+      const batch = queued.filter((r) => !tried.has(`${r.id}@${r.updatedAt}`));
       if (batch.length === 0) return;
+      for (const r of batch) tried.add(`${r.id}@${r.updatedAt}`);
       // A row that cannot be sent would make the server refuse the whole batch every time: drop it from the queue.
       const sendable = batch.filter((r) => r.deletedAt != null || sanitizeEntry(r) !== null);
       const unsendable = batch.filter((r) => !sendable.includes(r));
@@ -220,11 +223,11 @@ function supabaseTransport(client: SupabaseClient): SyncTransport {
 
 /** Every request is checked before it is sent and again before its answer is used, so a pause or an account change stops the run. */
 function guarded(inner: SyncTransport, isCurrent: () => boolean): SyncTransport {
-  const check = () => { if (!isCurrent()) throw new RunCancelled(); };
+  const check = async () => { if (!isCurrent() || (await storedPause())) throw new RunCancelled(); };
   const wrap = <A extends unknown[], R>(fn: (...args: A) => Promise<R>) => async (...args: A): Promise<R> => {
-    check();
+    await check();
     const out = await fn(...args);
-    check();
+    await check();
     return out;
   };
   return {
@@ -239,6 +242,9 @@ function guarded(inner: SyncTransport, isCurrent: () => boolean): SyncTransport 
 
 let status: SyncStatus = { state: "disabled", pending: 0, lastSyncedAt: null, errorCode: null, paused: false };
 let pausedNow = false;
+let pauseWrites = 0; // setSyncPaused calls in progress here: until the stored value catches up it must not be mistaken for another tab's choice
+let pauseChannel: BroadcastChannel | null | undefined;
+const channel = () => (pauseChannel === undefined ? (pauseChannel = typeof BroadcastChannel === "function" ? new BroadcastChannel("rasa") : null) : pauseChannel);
 let pauseChanges = 0; // counts the user's own pause/resume, so a slow read of the stored choice cannot overwrite a newer one
 let inflightEpoch = 0;
 let listening = false;
@@ -280,6 +286,16 @@ function settle(next: SyncStatus): SyncStatus {
   return merged;
 }
 
+/**
+ * The pause as stored in IndexedDB, which every tab shares. If another tab changed it, this tab learns it here: the window
+ * event updates auth and the status, so nothing is sent on the strength of an out-of-date flag (PR-28).
+ */
+async function storedPause(): Promise<boolean> {
+  const stored = (await getMeta("paused").catch(() => undefined)) === true;
+  if (pauseWrites === 0 && stored !== pausedNow) dispatchEvent(new CustomEvent(EVENTS.syncPaused, { detail: stored }));
+  return stored;
+}
+
 async function quietStatus(state: "disabled" | "offline"): Promise<SyncStatus> {
   return settle({ state, pending: await outboxSize().catch(() => 0), lastSyncedAt: status.lastSyncedAt, errorCode: null, paused: pausedNow });
 }
@@ -290,12 +306,13 @@ async function run(): Promise<SyncStatus> {
   if (!client || !syncAllowed() || syncHeld()) return quietStatus("disabled");
   if (navigator.onLine === false) return quietStatus("offline");
   listenForChanges();
-  const mine = currentEpoch();
+  let mine = currentEpoch();
   const isCurrent = () => currentEpoch() === mine && !syncHeld() && getSupabase() === client && syncAllowed();
   const active = createSyncEngine(guarded(supabaseTransport(client), isCurrent));
   const exec = async () => {
     // Waiting for the lock can take long (another tab is syncing); what was true when we queued may not be true now.
-    if (!isCurrent()) return quietStatus("disabled");
+    if (!isCurrent() || (await storedPause())) return quietStatus("disabled");
+    mine = currentEpoch(); // learning another tab's resume just now is not a reason to cancel this run
     publish({ ...status, state: "syncing", errorCode: null });
     return settle(await active.syncNow());
   };
@@ -307,8 +324,17 @@ function listenForChanges() {
   listening = true;
   addEventListener(EVENTS.authChanged, () => { bumpEpoch(); });
   addEventListener(EVENTS.syncPaused, (e) => {
-    // Another module cleared the pause (the account was deleted): the local flag follows, without a second write.
-    if ((e as CustomEvent<boolean>).detail === false && pausedNow) { pausedNow = false; publish({ ...status, paused: false }); }
+    // The pause changed somewhere else (another tab, or the account was deleted): follow it. Our own change already set the flag.
+    const paused = (e as CustomEvent<boolean>).detail === true;
+    if (paused === pausedNow) return;
+    pausedNow = paused;
+    bumpEpoch();
+    publish(paused ? { ...status, state: "disabled", errorCode: null, paused: true } : { ...status, paused: false });
+    if (!paused) fire();
+  });
+  channel()?.addEventListener("message", (e) => {
+    const m = e.data as { type?: unknown; paused?: unknown } | null;
+    if (m?.type === "sync-paused" && typeof m.paused === "boolean") dispatchEvent(new CustomEvent(EVENTS.syncPaused, { detail: m.paused }));
   });
 }
 
@@ -330,11 +356,17 @@ export function requestSync(): void {
 
 export async function setSyncPaused(paused: boolean): Promise<void> {
   bumpEpoch();
-  pausedNow = paused;
-  pauseChanges++;
-  publish({ ...status, paused });
-  await setMeta("paused", paused);
-  dispatchEvent(new CustomEvent(EVENTS.syncPaused, { detail: paused }));
+  pauseWrites++;
+  try {
+    pausedNow = paused;
+    pauseChanges++;
+    publish({ ...status, paused });
+    await setMeta("paused", paused);
+    channel()?.postMessage({ type: "sync-paused", paused }); // the other tabs
+    dispatchEvent(new CustomEvent(EVENTS.syncPaused, { detail: paused })); // auth, and listeners in this tab
+  } finally {
+    pauseWrites--;
+  }
   if (paused) {
     clearTimeout(retryTimer);
     clearTimeout(debounceTimer);

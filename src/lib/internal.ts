@@ -14,6 +14,7 @@ export const EVENTS = {
   dbUpgradeNeeded: "rasa:db-upgrade-needed",
   authLink: "rasa:auth-link",
   authChanged: "rasa:auth-changed",
+  dbError: "rasa:db-error",
 } as const;
 
 export const KEYS = {

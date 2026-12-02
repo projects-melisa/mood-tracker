@@ -863,6 +863,61 @@ describe("synced settings belong to an account (PR-01)", () => {
   });
 });
 
+describe("device settings while the device-data question is open (review N2, PR-01)", () => {
+  const consentSent = () => JSON.stringify(sb.calls.rpc.filter((c) => c.fn === "give_consent"));
+  async function pendingDeviceWithTag() {
+    localStorage.setItem("rasa.prefs", JSON.stringify({ lang: "id", theme: "dark", tags: [PRIVATE_TAG], reminderTimes: ["06:30"] }));
+    await db.putLocal(input({ note: "someone's check-in" }));
+    await signedIn();
+    expect(auth.getAuthState().localDecision).toBe("pending");
+  }
+
+  it("consent while the question is open sends the default tags and times, and keeps the device's language", async () => {
+    await pendingDeviceWithTag();
+    await auth.giveConsent({ locale: "id", ageConfirmed: true });
+    const sent = sb.calls.rpc.find((c) => c.fn === "give_consent")!.args as { p_settings: { lang: string; tags: { id: string }[]; reminder_times: string[] } };
+    expect(consentSent()).not.toContain("Private therapy");
+    expect(sent.p_settings.reminder_times).toEqual(["20:00"]);
+    expect(sent.p_settings.lang).toBe("id");
+    expect(sent.p_settings.tags.length).toBeGreaterThan(0);
+  });
+
+  it("the device's own tags stay on the device while the question is open", async () => {
+    await pendingDeviceWithTag();
+    await auth.giveConsent({ locale: "id", ageConfirmed: true });
+    expect(prefsJson().tags?.some((t) => t.id === PRIVATE_TAG.id)).toBe(true);
+    expect(auth.getAuthState().localDecision).toBe("pending");
+  });
+
+  it("discarding the device data discards the device's tags and times too; language and theme stay", async () => {
+    await pendingDeviceWithTag();
+    await auth.giveConsent({ locale: "id", ageConfirmed: true });
+    await auth.discardLocalData();
+    expect(await db.listEntries()).toEqual([]);
+    expect(prefsJson().tags?.some((t) => t.id === PRIVATE_TAG.id)).toBe(false);
+    expect(prefsJson()).toMatchObject({ lang: "id", theme: "dark", reminderTimes: ["20:00"] });
+    expect(localStorage.getItem("rasa.prefs.owner")).toBe(ME.id);
+  });
+
+  it("uploading carries the device's tags and times to the account", async () => {
+    await pendingDeviceWithTag();
+    await auth.giveConsent({ locale: "id", ageConfirmed: true });
+    await auth.uploadLocalData();
+    await vi.waitFor(() => expect(JSON.stringify(server.state.settings)).toContain("Private therapy"));
+    expect(server.state.settings!.reminder_times).toEqual(["06:30"]);
+    expect(prefsJson().tags?.some((t) => t.id === PRIVATE_TAG.id)).toBe(true);
+    expect(localStorage.getItem("rasa.prefs.owner")).toBe(ME.id);
+  });
+
+  it("an empty device with tags and no question to ask: consent carries the tags (they are the account holder's own device settings)", async () => {
+    localStorage.setItem("rasa.prefs", JSON.stringify({ tags: [PRIVATE_TAG] }));
+    await signedIn();
+    expect(auth.getAuthState().localDecision).toBe("none");
+    await auth.giveConsent({ locale: "en", ageConfirmed: true });
+    expect(consentSent()).toContain("Private therapy");
+  });
+});
+
 describe("pause survives wiping the device (PR-28)", () => {
   it("discardLocalData, signOut with a wipe", async () => {
     server.state.consents.push(consentRow(1));

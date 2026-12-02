@@ -86,6 +86,34 @@ describe("useEntries", () => {
   });
 });
 
+describe("when the database cannot be read", () => {
+  it("one failed read is retried, and the entries still arrive", async () => {
+    await putLocal(input());
+    const real = (await import("../../../src/lib/db")).listEntries;
+    const spy = vi.spyOn(await import("../../../src/lib/db"), "listEntries").mockRejectedValueOnce(new Error("idb broke")).mockImplementation(real);
+    const seen = vi.fn();
+    addEventListener("rasa:db-error", seen);
+    const { result } = renderHook(() => useEntries());
+    await vi.waitFor(() => expect(result.current.ready).toBe(true));
+    removeEventListener("rasa:db-error", seen);
+    expect(result.current.entries).toHaveLength(1);
+    expect(seen).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it("two failures end the loading state with no entries and a rasa:db-error signal, instead of loading forever", async () => {
+    const spy = vi.spyOn(await import("../../../src/lib/db"), "listEntries").mockRejectedValue(new Error("idb broke"));
+    const seen = vi.fn();
+    addEventListener("rasa:db-error", seen);
+    const { result } = renderHook(() => useEntries());
+    await vi.waitFor(() => expect(result.current.ready).toBe(true));
+    removeEventListener("rasa:db-error", seen);
+    expect(result.current.entries).toEqual([]);
+    expect(seen).toHaveBeenCalledTimes(1);
+    spy.mockRestore();
+  });
+});
+
 describe("saveEntry and deleteEntry", () => {
   it("saveEntry stores the entry, queues it, and asks for a sync", async () => {
     const e = await saveEntry(input());
