@@ -20,7 +20,7 @@ Rasa adalah pencatat suasana hati untuk refleksi diri. Apa yang kamu catat tenta
 
 **Hanya di perangkat ini (tanpa akun, atau akun tanpa sinkron).** Check-in tersimpan di penyimpanan browser di perangkat ini. Kami tidak pernah menerimanya. Kalau data browser dihapus atau perangkat hilang, check-in ikut hilang kecuali sudah kamu ekspor.
 
-**Dengan akun dan sinkron.** Kamu masuk lewat tautan yang dikirim ke email. Setelah kamu setuju di layar persetujuan, check-in disimpan di server kami dan tersinkron ke perangkatmu yang lain.
+**Dengan akun dan sinkron.** Kamu masuk dengan kode sekali pakai atau tautan yang kami kirim ke email. Setelah kamu setuju di layar persetujuan, check-in disimpan di server kami dan tersinkron ke perangkatmu yang lain.
 
 ## Data yang kami simpan dan alasannya
 
@@ -39,23 +39,27 @@ Kami **tidak** mengumpulkan nama, kontak, lokasi, atau pengenal perangkatmu, dan
 
 Notifikasi pengingat selalu memakai teks umum seperti "Lagi merasa apa?". Notifikasi tidak pernah menampilkan mood atau catatanmu, karena bisa muncul di layar kunci. Pengingat diantar oleh layanan push browsermu (Google, Apple, Mozilla, atau Microsoft, tergantung browser). Layanan itu melihat alamat perangkat dan waktu pengiriman, tetapi isi pesannya terenkripsi.
 
+Pengingat hanya bisa jalan kalau sinkron aktif, karena jam pengingatmu disimpan bersama akunmu. Kalau kamu menarik persetujuan, pengaturan pengingat ikut terhapus dan pengingat berhenti sampai kamu setuju lagi.
+
 ## Pihak yang memproses data untuk kami
 
 | Penyedia | Tugasnya | Lokasi |
 |---|---|---|
 | Supabase | Database, login, backup | Database di **Singapura**. Log disimpan di Uni Eropa. Dukungan dari Amerika Serikat |
-| Vercel | Hosting aplikasi dan layanan pengingat | Amerika Serikat [dan Singapura untuk fungsi pengingat] |
-| [EMAIL_PROVIDER] | Mengirim email tautan masuk | [EMAIL_PROVIDER_COUNTRY] |
+| Vercel | Hosting aplikasi dan layanan pengingat | Berkas aplikasi dari jaringan global Vercel; fungsi pengingat dan akun berjalan di Singapura. Vercel, Inc. berkedudukan di Amerika Serikat |
+| [EMAIL_PROVIDER] | Mengirim email untuk masuk (kode dan tautan) | [EMAIL_PROVIDER_COUNTRY] |
 
 Setiap penyedia hanya boleh memakai datamu untuk menjalankan Rasa atas nama kami, berdasarkan perjanjian pemrosesan data. Sebagian negara tersebut belum ditetapkan memiliki pelindungan data yang setara dengan Indonesia atau Uni Eropa. Untuk transfer itu kami memakai pelindungan kontraktual yang mengikat (UU PDP Pasal 56 ayat (3); Klausul Kontrak Standar UE, GDPR Pasal 46). Dengan menyetujui layar persetujuan, kamu juga menyetujui transfer ini (UU PDP Pasal 56 ayat (4)).
 
 ## Berapa lama kami menyimpannya
 
 - **Check-in dan tag:** sampai kamu menghapusnya, menarik persetujuan, atau menghapus akun. Saat kamu menghapus check-in, isinya langsung terhapus. Penanda penghapusan kecil (tanpa isi) yang dipakai untuk sinkron dihapus dalam 30 hari.
-- **Akun tidak aktif:** kalau kamu tidak masuk selama 24 bulan, kami mengirim email, lalu menghapus akun sebulan kemudian.
+- **Akun tidak aktif:** kalau akunmu tidak dipakai masuk atau sinkron selama 24 bulan, kami menghapusnya otomatis beserta semua datanya. Sekali masuk atau sinkron sudah cukup untuk mengulang hitungannya.
+- **Pendaftaran yang tidak selesai:** kalau kamu meminta kode tetapi tidak pernah masuk, alamat emailmu dihapus setelah 7 hari.
 - **Langganan push:** sampai kamu mematikan pengingat, keluar di perangkat itu, atau browser melaporkan langganannya kedaluwarsa.
-- **Log hosting:** Supabase paling lama [1 / 7] hari, Vercel paling lama [1 jam / 1 hari].
-- **Backup:** data yang sudah dihapus bisa tersisa di backup database paling lama [7] hari, lalu hilang.
+- **Log hosting:** Supabase paling lama 1 hari, Vercel paling lama 1 jam.
+- **Backup:** data yang sudah dihapus bisa tersisa di backup database paling lama 7 hari, lalu hilang.
+- **Catatan persetujuan:** disimpan selama akunmu ada, termasuk setelah kamu menarik persetujuan, agar kami bisa menunjukkan apa yang kamu setujui dan kapan. Ikut terhapus bersama akunmu.
 
 ## Hak-hakmu
 
@@ -65,16 +69,16 @@ Kapan saja kamu bisa:
 - **Memperbaikinya.** Ubah check-in mana pun, atau ganti email.
 - **Menarik persetujuan.** Pengaturan → "Berhenti sinkron dan hapus data mood saya dari server". Rasa tetap jalan di perangkatmu.
 - **Menghapus akun.** Pengaturan → Hapus akun. Akun dan semua data terkait dihapus dari server kami, dan data Rasa di perangkat ini dibersihkan.
-- **Menghubungi kami** untuk membatasi pemrosesan, menanyakan isi pemberitahuan ini, atau permintaan yang tidak bisa dilakukan di aplikasi. Kirim email ke [PRIVACY_EMAIL]. Kami menanggapi paling lambat **3 x 24 jam**.
+- **Menghubungi kami** untuk membatasi pemrosesan, menanyakan isi pemberitahuan ini, atau permintaan yang tidak bisa dilakukan di aplikasi. Kirim email ke [PRIVACY_EMAIL]. Permintaan akses, perbaikan, pembatasan, atau penghentian pemrosesan kami jalankan paling lambat **3 x 24 jam** (tenggat UU PDP), dan permintaan lain kami jawab paling lambat satu bulan.
 - **Mengadu** ke otoritas pelindungan data: di Indonesia, lembaga pelindungan data pribadi setelah terbentuk; di Uni Eropa, otoritas di negara tempat tinggalmu.
 
 ## Usia
 
-Kamu harus berusia minimal 18 tahun untuk membuat akun dan memakai sinkron. Tanpa akun, tidak ada data tentangmu yang sampai ke kami.
+Kamu harus berusia minimal 18 tahun untuk membuat akun dan memakai sinkron. Tanpa akun, check-in dan pengaturanmu tidak pernah sampai ke kami; yang tercatat hanya log teknis singkat di penyedia hosting (lihat di atas) saat aplikasi dimuat.
 
 ## Keamanan
 
-Data dikirim terenkripsi (HTTPS). Aturan akses database membuat setiap akun hanya bisa menjangkau barisnya sendiri. Kunci rahasia hanya ada di server. Akses tim kami dibatasi dan dilindungi login dua langkah. Bila terjadi kegagalan pelindungan yang mengenai datamu, kami memberitahumu secara tertulis, dan lembaga bila diwajibkan, paling lambat 3 x 24 jam (UU PDP Pasal 46).
+Data dikirim terenkripsi (HTTPS). Aturan akses database membuat setiap akun hanya bisa menjangkau barisnya sendiri. Kunci rahasia hanya ada di server. Akses tim kami dibatasi dan dilindungi login dua langkah. Bila terjadi kegagalan pelindungan yang mengenai datamu, kami memberitahumu dan lembaga PDP secara tertulis paling lambat 3 x 24 jam (UU PDP Pasal 46), serta otoritas di Uni Eropa dalam 72 jam bila diwajibkan (GDPR Pasal 33).
 
 ## Bukan alat medis
 

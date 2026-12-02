@@ -126,6 +126,11 @@ describe("check-csp", () => {
       expect(check(project({ "src/lib/x.ts": `const a = "${needle}";` })).code).toBe(1);
     });
 
+  it.each(["window.gtag = () => {}", "window.dataLayer = []", "https://plausible.io/js/script.js", "import posthog from 'posthog-js'"])(
+    "fails when src contains the tracker pattern %s (N3)", (code) => {
+      expect(check(project({ "src/lib/t.ts": code })).code).toBe(1);
+    });
+
   it("does not flag ordinary identifiers that contain the letters of a tracker name (asEntry, isEntryQuota)", () => {
     const code = [
       "export const asEntry = (v: unknown) => v;",

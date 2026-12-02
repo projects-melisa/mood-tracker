@@ -20,7 +20,7 @@ Rasa is a mood tracker for self-reflection. What you log about your mood can say
 
 **On this device only (no account, or account without sync).** Your check-ins live in your browser's storage on this device. We never receive them. If you clear your browser data or lose the device, they are gone unless you exported them.
 
-**With an account and sync.** You sign in with a link sent to your email. After you agree on the consent page, your check-ins are stored on our server and synced to your other devices.
+**With an account and sync.** You sign in with a one-time code or link that we send to your email. After you agree on the consent page, your check-ins are stored on our server and synced to your other devices.
 
 ## What we store and why
 
@@ -39,12 +39,14 @@ We do **not** collect your name, contacts, location, or device identifiers, and 
 
 Reminder notifications always use generic text such as "How are you feeling?". They never show your moods or notes, because notifications can be seen while your phone is locked. Your browser's push service (Google, Apple, Mozilla or Microsoft, depending on your browser) delivers them. That service sees the device address and the time of delivery, but the message content is encrypted.
 
+Reminders need sync to be on, because your reminder times are stored with your account. If you withdraw consent, your reminder settings are deleted and reminders stop until you agree again.
+
 ## Who processes your data for us
 
 | Provider | What they do | Where |
 |---|---|---|
 | Supabase | Database, sign-in, backups | Database in **Singapore**. Logs are stored in the EU. Support from the US |
-| Vercel | Hosts the app and the reminder service | United States [and Singapore for the reminder functions] |
+| Vercel | Hosts the app and the reminder service | App files from Vercel's global network; the reminder and account functions run in Singapore. Vercel, Inc. is in the United States |
 | [EMAIL_PROVIDER] | Sends your sign-in emails | [EMAIL_PROVIDER_COUNTRY] |
 
 Each provider may only use your data to run Rasa for us, under a data processing agreement. Some of these countries do not have data protection law that the EU or Indonesia has recognised as equivalent. For those transfers we rely on contractual safeguards, the EU Standard Contractual Clauses (GDPR Art. 46; UU PDP Art. 56(3)). By agreeing on the consent page you also accept these transfers (UU PDP Art. 56(4)).
@@ -52,10 +54,12 @@ Each provider may only use your data to run Rasa for us, under a data processing
 ## How long we keep it
 
 - **Check-ins and tags:** until you delete them, withdraw consent, or delete your account. When you delete a check-in, its content is erased immediately, and a small deletion marker (no content) used for syncing is removed within 30 days.
-- **Inactive accounts:** if you don't sign in for 24 months, we email you, then delete the account a month later.
+- **Inactive accounts:** if there has been no sign-in or sync on your account for 24 months, we delete it automatically, with all its data. Signing in or syncing once resets the clock.
+- **Unfinished sign-ups:** if you ask for a code but never sign in, your email address is deleted after 7 days.
 - **Push subscriptions:** until you turn reminders off, sign out on that device, or the browser reports the subscription as expired.
-- **Hosting logs:** Supabase up to [1 / 7] days, Vercel up to [1 hour / 1 day].
-- **Backups:** deleted data can remain in database backups for up to [7] days, then disappears.
+- **Hosting logs:** Supabase up to 1 day, Vercel up to 1 hour.
+- **Backups:** deleted data can remain in database backups for up to 7 days, then disappears.
+- **Consent record:** kept while your account exists, including after you withdraw consent, so we can show what you agreed to and when. It is deleted with your account.
 
 ## Your rights
 
@@ -65,16 +69,16 @@ You can, at any time:
 - **Correct it.** Edit any check-in, or change your email.
 - **Withdraw consent.** Settings → "Stop syncing and delete my mood data from the server". Rasa keeps working on your device.
 - **Delete your account.** Settings → Delete account. This erases your account and everything linked to it from our server and clears Rasa from this device.
-- **Ask us** to restrict processing, explain anything in this notice, or handle a request the app can't. Write to [PRIVACY_EMAIL]. We aim to respond within **3 x 24 hours** (the Indonesian legal deadline), and never later than one month.
+- **Ask us** to restrict processing, explain anything in this notice, or handle a request the app can't. Write to [PRIVACY_EMAIL]. We act on requests to access, correct, restrict or stop processing within **3 x 24 hours** (the Indonesian legal deadline), and answer any other request within one month at the latest.
 - **Complain** to a data protection authority: in the EU, the authority where you live; in Indonesia, the personal data protection authority (lembaga PDP) once it is established.
 
 ## Age
 
-You must be at least 18 to create an account and sync. Without an account, nothing about you reaches us.
+You must be at least 18 to create an account and sync. Without an account, none of your check-ins or settings reach us; only our hosting provider's short-lived technical logs (see above) are created when the app loads.
 
 ## Security
 
-Data travels encrypted (HTTPS). Database access rules allow each account to reach only its own rows. Secret keys stay on the server. Access by our team is limited and protected with two-factor sign-in. If a breach affects your data, we will tell you, and the authorities where required, within the legal deadlines (3 x 24 hours under UU PDP Art. 46; 72 hours to the EU authority under GDPR Art. 33).
+Data travels encrypted (HTTPS). Database access rules allow each account to reach only its own rows. Secret keys stay on the server. Access by our team is limited and protected with two-factor sign-in. If a breach affects your data, we will tell you and the Indonesian data protection authority in writing within 3 x 24 hours (UU PDP Art. 46), and the EU authority within 72 hours where required (GDPR Art. 33).
 
 ## Not a medical device
 

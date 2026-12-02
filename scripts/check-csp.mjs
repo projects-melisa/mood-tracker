@@ -84,7 +84,7 @@ for (const name of ["SUPABASE_SECRET_KEY", "VAPID_PRIVATE_KEY", "CRON_SECRET"]) 
 
 // 3. No analytics or third-party trackers. Real markers only: a bare word such as "sentry" also matches ordinary identifiers
 // (asEntry, isEntryQuota), so each pattern names a package scope, a host, or a call.
-const TRACKERS = [/@vercel\/analytics/i, /speed-insights/i, /\bgtag\s*\(/, /googletagmanager\.com/i, /@sentry\//i, /\bsentry\.io\b/i, /\bSentry\.init\b/];
+const TRACKERS = [/@vercel\/analytics/i, /speed-insights/i, /\bgtag\s*\(/, /googletagmanager\.com/i, /@sentry\//i, /\bsentry\.io\b/i, /\bSentry\.init\b/, /\bwindow\.gtag\b/, /\bdataLayer\b/, /plausible\.io/i, /posthog/i];
 scan(["src", "api"], TRACKERS, "analytics or tracker, PR-13");
 const pkg = readFileSync(join(root, "package.json"), "utf8");
 for (const needle of [...TRACKERS, /"[^"]*\bsentry\b[^"]*"\s*:/i, /"[^"]*speed-insights[^"]*"\s*:/i, /"[^"]*\bgtag\b[^"]*"\s*:/i]) {

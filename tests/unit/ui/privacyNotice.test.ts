@@ -1,0 +1,84 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const dir = join(__dirname, "../../../src/views/privacy");
+const notice = { en: readFileSync(join(dir, "privacy-notice.en.md"), "utf8"), id: readFileSync(join(dir, "privacy-notice.id.md"), "utf8") };
+const lines = (s: string) => s.split("\n");
+
+/** The notice must match what the code does (privacy audit P-1, P-2, P-3, P-5, P-8; decisions D27). */
+describe.each(["en", "id"] as const)("privacy notice (%s) matches the behaviour", (lang) => {
+  const text = notice[lang];
+
+  it("promises no warning email before an inactive account is deleted (P-1)", () => {
+    expect(text).not.toMatch(/we email you|kami mengirim email/);
+    expect(text).toMatch(lang === "en" ? /24 months/ : /24 bulan/);
+    expect(text).toMatch(lang === "en" ? /we delete it automatically/ : /menghapusnya otomatis/);
+    expect(text).toMatch(lang === "en" ? /Signing in or syncing once resets the clock/ : /Sekali masuk atau sinkron sudah cukup/);
+  });
+
+  it("states the values that are known: Singapore functions, Free-tier log retention, 7-day backups (P-2)", () => {
+    expect(text).toMatch(lang === "en" ? /reminder and account functions run in Singapore/ : /fungsi pengingat dan akun berjalan di Singapura/);
+    expect(text).toMatch(lang === "en" ? /Supabase up to 1 day, Vercel up to 1 hour/ : /Supabase paling lama 1 hari, Vercel paling lama 1 jam/);
+    expect(text).toMatch(lang === "en" ? /backups for up to 7 days/ : /backup database paling lama 7 hari/);
+    expect(text).not.toMatch(/\[1 \/ 7\]|\[1 hour|\[1 jam|\[7\]|and Singapore for|dan Singapura untuk/);
+  });
+
+  it("keeps the placeholders only a person can fill in", () => {
+    for (const p of ["[CONTROLLER]", "[CONTROLLER_ADDRESS]", "[PRIVACY_EMAIL]", "[EMAIL_PROVIDER]", "[EMAIL_PROVIDER_COUNTRY]", "[EFFECTIVE_DATE]"]) {
+      expect(text, p).toContain(p);
+    }
+    expect([...text.matchAll(/\[[A-Z_]{4,}\]/g)].map((m) => m[0]).every((p) => ["[CONTROLLER]", "[CONTROLLER_ADDRESS]", "[PRIVACY_EMAIL]", "[EMAIL_PROVIDER]", "[EMAIL_PROVIDER_COUNTRY]", "[EFFECTIVE_DATE]"].includes(p))).toBe(true);
+  });
+
+  it("says reminders need sync and stop when consent is withdrawn (P-3)", () => {
+    const section = text.split(/^## /m).find((s) => /^(Reminders|Pengingat)\n/.test(s))!;
+    expect(section).toMatch(lang === "en" ? /Reminders need sync to be on/ : /Pengingat hanya bisa jalan kalau sinkron aktif/);
+    expect(section).toMatch(lang === "en" ? /reminders stop until you agree again/ : /pengingat berhenti sampai kamu setuju lagi/);
+  });
+
+  it("does not claim nothing at all reaches us without an account (P-5)", () => {
+    const section = text.split(/^## /m).find((s) => /^(Age|Usia)\n/.test(s))!;
+    expect(section).not.toMatch(/nothing about you reaches us|tidak ada data tentangmu yang sampai/);
+    expect(section).toMatch(lang === "en" ? /none of your check-ins or settings reach us/ : /check-in dan pengaturanmu tidak pernah sampai ke kami/);
+    expect(section).toMatch(lang === "en" ? /short-lived technical logs/ : /log teknis singkat/);
+  });
+
+  it("says sign-in is by a one-time code or link sent by email (D10)", () => {
+    const section = text.split(/^## /m).find((s) => /^(Two ways to use Rasa|Dua cara memakai Rasa)\n/.test(s))!;
+    expect(section).toContain(lang === "en" ? "You sign in with a one-time code or link that we send to your email." : "Kamu masuk dengan kode sekali pakai atau tautan yang kami kirim ke email.");
+    expect(section).not.toMatch(lang === "en" ? /with a link sent to your email/ : /lewat tautan yang dikirim/);
+  });
+
+  it("states the same deadlines in both languages (V-3)", () => {
+    const section = text.split(/^## /m).find((s) => /^(Your rights|Hak-hakmu)\n/.test(s))!;
+    expect(section).toContain(lang === "en"
+      ? "We act on requests to access, correct, restrict or stop processing within **3 x 24 hours** (the Indonesian legal deadline), and answer any other request within one month at the latest."
+      : "Permintaan akses, perbaikan, pembatasan, atau penghentian pemrosesan kami jalankan paling lambat **3 x 24 jam** (tenggat UU PDP), dan permintaan lain kami jawab paling lambat satu bulan.");
+    expect(section).not.toMatch(/We aim to respond/);
+  });
+
+  it("names both breach deadlines and both authorities in both languages (V-4)", () => {
+    const section = text.split(/^## /m).find((s) => /^(Security|Keamanan)\n/.test(s))!;
+    expect(section).toMatch(lang === "en" ? /tell you and the Indonesian data protection authority in writing within 3 x 24 hours \(UU PDP Art\. 46\), and the EU authority within 72 hours where required \(GDPR Art\. 33\)/
+      : /memberitahumu dan lembaga PDP secara tertulis paling lambat 3 x 24 jam \(UU PDP Pasal 46\), serta otoritas di Uni Eropa dalam 72 jam bila diwajibkan \(GDPR Pasal 33\)/);
+    expect(section).not.toMatch(/dan lembaga bila diwajibkan/);
+  });
+
+  it("says the email provider sends the sign-in code and link (V-5)", () => {
+    expect(text).toMatch(lang === "en" ? /\| Sends your sign-in emails \|/ : /\| Mengirim email untuk masuk \(kode dan tautan\) \|/);
+    expect(text).not.toContain("Mengirim email tautan masuk");
+  });
+
+  it("says an unfinished sign-up is deleted after 7 days (V-6)", () => {
+    expect(text).toContain(lang === "en"
+      ? "- **Unfinished sign-ups:** if you ask for a code but never sign in, your email address is deleted after 7 days."
+      : "- **Pendaftaran yang tidak selesai:** kalau kamu meminta kode tetapi tidak pernah masuk, alamat emailmu dihapus setelah 7 hari.");
+  });
+
+  it("explains how long the consent record is kept (P-8)", () => {
+    const section = text.split(/^## /m).find((s) => /^(How long we keep it|Berapa lama kami menyimpannya)\n/.test(s))!;
+    expect(section).toMatch(lang === "en" ? /\*\*Consent record:\*\* kept while your account exists, including after you withdraw consent/ : /\*\*Catatan persetujuan:\*\* disimpan selama akunmu ada, termasuk setelah kamu menarik persetujuan/);
+    expect(lines(section).filter((l) => l.startsWith("- ")).length).toBe(7);
+  });
+});
