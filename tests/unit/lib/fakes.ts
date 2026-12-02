@@ -149,11 +149,13 @@ export function createFakeSupabase(server: FakeServer) {
         const gt = (this.filters.find((f) => f.col === "updated_at" && f.op === "gt")?.val as string | undefined) ?? null;
         const after: PullAfter | null = this.keyset ?? (gt === null ? null : { updatedAt: gt, id: null });
         try {
+          const liveOnly = this.filters.some((f) => f.col === "deleted_at" && f.op === "is"); // like PostgREST: `deleted_at is null`
+          const keep = <T extends { deleted_at: string | null }>(rows: T[]) => (liveOnly ? rows.filter((r) => r.deleted_at === null) : rows);
           if (this.window) {
-            const all = await server.transport.pullEntries(after, Infinity);
+            const all = keep(await server.transport.pullEntries(after, Infinity));
             return ok(all.slice(this.window[0], this.window[1] + 1));
           }
-          return ok(await server.transport.pullEntries(after, this.lim));
+          return ok(keep(await server.transport.pullEntries(after, this.lim)));
         } catch (e) { return { data: null, error: e, status: (e as { status?: number }).status ?? 500 }; }
       }
       if (this.table === "user_settings") {

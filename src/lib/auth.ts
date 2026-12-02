@@ -85,11 +85,11 @@ async function readConsent(client: SupabaseClient, userId: string): Promise<Cons
   }
 }
 
-/** Every id of a live entry the account holds on the server. */
+/** Every id the account holds on the server, deleted ones included: a delete made elsewhere is something the server knows, not something only this device has. */
 async function serverEntryIds(client: SupabaseClient): Promise<Set<string>> {
   const ids = new Set<string>();
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await client.from("entries").select("id").is("deleted_at", null).order("id", { ascending: true }).range(from, from + 999);
+    const { data, error } = await client.from("entries").select("id").order("id", { ascending: true }).range(from, from + 999);
     if (error || !Array.isArray(data)) throw new Error("server ids unreadable");
     for (const r of data as { id?: unknown }[]) if (typeof r.id === "string") ids.add(r.id);
     if (data.length < 1000) return ids;
@@ -115,10 +115,19 @@ async function matchAfterNewGrant(client: SupabaseClient, grantId: number): Prom
   return "pending";
 }
 
+/** The person's pause, as stored (the in-memory flag may not be loaded yet). Unreadable counts as paused. */
+async function storedPause(): Promise<boolean> {
+  try { return (await getMeta("paused")) === true; } catch { return true; }
+}
+
 async function decideLocal(userId: string, consent: ConsentStatus, grant: { client: SupabaseClient; id: number | null } | null = null): Promise<LocalDecision> {
   const owner = (await getMeta("ownerId")) ?? null;
   if (owner === userId) {
-    if (consent === "given" && grant && grant.id !== null && ((await getMeta("grantId")) ?? null) !== grant.id) return matchAfterNewGrant(grant.client, grant.id);
+    if (consent === "given" && grant && grant.id !== null && ((await getMeta("grantId")) ?? null) !== grant.id) {
+      // While sync is paused there is no entry traffic at all (PR-28), and no sync that could remove anything: the match waits for the resume.
+      if (await storedPause()) return "none";
+      return matchAfterNewGrant(grant.client, grant.id);
+    }
     return "none";
   }
   if (owner !== null) return "foreign";
@@ -194,7 +203,10 @@ function ensureStarted() {
   client.auth.onAuthStateChange((_event, next) => { session = next as Session | null; setTimeout(() => { void refreshState(); }, 0); });
   void client.auth.getSession().then(({ data }) => { session = data.session as Session | null; return refreshState(); });
   void getMeta("paused").then((v) => { paused = v === true; }).catch(() => undefined);
-  addEventListener(EVENTS.syncPaused, (e) => { paused = (e as CustomEvent<boolean>).detail === true; });
+  addEventListener(EVENTS.syncPaused, (e) => {
+    paused = (e as CustomEvent<boolean>).detail === true;
+    if (!paused) void refreshState(); // a match against the server that waited for the resume can run now
+  });
   addEventListener(EVENTS.consentCheck, () => { void refreshState(); });
   addEventListener(EVENTS.entriesChanged, () => { void recomputeLocal(); });
   addEventListener("online", () => { if (state.status === "signed-in" && state.consent === "unknown") void refreshState(); });
@@ -299,18 +311,26 @@ export async function giveConsent(opts: { locale: Lang; ageConfirmed: boolean })
   // Settings the person never changed on this device are no choice at all: they must not replace an account's settings (a new
   // consent version asks the same account again), so they carry the placeholder too.
   const chosenAt = Math.max(readPrefsUpdatedAt(), ...Object.values(readFieldStamps()));
-  const changedAt = waiting ? PLACEHOLDER_SETTINGS_AT : chosenAt > 0 ? chosenAt : PLACEHOLDER_SETTINGS_AT;
+  let sending = prefs;
+  let changedAt = PLACEHOLDER_SETTINGS_AT;
+  let merged: { prefs: Prefs; at: number } | null = null;
+  if (!waiting && chosenAt > 0) {
+    // Same rules as an upload: only what the person chose here goes up, the account's other settings stay as they are.
+    merged = mergeIntoAccount(device, readFieldStamps(), await readServerSettings(client));
+    if (merged) { sending = merged.prefs; changedAt = merged.at; }
+  }
   const { error } = await client.rpc("give_consent", {
     p_consent_version: CONSENT_VERSION, p_notice_version: NOTICE_VERSION, p_locale: opts.locale, p_age_confirmed: true,
     p_settings: {
-      lang: prefs.lang, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC", reminder_times: prefs.reminderTimes,
-      skip_if_logged: prefs.skipIfLogged, tags: prefs.tags, client_updated_at: toIso(changedAt),
+      lang: sending.lang, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC", reminder_times: sending.reminderTimes,
+      skip_if_logged: sending.skipIfLogged, tags: sending.tags, client_updated_at: toIso(changedAt),
     },
   });
   if (error) throw new AccountError(isNetwork(error) ? "offline" : "server");
   if (!waiting) {
-    // The server now holds exactly these settings.
-    writePrefs(prefs, changedAt);
+    // The server now holds exactly these settings (or already held everything this device chose).
+    if (merged) writePrefs(merged.prefs, merged.at);
+    else if (chosenAt === 0) writePrefs(prefs, PLACEHOLDER_SETTINGS_AT);
     await setMeta("settingsDirty", false);
   }
   await refreshState();
@@ -362,6 +382,7 @@ function mergeIntoAccount(device: Prefs, stamps: FieldStamps, server: ServerSett
     }
   }
   const tags = sanitizeTags([...byId.values()]);
+  if (byId.size > tags.length && import.meta.env.DEV) console.warn(`[rasa] ${byId.size - tags.length} tag(s) from this device did not fit the account's limit of 100 and were left out`);
   const prefs: Prefs = {
     ...device,
     tags,

@@ -143,6 +143,8 @@ export type FieldStamps = Record<SyncedField, number>;
  * ignored on purpose: it cannot say which field it was for, and trusting it could overwrite an account's settings. A field
  * without a stamp that holds something other than the default was still chosen by the person, so it counts as the oldest
  * real choice (1): it can add to an account but never beats a setting the account made.
+ * "Stamp > 0" therefore means chosen on this device OR taken from the account (a pull stamps every field with the account's own
+ * stamp): either way it can never beat the same row or a newer one, only an older state of the account.
  */
 export function readFieldStamps(): FieldStamps {
   let stored: Record<string, unknown> = {};

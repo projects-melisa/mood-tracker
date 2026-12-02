@@ -431,9 +431,10 @@ describe("giveConsent", () => {
   beforeEach(async () => { await signedIn(); });
 
   it("calls give_consent with the versions, the locale, the age statement and the local prefs, and uploads no entry", async () => {
+    server.state.settings = null; // a new account has no settings row yet
     await db.putLocal(input());
     localStorage.setItem("rasa.prefs", JSON.stringify({ lang: "id", reminderTimes: ["07:00"], skipIfLogged: false }));
-    localStorage.setItem("rasa.prefs.updatedAt", String(T));
+    localStorage.setItem("rasa.prefs.fields", JSON.stringify({ lang: T, reminderTimes: T, skipIfLogged: T }));
     await auth.giveConsent({ locale: "id", ageConfirmed: true });
     const call = sb.calls.rpc.find((c) => c.fn === "give_consent")!;
     expect(call.args).toMatchObject({
@@ -1055,7 +1056,9 @@ describe("settings are merged field by field (review G2, D21)", () => {
     seed({ tags: full });
     const { setPrefs, getPrefs } = await prefsModule();
     setPrefs({ tags: [...getPrefs().tags, MINE] });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     await upload();
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/^\[rasa\] 1 tag\(s\) from this device did not fit/)); // development builds say how many were left out
     expect(settings().tags).toHaveLength(100);
     expect(tagIds()).toEqual(full.map((t) => t.id));
   });
@@ -1090,6 +1093,23 @@ describe("consent that does not touch the account's settings (review N-fake, P4c
     expect(server.state.settings!.reminder_times).toEqual(["21:00"]);
     expect(server.state.settings!.skip_if_logged).toBe(false);
     expect(server.state.settings!.client_updated_at).toBe("2026-11-01T00:00:00.000Z");
+  });
+
+  it("giving consent again for an account that has settings merges: the field the device chose goes up, the account's others stay", async () => {
+    server.seedSettings({ lang: "en", tz: "UTC", reminder_times: ["21:00"], skip_if_logged: false, tags: [{ id: "server-tag", label: "Server tag", icon: "", group: "health" }], client_updated_at: "2026-11-01T00:00:00.000Z" });
+    server.state.consents.push(consentRow(0));
+    await db.setMeta("ownerId", ME.id);
+    (await import("../../../src/lib/prefs")).setPrefs({ lang: "id" });
+    await signedIn();
+    expect(auth.getAuthState().consent).toBe("outdated");
+    await auth.giveConsent({ locale: "en", ageConfirmed: true });
+    const row = server.state.settings!;
+    expect(row.lang).toBe("id");
+    expect(row.reminder_times).toEqual(["21:00"]);
+    expect(row.skip_if_logged).toBe(false);
+    expect(row.tags.map((t) => t.id)).toEqual(["server-tag"]);
+    const prefs = JSON.parse(localStorage.getItem("rasa.prefs") ?? "{}") as { lang?: string; reminderTimes?: string[] };
+    expect(prefs).toMatchObject({ lang: "id", reminderTimes: ["21:00"] });
   });
 
   it("a device that changed its settings sends them with their own stamp", async () => {

@@ -220,3 +220,91 @@ describe("data from before the confirmation marker existed", () => {
     expect(await localNotes()).toEqual(["on the server", "only here"]);
   });
 });
+
+describe("no entry traffic while sync is paused (PR-28, review R5-1)", () => {
+  const entriesRequests = () => sb.calls.rest.filter((c) => c === "select:entries").length;
+  const refreshSettled = async () => {
+    sb.calls.rest.length = 0;
+    askedEvent();
+    await vi.waitFor(() => expect(sb.calls.rest).toContain("select:consents"));
+    for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+  };
+
+  it("a new consent grant seen while paused sends no request for entries and changes nothing (PP)", async () => {
+    await syncedDevice("one", "two");
+    await sync.setSyncPaused(true);
+    await otherDeviceForgetsAndConsentsAgain();
+    const grantBefore = await db.getMeta("grantId");
+    await refreshSettled();
+    expect(entriesRequests()).toBe(0);
+    expect(await db.getMeta("grantId")).toBe(grantBefore);
+    expect(auth.getAuthState().localDecision).toBe("none");
+  });
+
+  it("after resuming: nothing is pruned, then the match runs and the question appears (PP, after resume)", async () => {
+    await syncedDevice("one", "two");
+    await sync.setSyncPaused(true);
+    await otherDeviceForgetsAndConsentsAgain();
+    await refreshSettled();
+    await oldFullResync();
+    await sync.setSyncPaused(false);
+    await vi.waitFor(() => expect(auth.getAuthState().localDecision).toBe("pending"));
+    expect(await localNotes()).toEqual(["one", "two"]);
+    expect(await auth.localDataCount()).toBe(2);
+  });
+
+  it("after resuming, the match runs even when no full resync is due (the resume itself looks again)", async () => {
+    await syncedDevice("one", "two");
+    await sync.setSyncPaused(true);
+    await otherDeviceForgetsAndConsentsAgain();
+    await refreshSettled();
+    await sync.setSyncPaused(false);
+    await vi.waitFor(() => expect(auth.getAuthState().localDecision).toBe("pending"));
+    expect(await localNotes()).toEqual(["one", "two"]);
+  });
+
+  it("a device from before the grant marker, paused at its first sign-in, sends no request for entries either (PPL)", async () => {
+    await db.setMeta("ownerId", ME.id);
+    const e = await db.putLocal(entry("old data"));
+    await db.ackOutbox([{ id: e.id, updatedAt: e.updatedAt }]);
+    await db.setMeta("paused", true);
+    await signedIn();
+    for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+    expect(entriesRequests()).toBe(0);
+    expect(await db.getMeta("grantId")).toBeUndefined();
+    await sync.setSyncPaused(false);
+    await vi.waitFor(() => expect(auth.getAuthState().localDecision).toBe("pending")); // the server holds none of it: the question
+    expect(await localNotes()).toEqual(["old data"]);
+  });
+});
+
+describe("a delete made on another device is not a check-in only this device has (review R5-2, PV)", () => {
+  it("the fake server answers `deleted_at is null` like PostgREST, so these tests can tell the two apart", async () => {
+    await syncedDevice("keep", "gone");
+    const gone = (await db.listEntries()).find((e) => e.note === "gone")!;
+    await sb.client.rpc("sync_entries", { p_rows: [
+      { id: gone.id, ts: new Date(gone.ts).toISOString(), mood: 3, energy: null, emotions: [], tags: [], note: "", client_updated_at: new Date(gone.updatedAt + 1000).toISOString(), deleted_at: new Date(gone.updatedAt + 1000).toISOString() },
+    ] });
+    const all = (await sb.client.from("entries").select()) as unknown as { data: { id: string }[] };
+    const live = (await sb.client.from("entries").select().is("deleted_at", null)) as unknown as { data: { id: string }[] };
+    expect(all.data.map((r) => r.id)).toContain(gone.id);
+    expect(live.data.map((r) => r.id)).not.toContain(gone.id);
+    expect(live.data).toHaveLength(1);
+  });
+
+  it("a new consent version with a tombstone on the server asks nothing", async () => {
+    await syncedDevice("keep", "deleted elsewhere");
+    const gone = (await db.listEntries()).find((e) => e.note === "deleted elsewhere")!;
+    await sb.client.rpc("sync_entries", { p_rows: [
+      { id: gone.id, ts: new Date(gone.ts).toISOString(), mood: 3, energy: null, emotions: [], tags: [], note: "", client_updated_at: new Date(gone.updatedAt + 1000).toISOString(), deleted_at: new Date(gone.updatedAt + 1000).toISOString() },
+    ] });
+    server.state.consents[0].withdrawn_at = "2026-12-03T00:00:00.000Z";
+    server.state.consents.push({ id: 2, consent_version: 1, notice_version: "2026-12-02", locale: "en", granted_at: "2026-12-03T00:00:00.000Z", withdrawn_at: null });
+    askedEvent();
+    await vi.waitFor(async () => expect(await db.getMeta("grantId")).toBe(2));
+    expect(auth.getAuthState().localDecision).toBe("none");
+    expect(await db.getMeta("ownerId")).toBe(ME.id);
+    await sync.syncNow(); // the next pull takes the delete
+    expect(await localNotes()).toEqual(["keep"]);
+  });
+});
