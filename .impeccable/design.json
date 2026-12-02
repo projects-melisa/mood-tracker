@@ -1,0 +1,467 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-02T21:01:30.855Z",
+  "title": "Design System: Rasa",
+  "extensions": {
+    "colorMeta": {
+      "ink": {
+        "role": "primary",
+        "displayName": "Navy Ink",
+        "canonical": "#1f2a44",
+        "tonalRamp": [
+          "#0e131f",
+          "#131929",
+          "#172033",
+          "#1c263d",
+          "#414a60",
+          "#6d7585",
+          "#9a9fab",
+          "#d2d4da"
+        ]
+      },
+      "ink-2": {
+        "role": "secondary",
+        "displayName": "Slate Text",
+        "canonical": "#4b5468",
+        "tonalRamp": [
+          "#22262f",
+          "#2d323e",
+          "#383f4e",
+          "#444c5e",
+          "#666e7f",
+          "#8a909d",
+          "#aeb2bb",
+          "#dbdde1"
+        ]
+      },
+      "muted": {
+        "role": "secondary",
+        "displayName": "Quiet Slate",
+        "canonical": "#586070",
+        "tonalRamp": [
+          "#282b32",
+          "#353a43",
+          "#424854",
+          "#4f5665",
+          "#717885",
+          "#9298a2",
+          "#b4b7bf",
+          "#dedfe2"
+        ]
+      },
+      "mood-1": {
+        "role": "tertiary",
+        "displayName": "Dusk Violet",
+        "canonical": "#8a74d6",
+        "tonalRamp": [
+          "#3e3460",
+          "#534680",
+          "#6857a1",
+          "#7c68c1",
+          "#9c89dc",
+          "#b3a5e4",
+          "#cac0ed",
+          "#e8e3f7"
+        ]
+      },
+      "mood-2": {
+        "role": "tertiary",
+        "displayName": "Cornflower",
+        "canonical": "#5b8fd6",
+        "tonalRamp": [
+          "#294060",
+          "#375680",
+          "#446ba1",
+          "#5281c1",
+          "#74a0dc",
+          "#94b6e4",
+          "#b5cded",
+          "#dee9f7"
+        ]
+      },
+      "mood-3": {
+        "role": "tertiary",
+        "displayName": "Stone",
+        "canonical": "#a8a196",
+        "tonalRamp": [
+          "#4c4844",
+          "#65615a",
+          "#7e7971",
+          "#979187",
+          "#b5afa6",
+          "#c6c2bb",
+          "#d8d5d0",
+          "#eeecea"
+        ]
+      },
+      "mood-4": {
+        "role": "tertiary",
+        "displayName": "Soft Green",
+        "canonical": "#5fb884",
+        "tonalRamp": [
+          "#2b533b",
+          "#396e4f",
+          "#478a63",
+          "#56a677",
+          "#77c396",
+          "#97d1af",
+          "#b7dfc8",
+          "#dff1e6"
+        ]
+      },
+      "mood-5": {
+        "role": "tertiary",
+        "displayName": "Marigold",
+        "canonical": "#efad35",
+        "tonalRamp": [
+          "#6c4e18",
+          "#8f6820",
+          "#b38228",
+          "#d79c30",
+          "#f1b953",
+          "#f5ca7c",
+          "#f8daa4",
+          "#fcefd7"
+        ]
+      },
+      "bg": {
+        "role": "neutral",
+        "displayName": "Warm Page",
+        "canonical": "#f7f4ee",
+        "tonalRamp": [
+          "#6f6e6b",
+          "#94928f",
+          "#b9b7b3",
+          "#dedcd6",
+          "#f8f6f1",
+          "#faf8f4",
+          "#fbfaf7",
+          "#fdfdfc"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Card Paper",
+        "canonical": "#fffdf9",
+        "tonalRamp": [
+          "#737270",
+          "#999895",
+          "#bfbebb",
+          "#e6e4e0",
+          "#fffdfa",
+          "#fffefb",
+          "#fffefc",
+          "#fffffe"
+        ]
+      },
+      "raised": {
+        "role": "neutral",
+        "displayName": "Raised Linen",
+        "canonical": "#efeae1",
+        "tonalRamp": [
+          "#6c6965",
+          "#8f8c87",
+          "#b3b0a9",
+          "#d7d3cb",
+          "#f1ede6",
+          "#f5f1ec",
+          "#f8f6f2",
+          "#fcfbf9"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#e3ddd2",
+        "tonalRamp": [
+          "#66635e",
+          "#88857e",
+          "#aaa69e",
+          "#ccc7bd",
+          "#e7e2d9",
+          "#ede9e2",
+          "#f2f0eb",
+          "#f9f8f6"
+        ]
+      },
+      "danger": {
+        "role": "neutral",
+        "displayName": "Rust Danger",
+        "canonical": "#b4352b",
+        "tonalRamp": [
+          "#511813",
+          "#6c201a",
+          "#872820",
+          "#a23027",
+          "#bf534b",
+          "#ce7c75",
+          "#dda4a0",
+          "#f0d7d5"
+        ]
+      },
+      "dark-accent": {
+        "role": "primary",
+        "displayName": "Lamplight Amber",
+        "canonical": "#f2c35b",
+        "tonalRamp": [
+          "#6d5829",
+          "#917537",
+          "#b69244",
+          "#dab052",
+          "#f4cc74",
+          "#f7d894",
+          "#f9e4b5",
+          "#fcf3de"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Screen h1: greeting, Riwayat, Wawasan, Pengaturan, consent and summary titles."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "The check-in question and dialog titles."
+      },
+      "figure": {
+        "displayName": "Figure",
+        "purpose": "Big numbers: stat strip, quadrant percentages, summary stats."
+      },
+      "card-heading": {
+        "displayName": "Card heading",
+        "purpose": "h2 of every card."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Everything readable."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Field legends and buttons."
+      },
+      "hint": {
+        "displayName": "Hint",
+        "purpose": "Helper text and notes."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Tab labels, mood labels, weekday letters, axis words."
+      }
+    },
+    "shadows": [
+      {
+        "name": "card",
+        "value": "0 1px 2px rgb(31 42 68 / 0.05), 0 6px 24px rgb(31 42 68 / 0.05)",
+        "purpose": "Every card in light. none in dark and print."
+      },
+      {
+        "name": "selected-segment",
+        "value": "0 1px 3px rgb(0 0 0 / 0.12)",
+        "purpose": "Chosen option in a segmented control."
+      },
+      {
+        "name": "install-sheet",
+        "value": "0 10px 30px rgb(31 42 68 / 0.16), 0 2px 6px rgb(31 42 68 / 0.08)",
+        "purpose": "The add-to-home-screen sheet."
+      },
+      {
+        "name": "dialog",
+        "value": "0 20px 60px rgb(0 0 0 / 0.35)",
+        "purpose": "Modal dialogs, over a rgb(10 14 24 / 0.55) backdrop."
+      }
+    ],
+    "motion": [
+      {
+        "name": "state",
+        "value": "0.15s to 0.3s ease",
+        "purpose": "Tile, chip and tint colour changes."
+      },
+      {
+        "name": "rise",
+        "value": "0.25s ease-out, translateY(6px) and fade",
+        "purpose": "Check-in details appearing. Fade only under reduced motion."
+      },
+      {
+        "name": "sheet-in",
+        "value": "0.36s cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Install sheet. Fade only under reduced motion."
+      },
+      {
+        "name": "bar-grow",
+        "value": "height 0.4s",
+        "purpose": "Weekday bars. None under reduced motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "faces-large",
+        "value": "560px"
+      },
+      {
+        "name": "page-max",
+        "value": "620px"
+      },
+      {
+        "name": "install-no-icon",
+        "value": "359px (max-width)"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The single main action of a view or dialog (Simpan, Unggah).",
+      "html": "<button class=\"ds-btn ds-btn-primary\">Simpan</button>",
+      "css": ".ds-btn{font:600 14px/1.5 \"Inter Variable\",system-ui,sans-serif;padding:10px 16px;border-radius:12px;border:1px solid var(--line);background:var(--raised);color:var(--ink);cursor:pointer}.ds-btn:hover{border-color:var(--ink-2)}.ds-btn:focus-visible{outline:2.5px solid var(--accent);outline-offset:2px}.ds-btn:active{transform:scale(.97)}.ds-btn-primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}"
+    },
+    {
+      "name": "Default Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "Secondary actions on a raised fill.",
+      "html": "<button class=\"ds-btn\">Ekspor JSON</button>",
+      "css": ".ds-btn{font:600 14px/1.5 \"Inter Variable\",system-ui,sans-serif;padding:10px 16px;border-radius:12px;border:1px solid var(--line);background:var(--raised);color:var(--ink);cursor:pointer}.ds-btn:hover{border-color:var(--ink-2)}.ds-btn:focus-visible{outline:2.5px solid var(--accent);outline-offset:2px}.ds-btn:active{transform:scale(.97)}"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger-solid",
+      "description": "Final confirm of a destructive dialog and the 112 call.",
+      "html": "<button class=\"ds-btn ds-btn-danger\">Hapus semua</button>",
+      "css": ".ds-btn{font:600 14px/1.5 \"Inter Variable\",system-ui,sans-serif;padding:10px 16px;border-radius:12px;border:1px solid var(--line);background:var(--raised);color:var(--ink);cursor:pointer}.ds-btn:hover{border-color:var(--ink-2)}.ds-btn:focus-visible{outline:2.5px solid var(--accent);outline-offset:2px}.ds-btn:active{transform:scale(.97)}.ds-btn-danger{background:var(--danger);border-color:var(--danger);color:var(--accent-ink)}"
+    },
+    {
+      "name": "Help Pill",
+      "kind": "button",
+      "refersTo": "help-button",
+      "description": "Butuh bantuan sekarang?, reachable from every screen.",
+      "html": "<button class=\"ds-help\">Butuh bantuan sekarang?</button>",
+      "css": ".ds-help{min-height:32px;padding:4px 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:600 13.5px \"Inter Variable\",system-ui,sans-serif;cursor:pointer}.ds-help:focus-visible{outline:2.5px solid var(--accent);outline-offset:2px}"
+    },
+    {
+      "name": "Mood Picker",
+      "kind": "custom",
+      "refersTo": "mood-option",
+      "description": "Five tiles; the chosen one takes the mood colour at 22% over the card.",
+      "html": "<div class=\"ds-moods\"><span class=\"ds-mood\"><span class=\"ds-face\">😣</span>buruk sekali</span><span class=\"ds-mood\"><span class=\"ds-face\">😕</span>kurang baik</span><span class=\"ds-mood ds-on\" style=\"--c:var(--m4)\"><span class=\"ds-face\">🙂</span>baik</span><span class=\"ds-mood\"><span class=\"ds-face\">😄</span>sangat baik</span></div>",
+      "css": ".ds-moods{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;width:340px}.ds-mood{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 2px 8px;border-radius:14px;border:1.5px solid transparent;background:var(--raised);font:12px/1.2 \"Inter Variable\",system-ui,sans-serif;color:var(--ink-2);text-align:center}.ds-face{font-size:30px;line-height:1;filter:grayscale(.35)}.ds-on{background:color-mix(in srgb,var(--c) 22%,var(--surface));border-color:var(--c);color:var(--ink);font-weight:600}.ds-on .ds-face{filter:none;transform:scale(1.12)}"
+    },
+    {
+      "name": "Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Activity or emotion word; selected state inverts to ink.",
+      "html": "<span class=\"ds-chips\"><button class=\"ds-chip\">🎓 kuliah</button><button class=\"ds-chip ds-chip-on\" aria-pressed=\"true\">💼 kerja</button></span>",
+      "css": ".ds-chips{display:flex;gap:6px}.ds-chip{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:6px 12px;font:13.5px \"Inter Variable\",system-ui,sans-serif;cursor:pointer}.ds-chip:hover{border-color:var(--ink-2)}.ds-chip:focus-visible{outline:2.5px solid var(--accent);outline-offset:2px}.ds-chip-on{background:var(--ink);border-color:var(--ink);color:var(--bg)}"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "text-field",
+      "description": "Field edge is its own 3:1 token.",
+      "html": "<label class=\"ds-field\"><span>Catatan</span><input class=\"ds-input\" placeholder=\"Tulis apa saja\" /></label>",
+      "css": ".ds-field{display:flex;flex-direction:column;gap:8px;font:600 14px \"Inter Variable\",system-ui,sans-serif;color:var(--ink)}.ds-input{width:260px;border:1px solid var(--field);background:var(--bg);border-radius:12px;padding:10px 12px;font:15px \"Inter Variable\",system-ui,sans-serif;color:var(--ink)}.ds-input::placeholder{color:var(--muted);opacity:1}.ds-input:focus-visible{outline:2.5px solid var(--accent);outline-offset:2px}"
+    },
+    {
+      "name": "Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "The only container: surface, hairline, 18px corners, faint shadow in light.",
+      "html": "<section class=\"ds-card\"><h2>Check-in hari ini</h2><p>Belum ada check-in.</p></section>",
+      "css": ".ds-card{width:300px;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:16px;box-shadow:var(--shadow);font:15px/1.5 \"Inter Variable\",system-ui,sans-serif;color:var(--ink)}.ds-card h2{margin:0 0 10px;font-size:15px;font-weight:650}.ds-card p{margin:0;color:var(--muted)}"
+    },
+    {
+      "name": "Tab Bar",
+      "kind": "nav",
+      "refersTo": "tab-bar",
+      "description": "Four icon-over-label items on an opaque page-colour bar; current item is ink and 600.",
+      "html": "<nav class=\"ds-tabs\" aria-label=\"Utama\"><button class=\"ds-tab ds-tab-on\" aria-current=\"page\"><svg viewBox=\"0 0 24 24\"><path d=\"M12 4v16M4 12h16\"/></svg><span>Hari ini</span></button><button class=\"ds-tab\"><svg viewBox=\"0 0 24 24\"><path d=\"M4 5h16v15H4zM4 10h16M9 3v4M15 3v4\"/></svg><span>Riwayat</span></button><button class=\"ds-tab\"><svg viewBox=\"0 0 24 24\"><path d=\"M4 20V10M10 20V4M16 20v-7M22 20H2\"/></svg><span>Wawasan</span></button></nav>",
+      "css": ".ds-tabs{display:grid;grid-template-columns:repeat(3,1fr);width:300px;padding:6px 8px;background:var(--bg);border-top:1px solid var(--line)}.ds-tab{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;color:var(--muted);font:11.5px \"Inter Variable\",system-ui,sans-serif;cursor:pointer}.ds-tab svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.ds-tab-on{color:var(--ink);font-weight:600}.ds-tab:focus-visible{outline:2.5px solid var(--accent);outline-offset:2px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Pocket Journal",
+    "overview": "Rasa looks like a small paper notebook that someone carries in a bag: warm cream pages, navy ink, a serif for the few words that carry feeling, and a plain sans for everything you have to read fast. Nothing shouts. The only saturated colour on a screen is the mood itself: five hues, one per mood, used for the faces, the calendar days, the chart points and the bars. Chrome stays quiet so a mood colour reads as information, never as decoration.\n\nThe density is low and the pace is slow on purpose. People open Rasa in short gaps and sometimes in a bad hour. Cards are soft (18px corners), controls are generous, and surfaces are told apart by tone (page, card, raised panel) and a one-pixel line, not by heavy shadow. In the dark theme the shadow disappears entirely and tone alone does the work, with amber (`#f2c35b`) replacing navy as the accent.\n\nThe voice is casual Indonesian addressed to \"kamu\". Display type is the only place the system lets itself be expressive: Fraunces for the greeting, the check-in question, dialog titles and the big numbers. Everything an interface does (buttons, labels, chips, fields) is Inter.",
+    "keyCharacteristics": [
+      "Warm paper neutrals (`#f7f4ee` page, `#fffdf9` card, `#efeae1` raised) with a cool navy ink (`#1f2a44`): tinted neutrals, never pure white or black.",
+      "One accent role: the primary button, the focus ring and the selected state. It is navy in light and amber in dark. Mood colours are a separate, data-only family.",
+      "Serif for expression (Fraunces), sans for work (Inter). Fixed pixel sizes, no fluid type.",
+      "Flat by default: a hairline border and a faint two-layer shadow in light, no shadow in dark.",
+      "Emoji faces are the mood glyphs; they are decorative and always paired with a word.",
+      "Contrast is a tested property of the tokens, not a hope (see Do's and Don'ts)."
+    ],
+    "rules": [
+      {
+        "name": "The Mood Is The Only Loud Colour Rule",
+        "body": "Saturated colour belongs to moods and emotion quadrants. Chrome (borders, buttons, nav) stays on the cream/navy neutrals. A new surface that wants a colour must be showing a mood or a quadrant.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tinted Neutral Rule",
+        "body": "Neutrals are warm in light (cream) and cool in dark (blue-black). Never `#fff` for a surface and never `#000` for text on screen. (Print is the one exception: the print block forces white and black.)",
+        "section": "colors"
+      },
+      {
+        "name": "The Words Beside The Colour Rule",
+        "body": "A mood is never shown by colour alone. Every mood colour is paired with its face and its word, charts carry text labels and a data table, and calendar cells carry an accessible name.",
+        "section": "colors"
+      },
+      {
+        "name": "The Data Edge Rule",
+        "body": "Pale mood colours reach 3:1 on a light card only with an edge. `--edge-w` is `1px` in light and `0px` in dark, and bars, chart points and calendar marks draw their edge as `color-mix(in srgb, var(--c) 40%, var(--ink))`.",
+        "section": "colors"
+      },
+      {
+        "name": "The Fixed Scale Rule",
+        "body": "Sizes are fixed pixel values. There is no `clamp()` and no viewport-based type. A wider screen gets more room, not bigger letters.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tabular Numbers Rule",
+        "body": "Dates, times, counts and averages use `font-variant-numeric: tabular-nums` so columns of numbers do not jitter.",
+        "section": "typography"
+      },
+      {
+        "name": "The Serif Is For Feeling Rule",
+        "body": "Fraunces is reserved for headings and big figures. Interface text is Inter.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tone First Rule",
+        "body": "Separate surfaces by tone and a hairline before reaching for a shadow. Shadows are ambient, never directional drama.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Opaque Bar Rule",
+        "body": "The tab bar is painted with solid `--bg`. No translucency or blur, so label contrast never depends on what scrolls behind it. A unit test enforces this.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** keep text at 4.5:1 and UI parts (field borders, focus ring, data marks) at 3:1 in both themes. `tests/unit/a11y/contrast.test.ts` computes this from the tokens in `src/styles.css`: `--ink`, `--ink-2`, `--muted` on `--bg`, `--surface` and `--raised`; `--danger` and `--up` on `--bg` and `--surface`; `--accent-ink` on `--accent` and on `--danger`; `--field` and `--accent` at 3:1; each mood mark at 3:1; each quadrant chip's text at 4.5:1.",
+      "**Do** keep every target at least 24 by 24 CSS px (WCAG 2.5.8): 24px checkboxes, 24px chip-remove and info buttons, links inside dialogs at least 24px tall.",
+      "**Do** keep the focus ring visible and un-clipped: `2.5px solid var(--accent)`, `2px` offset, on every interactive element, and keep `scroll-padding-top` and `scroll-padding-bottom` so focus is not hidden under fixed bars.",
+      "**Do** give every screen its own `document.title` and move focus to the new screen's heading on a tab change.",
+      "**Do** put a status message in a live region that is in the page before the text appears.",
+      "**Do** pair every mood colour with its face and word, and give charts a text alternative and a data table.",
+      "**Do** write all UI text in Indonesian, addressed to \"kamu\"; keep it in `src/i18n.ts`, never as a literal in a view.",
+      "**Do** keep \"Butuh bantuan sekarang?\" one tap away on every screen, and the streak visible on Hari ini and Wawasan.",
+      "**Do** keep print clean: `.no-print` for controls, white and black palette, no card chrome.",
+      "**Do** write every new layout rule inside `@media screen and (min-width: …)`, and make layouts differ by CSS only, never by rendering different markup per viewport."
+    ],
+    "donts": [
+      "**Don't** use a mood or quadrant colour for chrome, decoration or a brand accent.",
+      "**Don't** put translucency, blur or a gradient behind the tab bar or any text that must stay readable.",
+      "**Don't** use Fraunces for buttons, labels, chips or table cells.",
+      "**Don't** use fluid type (`clamp()` or viewport units) or sizes below 11.5px.",
+      "**Don't** add a keyframe animation beyond `fade`, `rise` and `sheet-in` without updating the reduced-motion block and its test; no looping or decorative motion.",
+      "**Don't** convey state by colour alone, and don't use `confirm()` or `prompt()`.",
+      "**Don't** require anything but a mood to save a check-in, and don't put a new step in front of the Save button.",
+      "**Don't** introduce a new radius, shadow or accent colour outside the ladders above without recording it here.",
+      "**Don't** silence a detector finding with an `impeccable-disable` comment, a config ignore or a rule in this file; change the design instead."
+    ]
+  }
+}
