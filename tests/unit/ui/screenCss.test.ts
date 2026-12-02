@@ -220,3 +220,17 @@ describe("headings and buttons in .head", () => {
   });
 });
 
+describe("Insights, short column", () => {
+  it("lets the last card of the first stack grow to the second one's height from 768px, and not on phones", () => {
+    expect(tablet.body).toMatch(/main\[data-screen="insights"\] > \.col:first-of-type > \.card:last-child\s*\{[^}]*flex:\s*1/);
+    expect(plain).not.toMatch(/\.col:first-of-type/);
+  });
+
+  it("lets the weekday bars use that height (the track keeps its 110px as a minimum), so the card is not left with an empty bottom", () => {
+    const track = rule(tablet.body, 'main[data-screen="insights"] > .col:first-of-type > .card:last-child .bar-track')!;
+    expect(track).toMatch(/height:\s*auto/);
+    expect(track).toMatch(/flex:\s*1/);
+    expect(px(track, "min-height")).toBe(px(rule(plain, ".bar-track")!, "height"));
+  });
+});
+
