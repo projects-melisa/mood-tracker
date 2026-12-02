@@ -10,7 +10,7 @@ export type Lang = "en" | "id";
 export type Mode = "local" | "account";
 
 const base = {
-  appName: "Rasa", mainNav: "Utama", loading: "Memuat…", close: "Tutup", back: "Kembali", dismiss: "Tutup",
+  appName: "Rasa", mainNav: "Utama", skipToContent: "Lewati ke konten utama", loading: "Memuat…", close: "Tutup", back: "Kembali", dismiss: "Tutup",
   today: "Hari ini", history: "Riwayat", insights: "Wawasan", settings: "Pengaturan",
   greetMorning: "Selamat pagi", greetAfternoon: "Selamat siang", greetEvening: "Selamat malam",
   howFeel: "Bagaimana perasaanmu?",

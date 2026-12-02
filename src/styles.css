@@ -349,7 +349,7 @@ input[type="time"] { width: auto; }
 .summary-footer { margin-top: 20px; }
 
 @media print {
-  .tabbar, .topbar, .no-print, .offline, .sync-pill, .toast { display: none !important; }
+  .rail, .tabbar, .topbar, .no-print, .offline, .sync-pill, .toast { display: none !important; }
   :root, :root[data-theme="dark"] { --bg: #fff; --surface: #fff; --raised: #f2f2f2; --line: #ccc; --ink: #000; --ink-2: #222; --muted: #444; color-scheme: light; }
   body { background: #fff; color: #000; }
   .page { max-width: none; padding: 0; }
@@ -399,3 +399,64 @@ input[type="time"] { width: auto; }
 .chip-info .icon { width: 16px; height: 16px; stroke-width: 1.8; }
 .with-icon { display: inline-flex; align-items: center; gap: 6px; }
 .btn.with-icon { padding-left: 10px; }
+
+/* Shell wrappers and the skip link. These are the only desktop-related rules outside @media screen, and none of them draws a box:
+   below 1024px the rail disappears into its parent, so the top bar and the fixed tab bar look exactly as before. */
+.rail { display: contents; }
+.brand { display: none; }
+.skip-link {
+  position: fixed; z-index: 200; left: 8px; top: 8px; transform: translateY(-200%);
+  padding: 10px 16px; border-radius: 12px; font-size: 14px; font-weight: 600; text-decoration: none;
+  background: var(--accent); color: var(--accent-ink);
+}
+.skip-link:focus-visible { transform: none; }
+
+/* Every layout rule for wider screens sits inside @media screen: the printed summary is laid out at paper width (A4 is about 794px
+   portrait and 1123px landscape), so a bare min-width rule would reach it. */
+
+/* Tablet portrait: the tab bar stays at the bottom and the page gets wider. */
+@media screen and (min-width: 768px) {
+  .page { max-width: 784px; padding-inline: 32px; }
+  .topbar { max-width: 784px; padding-inline: 32px; }
+  .notice { max-width: 720px; }
+  .tabbar { padding-inline: max(8px, calc(50vw - 360px)); }
+}
+
+/* From 1024px a side rail replaces the tab bar, and nothing is fixed or sticky over the content. */
+@media screen and (min-width: 1024px) {
+  :root { --rail-w: 232px; --gutter: 40px; }
+  /* Nothing sticks above the content any more; the bottom value stays for the install sheet and the tab-bar-free end of the page. */
+  html { scroll-padding-top: 24px; scroll-padding-bottom: 96px; }
+  html:has(.install-sheet) { scroll-padding-bottom: 200px; }
+
+  .app { display: grid; grid-template-columns: var(--rail-w) minmax(0, 1fr); align-items: start; max-width: 1512px; margin-inline: auto; }
+  /* Not sticky: a sticky bar at top: 0 would cover the top of the rail (brand and help button) whenever it shows. */
+  .app > .statusbar, .app > div[role="status"], .app > .notice { grid-column: 1 / -1; position: static; }
+  .app > .notice { width: 100%; margin-block: 12px 0; }
+
+  .rail {
+    display: flex; flex-direction: column; gap: 20px; grid-column: 1; align-self: start;
+    position: sticky; top: 0; height: 100dvh; overflow-y: auto; padding: 28px 16px 24px;
+    background: var(--bg); border-right: 1px solid var(--line);
+  }
+  .rail .topbar { display: flex; flex-direction: column; align-items: stretch; gap: 14px; max-width: none; margin: 0; padding: 0; }
+  .brand { display: flex; align-items: center; gap: 10px; padding-inline: 12px; font: 600 22px/1.2 var(--serif); color: var(--ink); }
+  .brand img { width: 28px; height: 28px; border-radius: 8px; }
+  .help-btn { width: 100%; min-height: 40px; padding: 6px 14px; white-space: normal; }
+  .tabbar { position: static; display: flex; flex-direction: column; gap: 4px; padding: 0; background: var(--bg); border: 0; }
+  .tabbar button {
+    flex-direction: row; justify-content: flex-start; gap: 12px; min-height: 44px; padding: 0 12px;
+    border-radius: 12px; font-size: 15px; font-weight: 500; color: var(--ink-2); transition: background 0.15s;
+  }
+  .tabbar button:hover { background: color-mix(in srgb, var(--raised) 55%, var(--bg)); }
+  .tabbar button.on { background: var(--raised); color: var(--ink); font-weight: 600; }
+  .tabbar svg { width: 20px; height: 20px; }
+
+  .page { grid-column: 2; width: 100%; max-width: 800px; margin-inline: auto; padding: 32px var(--gutter) 64px; }
+  .app:has(.install-sheet) .page { padding-bottom: 200px; }
+
+  /* The shell is centred, so the middle of the content column is 50% plus half the rail, at any width. No tab bar to clear. */
+  .install-sheet { left: calc(50% + var(--rail-w) / 2); bottom: calc(env(safe-area-inset-bottom) + 24px); width: min(560px, calc(100vw - var(--rail-w) - 2 * var(--gutter))); }
+  /* A check-in in progress is never covered: while its details are open the sheet steps aside and comes back after saving. */
+  .app:has(.checkin .details) .install-sheet { display: none; }
+}
