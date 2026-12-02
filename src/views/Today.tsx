@@ -1,11 +1,13 @@
-import { dayKey } from "../db";
+import { useEntries } from "../lib/data";
+import { dayKey } from "../lib/db";
 import { stats } from "../stats";
 import { useStore } from "../store";
 import CheckIn from "./CheckIn";
 import EntryRow from "./EntryRow";
 
 export default function Today() {
-  const { t, entries } = useStore();
+  const { t, lang, openHelp } = useStore();
+  const { ready, entries } = useEntries();
   const h = new Date().getHours();
   const greet = h < 11 ? t.greetMorning : h < 17 ? t.greetAfternoon : t.greetEvening;
   const today = dayKey(Date.now());
@@ -15,7 +17,7 @@ export default function Today() {
   return (
     <>
       <header className="head">
-        <p className="eyebrow">{new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}</p>
+        <p className="eyebrow">{new Date().toLocaleDateString(lang, { weekday: "long", day: "numeric", month: "long" })}</p>
         <h1>{greet}</h1>
         {entries.length > 0 && (
           <p className="sub"><strong>{s.streak}</strong> {t.streak} · <strong>{entries.length}</strong> {t.entries}</p>
@@ -26,7 +28,7 @@ export default function Today() {
         <aside className="card support" role="note">
           <h2>{t.supportTitle}</h2>
           <p>{t.supportBody}</p>
-          <a href="https://findahelpline.com" target="_blank" rel="noopener noreferrer">{t.supportLink} →</a>
+          <button className="btn primary" onClick={openHelp}>{t.supportLink}</button>
         </aside>
       )}
 
@@ -34,7 +36,7 @@ export default function Today() {
 
       <section className="card">
         <h2>{t.todayEntries}</h2>
-        {todays.length === 0 ? <p className="muted">{t.none}</p> : <ul className="entries">{todays.map((e) => <EntryRow key={e.id} e={e} />)}</ul>}
+        {!ready ? <p className="muted">{t.loading}</p> : todays.length === 0 ? <p className="muted">{t.none}</p> : <ul className="entries">{todays.map((e) => <EntryRow key={e.id} e={e} />)}</ul>}
       </section>
     </>
   );

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { byDay, emotionCounts, stats, tagImpact, trend, weekdays } from "../../src/stats";
-import { at, DAY, entry, freezeClock, unfreezeClock } from "./helpers";
+import { byDay, emotionCounts, stats, tagImpact, trend, weekdays } from "../../../src/stats";
+import { at, DAY, entry, freezeClock, unfreezeClock } from "../helpers";
 
 // Runs with TZ=Asia/Jakarta (no DST); see vitest.config.ts. DST cases live in tests/unit/dst/.
 beforeEach(() => freezeClock("2026-12-02T12:00"));
@@ -102,7 +102,7 @@ describe("stats: averages", () => {
     expect(s.avg30).toBeNaN();
   });
 
-  it("averages a rolling 7 and 30 day window of individual check-ins", () => {
+  it("averages the last 7 and 30 calendar days of individual check-ins, today included", () => {
     const s = stats([
       entry(at("2026-12-01T12:00"), { mood: 5 }),
       entry(at("2026-11-28T12:00"), { mood: 3 }),
@@ -113,10 +113,20 @@ describe("stats: averages", () => {
     expect(s.avg30).toBeCloseTo(3, 10);
   });
 
-  it("excludes an entry exactly 7 days old and includes one a minute younger", () => {
-    const now = Date.now();
-    expect(stats([entry(now - 7 * DAY, { mood: 5 })]).avg7).toBeNaN();
-    expect(stats([entry(now - 7 * DAY + 60_000, { mood: 5 })]).avg7).toBe(5);
+  // Insights and the printable summary must give one answer, so both use whole local days (lastDays).
+  it("the 7 day window starts at midnight six days ago: 26 November 00:00 is in, 25 November 23:59 is out", () => {
+    expect(stats([entry(at("2026-11-26T00:00"), { mood: 5 })]).avg7).toBe(5);
+    expect(stats([entry(at("2026-11-25T23:59"), { mood: 5 })]).avg7).toBeNaN();
+  });
+
+  it("an entry less than 7 x 24 hours old but on the seventh calendar day back is left out", () => {
+    const s = stats([entry(at("2026-12-02T09:00"), { mood: 5 }), entry(at("2026-11-25T18:00"), { mood: 1 })]);
+    expect(s.avg7).toBe(5);
+  });
+
+  it("the 30 day window starts at midnight 29 days ago: 3 November 00:00 is in, 2 November 23:59 is out", () => {
+    expect(stats([entry(at("2026-11-03T00:00"), { mood: 4 })]).avg30).toBe(4);
+    expect(stats([entry(at("2026-11-02T23:59"), { mood: 4 })]).avg30).toBeNaN();
   });
 
   it("exposes the per-day map", () => {

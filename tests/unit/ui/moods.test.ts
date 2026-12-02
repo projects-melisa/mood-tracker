@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_TAGS, EMOTIONS, MOODS, moodOf, quadrantOf, quadrants, type Energy, type Mood, type Quadrant } from "../../src/moods";
+import { DEFAULT_TAGS, EMOTIONS, MOODS, moodOf, quadrantOf, quadrants, type Energy, type Mood, type Quadrant } from "../../../src/moods";
 
 describe("moodOf", () => {
   it("returns the mood for each whole value 1..5", () => {

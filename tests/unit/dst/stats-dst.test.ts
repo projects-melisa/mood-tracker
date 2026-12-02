@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { dayKey } from "../../../src/db";
+import { dayKey } from "../../../src/lib/db";
 import { byDay, stats, trend } from "../../../src/stats";
 import { at, entry, freezeClock, unfreezeClock } from "../helpers";
 
@@ -8,9 +8,8 @@ import { at, entry, freezeClock, unfreezeClock } from "../helpers";
 // 2026-10-25: clocks fall back 03:00 -> 02:00 (a 25 hour day).
 afterEach(unfreezeClock);
 
-// Known bugs are written as it.fails: they assert the CORRECT behaviour and are expected to fail today.
-// Root cause of BUG-01 and BUG-02: stats() and trend() step back with `now - n * 86_400_000`, but a local
-// day is 23 or 25 hours long on DST days. Whoever fixes it turns the it.fails back into it.
+// BUG-01 and BUG-02 were caused by stepping back with `now - n * 86_400_000`: a local day is 23 or 25 hours
+// long on DST days. stats() and trend() now step back by calendar day.
 
 const day = (d: string, time = "12:00") => entry(at(`${d}T${time}`));
 const keysOf = (n: number) => trend([], n).map((p) => p.key);
@@ -55,17 +54,17 @@ describe("streak around DST", () => {
     expect(stats([day("2026-10-26"), day("2026-10-25"), day("2026-10-24")]).streak).toBe(3);
   });
 
-  it.fails("BUG-01: spring forward, just after midnight, does not skip the 23 hour day", () => {
+  it("BUG-01: spring forward, just after midnight, does not skip the 23 hour day", () => {
     freezeClock("2026-03-30T00:30");
     expect(stats([day("2026-03-30", "00:10"), day("2026-03-29"), day("2026-03-28"), day("2026-03-27")]).streak).toBe(4);
   });
 
-  it.fails("BUG-01: spring forward, today still open, yesterday is the 23 hour day", () => {
+  it("BUG-01: spring forward, today still open, yesterday is the 23 hour day", () => {
     freezeClock("2026-03-30T00:30"); // nothing logged today yet
     expect(stats([day("2026-03-29"), day("2026-03-28")]).streak).toBe(2);
   });
 
-  it.fails("BUG-01: fall back, last hour of the 25 hour day, does not count that day twice", () => {
+  it("BUG-01: fall back, last hour of the 25 hour day, does not count that day twice", () => {
     freezeClock("2026-10-25T23:30");
     expect(stats([day("2026-10-25"), day("2026-10-24"), day("2026-10-23")]).streak).toBe(3);
   });
@@ -77,12 +76,12 @@ describe("trend around DST", () => {
     expect(keysOf(4)).toEqual(["2026-03-27", "2026-03-28", "2026-03-29", "2026-03-30"]);
   });
 
-  it.fails("BUG-02: spring forward, just after midnight, includes the 23 hour day", () => {
+  it("BUG-02: spring forward, just after midnight, includes the 23 hour day", () => {
     freezeClock("2026-03-30T00:30");
     expect(keysOf(4)).toEqual(["2026-03-27", "2026-03-28", "2026-03-29", "2026-03-30"]);
   });
 
-  it.fails("BUG-02: fall back, last hour of the 25 hour day, lists each day once", () => {
+  it("BUG-02: fall back, last hour of the 25 hour day, lists each day once", () => {
     freezeClock("2026-10-25T23:30");
     expect(keysOf(4)).toEqual(["2026-10-22", "2026-10-23", "2026-10-24", "2026-10-25"]);
   });

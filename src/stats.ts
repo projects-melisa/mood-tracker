@@ -1,8 +1,11 @@
-import { dayKey, type Entry } from "./db";
+import { dayKey, type Entry } from "./lib/db";
 import { quadrantOf, type Quadrant } from "./moods";
 
 const DAY = 86_400_000;
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : NaN);
+
+/** The local calendar day `n` days before `d`, anchored at noon so a 23 or 25 hour DST day can't skip or repeat. */
+const daysBefore = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() - n, 12);
 
 /** Average mood per local day. */
 export function byDay(entries: Entry[]) {
@@ -23,10 +26,14 @@ export function stats(entries: Entry[]) {
 
   // Streak: consecutive days with a check-in, ending today (or yesterday, if today is still open).
   let streak = 0;
-  let cursor = days.has(dayKey(now)) ? now : now - DAY;
-  while (days.has(dayKey(cursor))) { streak++; cursor -= DAY; }
+  let cursor = daysBefore(new Date(now), days.has(dayKey(now)) ? 0 : 1);
+  while (days.has(dayKey(cursor))) { streak++; cursor = daysBefore(cursor, 1); }
 
-  const lastN = (n: number) => entries.filter((e) => e.ts > now - n * DAY).map((e) => e.mood);
+  // Whole local days, today included: the same windows the printable summary uses, so both always agree.
+  const lastN = (n: number) => {
+    const { from, to } = lastDays(n, now);
+    return entries.filter((e) => { const k = dayKey(e.ts); return k >= from && k <= to; }).map((e) => e.mood);
+  };
   const avg7 = mean(lastN(7));
   const avg30 = mean(lastN(30));
 
@@ -41,8 +48,9 @@ export function stats(entries: Entry[]) {
 export function trend(entries: Entry[], n = 30) {
   const days = byDay(entries);
   const out: { key: string; date: Date; avg: number | null }[] = [];
+  const today = new Date();
   for (let i = n - 1; i >= 0; i--) {
-    const date = new Date(Date.now() - i * DAY);
+    const date = daysBefore(today, i);
     const k = dayKey(date);
     out.push({ key: k, date, avg: days.get(k)?.avg ?? null });
   }
@@ -80,4 +88,31 @@ export function emotionCounts(entries: Entry[]) {
     if (k) q[k]++;
   }
   return { top: [...c].sort((a, b) => b[1] - a[1]).slice(0, 8), quadrants: q };
+}
+
+/** First and last local day (as day keys) of the `n` days that end today. */
+export function lastDays(n: number, now = Date.now()) {
+  return { from: dayKey(daysBefore(new Date(now), n - 1)), to: dayKey(now) };
+}
+
+/**
+ * Everything the printable summary shows, for the local days from `from` to `to` (day keys, both included).
+ * Built from the same helpers as stats() and the Insights tab, so the numbers agree.
+ */
+export function summarize(entries: Entry[], from: string, to: string) {
+  const inRange = entries.filter((e) => { const k = dayKey(e.ts); return k >= from && k <= to; });
+  const days = byDay(inRange);
+  const tags = new Map<string, number>();
+  for (const e of inRange) for (const id of e.tags) tags.set(id, (tags.get(id) ?? 0) + 1);
+  const emo = emotionCounts(inRange);
+  return {
+    entries: inRange,
+    checkins: inRange.length,
+    days,
+    average: mean(inRange.map((e) => e.mood)),
+    topEmotions: emo.top,
+    quadrants: emo.quadrants,
+    topTags: [...tags].sort((a, b) => b[1] - a[1]).slice(0, 8),
+    daily: [...days].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([key, d]) => ({ key, avg: d.avg, n: d.n })),
+  };
 }
