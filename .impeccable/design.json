@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-02T21:04:53.000Z",
+  "generatedAt": "2026-12-02T21:49:57.000Z",
   "title": "Design System: Rasa",
   "extensions": {
     "colorMeta": {
@@ -299,12 +299,36 @@
         "value": "560px"
       },
       {
-        "name": "page-max",
-        "value": "620px"
-      },
-      {
         "name": "install-no-icon",
         "value": "359px (max-width)"
+      },
+      {
+        "name": "page-max-phone",
+        "value": "620px (below 768px)"
+      },
+      {
+        "name": "tablet",
+        "value": "768px: page 784px, Wawasan in two columns, calendar days 56px, consent card 680px, privacy reading column"
+      },
+      {
+        "name": "rail",
+        "value": "1024px: side rail 232px replaces the tab bar, Riwayat in two columns, sticky Save bar"
+      },
+      {
+        "name": "columns",
+        "value": "1280px: Hari ini, Pengaturan and Ringkasan in two columns, Riwayat 5fr/7fr, page 1280px"
+      },
+      {
+        "name": "shell-max",
+        "value": "1512px: the shell stops growing and is centred"
+      },
+      {
+        "name": "calendar-sticky-height",
+        "value": "720px tall window (with 1024px wide): calendar sticks"
+      },
+      {
+        "name": "summary-sticky-height",
+        "value": "640px tall window (with 1280px wide): controls stick"
       }
     ]
   },
@@ -380,6 +404,22 @@
       "description": "Four icon-over-label items on an opaque page-colour bar; current item is ink and 600.",
       "html": "<nav class=\"ds-tabs\" aria-label=\"Utama\"><button class=\"ds-tab ds-tab-on\" aria-current=\"page\"><svg viewBox=\"0 0 24 24\"><path d=\"M12 4v16M4 12h16\"/></svg><span>Hari ini</span></button><button class=\"ds-tab\"><svg viewBox=\"0 0 24 24\"><path d=\"M4 5h16v15H4zM4 10h16M9 3v4M15 3v4\"/></svg><span>Riwayat</span></button><button class=\"ds-tab\"><svg viewBox=\"0 0 24 24\"><path d=\"M4 20V10M10 20V4M16 20v-7M22 20H2\"/></svg><span>Wawasan</span></button></nav>",
       "css": ".ds-tabs{display:grid;grid-template-columns:repeat(3,1fr);width:300px;padding:6px 8px;background:var(--bg);border-top:1px solid var(--line)}.ds-tab{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;color:var(--muted);font:11.5px \"Inter Variable\",system-ui,sans-serif;cursor:pointer}.ds-tab svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.ds-tab-on{color:var(--ink);font-weight:600}.ds-tab:focus-visible{outline:2.5px solid var(--accent);outline-offset:2px}"
+    },
+    {
+      "name": "Rail Navigation",
+      "kind": "nav",
+      "refersTo": "rail-item",
+      "description": "Side rail from 1024px: brand, full-width help pill, then four 44px items; the current one is a raised pill with ink 600.",
+      "html": "<nav class=\"ds-rail\" aria-label=\"Utama\"><button class=\"ds-rail-item ds-rail-on\" aria-current=\"page\"><svg viewBox=\"0 0 24 24\"><path d=\"M12 4v16M4 12h16\"/></svg><span>Hari ini</span></button><button class=\"ds-rail-item\"><svg viewBox=\"0 0 24 24\"><path d=\"M4 5h16v15H4zM4 10h16M9 3v4M15 3v4\"/></svg><span>Riwayat</span></button><button class=\"ds-rail-item\"><svg viewBox=\"0 0 24 24\"><path d=\"M4 20V10M10 20V4M16 20v-7M22 20H2\"/></svg><span>Wawasan</span></button></nav>",
+      "css": ".ds-rail{display:flex;flex-direction:column;gap:4px;width:200px;padding:16px;background:var(--bg);border-right:1px solid var(--line)}.ds-rail-item{border:0;background:none;display:flex;align-items:center;gap:12px;min-height:44px;padding:0 12px;border-radius:12px;font:500 15px/1.5 var(--font);color:var(--ink-2);transition:background .15s}.ds-rail-item svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.ds-rail-item:hover{background:color-mix(in srgb,var(--raised) 55%,var(--bg))}.ds-rail-on{background:var(--raised);color:var(--ink);font-weight:600}.ds-rail-item:focus-visible{outline:2.5px solid var(--accent);outline-offset:2px}"
+    },
+    {
+      "name": "Save Bar",
+      "kind": "custom",
+      "refersTo": "button-primary",
+      "description": "From 1024px the Cancel and Save row of an open check-in sticks to the bottom of the card: opaque surface, a hairline above.",
+      "html": "<div class=\"ds-savebar\"><button class=\"ds-save\">Simpan check-in</button></div>",
+      "css": ".ds-savebar{display:flex;justify-content:flex-end;gap:8px;width:320px;padding:12px 0;background:var(--surface);border-top:1px solid var(--line)}.ds-save{border:1px solid var(--accent);background:var(--accent);color:var(--accent-ink);border-radius:12px;padding:10px 16px;font:600 14px/1.5 var(--font);min-width:160px}.ds-save:focus-visible{outline:2.5px solid var(--accent);outline-offset:2px}"
     }
   ],
   "narrative": {
