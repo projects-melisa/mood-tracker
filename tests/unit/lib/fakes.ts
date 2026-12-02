@@ -192,7 +192,9 @@ export function createFakeSupabase(server: FakeServer) {
         server.state.consents.forEach((c) => { c.withdrawn_at ??= new Date().toISOString(); });
         server.state.consents.push({ id: server.state.consents.length + 1, consent_version: args.p_consent_version as number, notice_version: args.p_notice_version as string, locale: args.p_locale as string, granted_at: new Date().toISOString(), withdrawn_at: null });
         const s = args.p_settings as Omit<RemoteSettings, "updated_at">;
-        server.state.settings = { ...s, updated_at: new Date().toISOString() };
+        // As in supabase/migrations (t05): an existing settings row is replaced only by a stamp that is not older.
+        const stored = server.state.settings;
+        if (!stored || Date.parse(stored.client_updated_at) <= Date.parse(s.client_updated_at)) server.state.settings = { ...s, updated_at: new Date().toISOString() };
         return ok(null);
       }
       if (fn === "forget_my_data") {

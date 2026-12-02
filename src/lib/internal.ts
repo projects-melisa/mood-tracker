@@ -20,6 +20,7 @@ export const EVENTS = {
 export const KEYS = {
   prefs: "rasa.prefs",
   prefsUpdatedAt: "rasa.prefs.updatedAt",
+  prefsFields: "rasa.prefs.fields",
   consent: "rasa.consent",
   prefsOwner: "rasa.prefs.owner",
 } as const;
@@ -132,15 +133,59 @@ export function readPrefsUpdatedAt(): number {
   }
 }
 
+/** The prefs that sync to the account; theme stays on the device. */
+export const SYNCED_FIELDS = ["lang", "tags", "reminderTimes", "skipIfLogged"] as const;
+export type SyncedField = (typeof SYNCED_FIELDS)[number];
+export type FieldStamps = Record<SyncedField, number>;
+
 /**
- * Persists prefs and tells this tab's usePrefs() to re-read. `updatedAt` is the LWW clock of the synced
- * fields (null leaves it alone). Returns false when the browser refuses to store (private mode).
+ * When each synced field was last chosen on this device (0 = never). The single clock `prefsUpdatedAt` of older versions is
+ * ignored on purpose: it cannot say which field it was for, and trusting it could overwrite an account's settings. A field
+ * without a stamp that holds something other than the default was still chosen by the person, so it counts as the oldest
+ * real choice (1): it can add to an account but never beats a setting the account made.
  */
-export function writePrefs(prefs: Prefs, updatedAt: number | null): boolean {
+export function readFieldStamps(): FieldStamps {
+  let stored: Record<string, unknown> = {};
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(KEYS.prefsFields) ?? "null");
+    if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) stored = parsed as Record<string, unknown>;
+  } catch { /* unreadable: every field falls back to the default-or-not rule */ }
+  const prefs = readPrefs(), base = defaultPrefs();
+  const out = {} as FieldStamps;
+  for (const f of SYNCED_FIELDS) {
+    const n = stored[f];
+    out[f] = typeof n === "number" && Number.isFinite(n) && n > 0 ? n : JSON.stringify(prefs[f]) === JSON.stringify(base[f]) ? 0 : 1;
+  }
+  return out;
+}
+
+/** Forgets every stamp: the prefs on this device no longer carry an account's choices. */
+export function clearPrefsStamps() {
+  try {
+    localStorage.removeItem(KEYS.prefsUpdatedAt);
+    localStorage.removeItem(KEYS.prefsFields);
+  } catch { /* nothing to clear */ }
+}
+
+/**
+ * Persists prefs and tells this tab's usePrefs() to re-read. `updatedAt` is the LWW clock of the synced fields
+ * (null leaves it alone); `fields` says which of them it is for (all by default). Returns false when the browser
+ * refuses to store (private mode).
+ */
+export function writePrefs(prefs: Prefs, updatedAt: number | null, fields: readonly SyncedField[] = SYNCED_FIELDS): boolean {
   let persisted = true;
   try {
     localStorage.setItem(KEYS.prefs, JSON.stringify(prefs));
-    if (updatedAt !== null) localStorage.setItem(KEYS.prefsUpdatedAt, String(updatedAt));
+    if (updatedAt !== null) {
+      const stamps: Record<string, unknown> = {};
+      try {
+        const old: unknown = JSON.parse(localStorage.getItem(KEYS.prefsFields) ?? "null");
+        if (typeof old === "object" && old !== null && !Array.isArray(old)) Object.assign(stamps, old);
+      } catch { /* start again from nothing */ }
+      for (const f of fields) stamps[f] = updatedAt;
+      localStorage.setItem(KEYS.prefsUpdatedAt, String(updatedAt));
+      localStorage.setItem(KEYS.prefsFields, JSON.stringify(stamps));
+    }
   } catch {
     persisted = false;
   }
@@ -175,12 +220,13 @@ export const OTP_LENGTH = 8;
 
 /**
  * How the server says "too many entries" or "too many syncs" (D19: 20,000 entries per user, `sync_entries` at most 60 a minute).
- * One place to match them: add the exact SQLSTATE or message once t05 fixes it.
+ * One place to match them: add an exact SQLSTATE or message here.
  */
 export const SERVER_QUOTA = {
   status: [429] as number[],
-  codes: [] as string[],
-  messages: [/entry_quota|quota_exceeded|sync_rate|rate_limit|too_many_(entries|requests)/i] as RegExp[],
+  codes: ["54000"] as string[], // entry_quota (t05 raises it with this SQLSTATE and nothing else does)
+  // Anchored: P0001 is shared by every `raise exception`, and consent_rate_limited must stay a plain server error.
+  messages: [/^(entry_quota|sync_rate_limited)$/] as RegExp[],
 };
 
 export function isServerQuota(e: unknown): boolean {

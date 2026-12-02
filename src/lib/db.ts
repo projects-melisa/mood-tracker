@@ -10,7 +10,8 @@ export type Entry = {
   updatedAt: number;
 };
 export type EntryInput = Omit<Entry, "updatedAt" | "id"> & { id?: string };
-export type StoredEntry = Entry & { deletedAt: number | null };
+/** `syncedAt`: when the server last confirmed this row (a pull or a push reply). Never shown, never sent, never exported. */
+export type StoredEntry = Entry & { deletedAt: number | null; syncedAt?: number };
 
 export type Meta = {
   ownerId: string | null;
@@ -20,6 +21,7 @@ export type Meta = {
   v1ImportedAt: number | null;
   persistAsked: boolean;
   paused: boolean; // PR-28 sync paused
+  grantId: number | null; // the consent grant (consents.id) this device's data was last matched against the server under (D21)
 };
 
 export type ExportV1 = { app: "rasa"; version: 1; tags?: Tag[]; entries: unknown[] } | unknown[];
@@ -107,7 +109,7 @@ async function write<T>(stores: string[], fn: (tx: Tx) => Promise<T>): Promise<T
 }
 
 const isLive = (r: StoredEntry) => r.deletedAt == null;
-const asEntry = ({ deletedAt: _deletedAt, ...entry }: StoredEntry): Entry => entry;
+const asEntry = ({ deletedAt: _deletedAt, syncedAt: _syncedAt, ...entry }: StoredEntry): Entry => entry;
 const sameContent = (a: StoredEntry, b: StoredEntry) =>
   a.ts === b.ts && a.mood === b.mood && a.energy === b.energy && a.note === b.note && a.updatedAt === b.updatedAt
   && a.deletedAt === b.deletedAt && a.emotions.join("\n") === b.emotions.join("\n") && a.tags.join("\n") === b.tags.join("\n");
@@ -210,14 +212,18 @@ export async function applyRemote(rows: StoredEntry[], opts?: { force?: boolean 
         await outbox.delete(r.id);
         continue;
       }
-      const incoming = cleanRow(r);
-      if (!incoming) continue;
+      const cleaned = cleanRow(r);
+      if (!cleaned) continue;
+      const incoming: StoredEntry = { ...cleaned, syncedAt: Date.now() };
       if (local && !opts?.force) {
         const queued = await outbox.get(r.id);
         if (queued && (!isLive(local) || local.updatedAt > incoming.updatedAt)) continue; // the local change wins and will be sent
         if (queued) await outbox.delete(r.id); // superseded by a newer server version
       }
-      if (local && sameContent(local, incoming)) continue;
+      if (local && sameContent(local, incoming)) {
+        if (local.syncedAt == null) await entries.put({ ...local, syncedAt: incoming.syncedAt }); // the server holds it too: now known
+        continue;
+      }
       await entries.put(incoming);
       changed++;
     }

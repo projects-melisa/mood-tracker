@@ -1,7 +1,7 @@
 // Private store helpers shared by the src/lib modules. Not part of the frozen contract (ARCHITECTURE.md §7): views must not import it.
 import type { IDBPTransaction } from "idb";
 import { getMeta, openDb, setMeta, wipeLocal, type StoredEntry } from "./db";
-import { notifyEntriesChanged } from "./internal";
+import { notifyEntriesChanged, sanitizeEntry } from "./internal";
 
 export type Tx = IDBPTransaction<unknown, string[], "readwrite">;
 
@@ -46,7 +46,9 @@ export async function settlePush(sent: StoredEntry[], replies: StoredEntry[]): P
         touched++;
         continue;
       }
-      if (!sameRow(local, reply)) { await entries.put({ ...reply, deletedAt: null }); touched++; }
+      const syncedAt = Date.now();
+      if (!sameRow(local, reply)) { await entries.put({ ...reply, deletedAt: null, syncedAt }); touched++; }
+      else if (local.syncedAt == null) await entries.put({ ...local, syncedAt }); // the reply confirms it
     }
     return touched;
   });
@@ -58,4 +60,59 @@ export async function wipeKeepingPause(): Promise<void> {
   const paused = (await getMeta("paused")) === true;
   await wipeLocal();
   if (paused) await setMeta("paused", true);
+}
+
+/** Ids of the rows the server has confirmed at some point (the only rows a full resync may remove). */
+export async function confirmedIds(): Promise<Set<string>> {
+  const rows = (await (await openDb()).getAll("entries")) as StoredEntry[];
+  return new Set(rows.filter((r) => r.syncedAt != null).map((r) => r.id));
+}
+
+/** How many live check-ins no server is known to hold: what an "upload this device's data?" question is about. */
+export async function unconfirmedCount(): Promise<number> {
+  const rows = (await (await openDb()).getAll("entries")) as StoredEntry[];
+  return rows.filter((r) => r.deletedAt == null && r.syncedAt == null && sanitizeEntry(r) !== null).length;
+}
+
+/**
+ * Matches this device against the ids the server holds for the account: rows the server has are confirmed, the others lose
+ * any confirmation. Returns how many live rows exist only here and are not waiting in the queue.
+ */
+export async function matchServerIds(serverIds: ReadonlySet<string>): Promise<number> {
+  return transact(["entries", "outbox"], async (tx) => {
+    const entries = tx.objectStore("entries"), outbox = tx.objectStore("outbox");
+    const now = Date.now();
+    let deviceOnly = 0;
+    for (const r of (await entries.getAll()) as StoredEntry[]) {
+      if (serverIds.has(r.id)) {
+        if (r.syncedAt == null) await entries.put({ ...r, syncedAt: now });
+        continue;
+      }
+      if (r.syncedAt != null) { const { syncedAt: _gone, ...rest } = r; await entries.put(rest); }
+      if (r.deletedAt == null && sanitizeEntry(r) !== null && !(await outbox.get(r.id))) deviceOnly++;
+    }
+    return deviceOnly;
+  });
+}
+
+/**
+ * The account no longer holds this device's data (consent withdrawn, or the server data forgotten): the entries stay, nothing
+ * confirms them any more (unless the caller has just matched them against the server), and the device owns them again. One transaction, so no half-detached state is ever visible.
+ */
+export async function detachFromAccount(opts: { keepConfirmations: boolean } = { keepConfirmations: false }): Promise<void> {
+  await transact(["entries", "meta"], async (tx) => {
+    const entries = tx.objectStore("entries"), meta = tx.objectStore("meta");
+    if (!opts.keepConfirmations) {
+      for (const r of (await entries.getAll()) as StoredEntry[]) {
+        if (r.syncedAt == null) continue;
+        const { syncedAt: _gone, ...rest } = r;
+        await entries.put(rest);
+      }
+    }
+    await meta.put(null, "ownerId");
+    await meta.put(null, "pullCursor");
+    await meta.put(null, "lastFullPullAt");
+    await meta.put(null, "grantId");
+  });
+  notifyEntriesChanged();
 }

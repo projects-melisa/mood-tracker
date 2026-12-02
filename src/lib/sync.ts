@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 import type { Tag } from "../moods";
 import { syncAllowed } from "./auth";
 import { ackOutbox, applyRemote, getMeta, listEntries, outboxSize, readOutbox, setMeta, type StoredEntry } from "./db";
-import { settlePush } from "./local";
+import { confirmedIds, settlePush } from "./local";
 import { bumpEpoch, currentEpoch, syncHeld, trackRun } from "./runstate";
 import { EVENTS, fromRemote, isServerQuota, normalizePrefs, parseTime, readPrefs, readPrefsUpdatedAt, sanitizeEntry, toIso, writePrefs } from "./internal";
 import { getSupabase } from "./supabase";
@@ -30,6 +30,8 @@ export type SyncTransport = {
   pullEntries(after: PullAfter | null, limit: number): Promise<RemoteEntry[]>;
   pushSettings(s: RemoteSettings): Promise<void>;
   pullSettings(): Promise<RemoteSettings | null>;
+  /** The id of the consent grant that is active now (D21). Without it a full resync cannot tell that the server data was forgotten and started again. */
+  activeGrantId?(): Promise<number | null>;
 };
 
 const PUSH_BATCH = 200; // the RPC refuses more
@@ -115,13 +117,26 @@ export function createSyncEngine(transport: SyncTransport, now: () => number = D
     if (newest !== null) await setMeta("pullCursor", newest);
     if (!full) return;
 
-    // Only after a complete read (a short last page, no error): local rows the server does not have, and that are not waiting
-    // to be sent, are gone.
+    // Only after a complete read (a short last page, no error), and only under the consent grant this device last matched its data
+    // against: local rows the server once confirmed, that it no longer has and that are not waiting to be sent, are gone.
+    // A row the server never confirmed is the device's own data, whatever the server says now (D21).
+    if (!(await pruneAllowed())) return;
     const local = await listEntries();
     const queued = new Set((await readOutbox(Infinity)).map((r) => r.id));
-    const stale = local.filter((e) => !onServer.has(e.id) && !queued.has(e.id));
+    const confirmed = await confirmedIds();
+    const stale = local.filter((e) => !onServer.has(e.id) && !queued.has(e.id) && confirmed.has(e.id));
     if (stale.length > 0) await applyRemote(stale.map((e) => ({ ...e, deletedAt: e.updatedAt })));
     await setMeta("lastFullPullAt", now());
+  }
+
+  /** False when another consent grant is active than the one this device's data was matched under: the server data may have been forgotten and restarted. */
+  async function pruneAllowed(): Promise<boolean> {
+    if (!transport.activeGrantId) return true;
+    const recorded = (await getMeta("grantId")) ?? null;
+    const active = await transport.activeGrantId();
+    if (active !== null && active === recorded) return true;
+    if (active !== null) dispatchEvent(new Event(EVENTS.consentCheck)); // the account module matches this device against the server again
+    return false;
   }
 
   async function settings(remote: RemoteSettings) {
@@ -215,6 +230,11 @@ function supabaseTransport(client: SupabaseClient): SyncTransport {
       // Last write wins: the server applies it only if its own copy is older.
       await call(() => client.from("user_settings").update(columns).lt("client_updated_at", s.client_updated_at));
     },
+    async activeGrantId() {
+      const data = await call(() => client.from("consents").select("id").is("withdrawn_at", null).order("id", { ascending: false }).limit(1));
+      const id = Array.isArray(data) ? (data[0] as { id?: unknown } | undefined)?.id : undefined;
+      return typeof id === "number" ? id : null;
+    },
     async pullSettings() {
       return (await call(() => client.from("user_settings").select(SETTINGS_COLUMNS).maybeSingle())) as RemoteSettings | null;
     },
@@ -235,6 +255,7 @@ function guarded(inner: SyncTransport, isCurrent: () => boolean): SyncTransport 
     pullEntries: wrap(inner.pullEntries),
     pushSettings: wrap(inner.pushSettings),
     pullSettings: wrap(inner.pullSettings),
+    ...(inner.activeGrantId ? { activeGrantId: wrap(inner.activeGrantId) } : {}),
   };
 }
 
