@@ -1,8 +1,10 @@
-// The screens that gained a wrapper so CSS can lay them out in columns without moving anything in the DOM.
+// The two screens that gained a wrapper so CSS can lay them out in columns without moving anything in the DOM.
 // Below 1280px the wrappers are display: contents (screenCss.test.ts), so the order asserted here is also what a phone and a screen reader get.
-import { within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import Settings from "../../../src/views/Settings";
+import Summary from "../../../src/views/Summary";
+import { at, entry } from "../helpers";
 import { fake } from "./fakeLib";
 import { renderWithStore, t } from "./render";
 
@@ -35,5 +37,27 @@ describe("Settings columns", () => {
   it("has every card in a column and none loose between the heading and the footnotes", () => {
     const { container } = renderWithStore(<Settings />);
     expect(container.querySelectorAll(":scope > .card, :scope > section")).toHaveLength(0);
+  });
+});
+
+describe("Summary layout", () => {
+  it("wraps the controls and the sheet in one layout element, controls first", () => {
+    fake.setEntries([entry(at("2026-12-02T09:00"), { mood: 4 })]);
+    const { container } = renderWithStore(<Summary />);
+    const layout = container.querySelector(".summary-layout")!;
+    expect(layout).not.toBeNull();
+    expect(container.children).toHaveLength(1);
+    const kids = [...layout.children];
+    expect(kids[0]).toHaveClass("no-print");
+    expect(kids[0]).toContainElement(screen.getByRole("button", { name: t.printSummary }));
+    expect(kids.at(-1)?.tagName).toBe("ARTICLE");
+    expect(kids.at(-1)).toHaveClass("summary-sheet");
+  });
+
+  it("keeps the sheet's own heading as the only h1 on the page, and Back before Print", () => {
+    const { container } = renderWithStore(<Summary />);
+    expect(container.querySelectorAll("h1")).toHaveLength(1);
+    const back = container.querySelector(".no-print .head button")!;
+    expect(back.compareDocumentPosition(screen.getByRole("button", { name: t.printSummary })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

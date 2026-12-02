@@ -502,5 +502,15 @@ input[type="time"] { width: auto; }
   main[data-screen="settings"] > .head, main[data-screen="settings"] > .about { grid-column: 1 / -1; }
   /* Wrappers, not CSS columns: a column-count layout moves cards between columns whenever one grows (an opened sign-in form), and the reading order would change with it. */
   .col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-  main[data-screen="today"], main[data-screen="history"], main[data-screen="insights"], main[data-screen="settings"] { max-width: 1280px; }
+
+  /* Summary: the controls (Back, Print, period) in a 300px column, the sheet beside it. The sheet stops at 760px, which is about 85 characters of
+     text, and the pair is centred. The sheet itself is untouched: print never sees these rules. */
+  .summary-layout { display: grid; grid-template-columns: 300px minmax(0, 760px); column-gap: 24px; justify-content: center; align-items: start; }
+  /* In 300px, Back and Print do not fit on one line. */
+  .summary-layout .head { flex-wrap: wrap; }
+  main[data-screen="today"], main[data-screen="history"], main[data-screen="insights"], main[data-screen="settings"], main[data-screen="summary"] { max-width: 1280px; }
+}
+/* The controls follow the sheet down the page, but only where they fit in the window with the sheet's top still in view. */
+@media screen and (min-width: 1280px) and (min-height: 640px) {
+  .summary-layout > .no-print { position: sticky; top: 24px; }
 }

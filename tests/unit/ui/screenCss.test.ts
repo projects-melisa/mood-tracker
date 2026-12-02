@@ -93,3 +93,28 @@ describe("Settings", () => {
     expect(wide.body).toMatch(/main\[data-screen="settings"\] > \.head, main\[data-screen="settings"\] > \.about\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/);
   });
 });
+
+describe("Summary", () => {
+  it("is a 300px column of controls and a sheet of at most 760px, centred, from 1280", () => {
+    const r = rule(wide.body, ".summary-layout")!;
+    expect(r).toMatch(/grid-template-columns:\s*300px\s+minmax\(0,\s*760px\)/);
+    expect(r).toMatch(/justify-content:\s*center/);
+    expect(r).toMatch(/align-items:\s*start/);
+  });
+
+  it("sticks the controls only when the window is at least 640px tall", () => {
+    const r = rule(wideTall.body, ".summary-layout > .no-print")!;
+    expect(r).toMatch(/position:\s*sticky/);
+    expect(r).toMatch(/top:\s*24px/);
+    expect(Number(/min-height:\s*(\d+)px/.exec(wideTall.query)![1])).toBeGreaterThanOrEqual(640);
+  });
+
+  it("lets the heading row wrap in the narrow column, so Back and Print do not overflow it", () => {
+    expect(rule(wide.body, ".summary-layout .head")).toMatch(/flex-wrap:\s*wrap/);
+  });
+
+  it("leaves the printed sheet alone: no summary rule outside a screen query, and print still hides the controls", () => {
+    expect(plain).not.toMatch(/summary-layout[^{]*\{[^}]*(width|grid|margin|padding)/);
+    expect(at("print").body).toMatch(/\.no-print[^{]*\{[^}]*display:\s*none/);
+  });
+});
