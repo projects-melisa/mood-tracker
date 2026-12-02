@@ -1,7 +1,12 @@
+import "@fontsource-variable/inter/opsz.css";
+import "@fontsource-variable/fraunces/opsz.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
-import { registerSW } from "./push";
+import { completeLinkSignIn } from "./lib/auth";
+import { EVENTS } from "./lib/internal";
+import { registerSW } from "./lib/push";
+import { startSync } from "./lib/sync";
 import "./styles.css";
 
 // Keep Chrome/Edge/Android's install prompt so Settings can offer an "Install app" button.
@@ -18,3 +23,9 @@ addEventListener("appinstalled", () => { window.__installPrompt = null; });
 void registerSW();
 
 createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);
+
+// A sign-in link opens the app with a one-time token in the address; the result reaches the UI as an event.
+void completeLinkSignIn().then((result) => {
+  if (result !== "none") dispatchEvent(new CustomEvent(EVENTS.authLink, { detail: result }));
+});
+startSync();
