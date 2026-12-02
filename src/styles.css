@@ -425,6 +425,13 @@ input[type="time"] { width: auto; }
   main[data-screen="privacy"] > .card.prose { padding: 32px 40px; }
   /* The column is wider than a phone's, so the calendar days are taller too. */
   .cal-day { min-height: 56px; }
+
+  /* Insights: the cards are small and independent, so two columns from here. Each card keeps its own height (an opened value table lengthens
+     only the trend card), and the heading and the three numbers span both. */
+  main[data-screen="insights"] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; row-gap: 14px; align-content: start; }
+  main[data-screen="insights"] > .head, main[data-screen="insights"] > .stat-strip { grid-column: 1 / -1; }
+  main[data-screen="insights"] > .card { align-self: start; }
+  main[data-screen="insights"] > .card:nth-child(2):last-child { grid-column: 1 / -1; }
 }
 
 /* From 1024px a side rail replaces the tab bar, and nothing is fixed or sticky over the content. */
@@ -489,5 +496,5 @@ input[type="time"] { width: auto; }
   main[data-screen="today"] > .card { align-self: start; }
   /* The page itself is wider only where there are two columns to fill; reading screens (Privacy, Consent) keep their narrow column. */
   main[data-screen="history"] { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
-  main[data-screen="today"], main[data-screen="history"] { max-width: 1280px; }
+  main[data-screen="today"], main[data-screen="history"], main[data-screen="insights"] { max-width: 1280px; }
 }

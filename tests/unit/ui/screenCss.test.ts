@@ -64,3 +64,18 @@ describe("History", () => {
     expect(px(rule(tablet.body, ".cal-day")!, "min-height")).toBe(56);
   });
 });
+
+describe("Insights", () => {
+  it("is two equal columns from 768px, with the heading and the stat strip across both", () => {
+    expect(rule(tablet.body, 'main[data-screen="insights"]')).toMatch(/grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
+    expect(tablet.body).toMatch(/main\[data-screen="insights"\] > \.head, main\[data-screen="insights"\] > \.stat-strip\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/);
+  });
+
+  it("does not stretch a card to its neighbour, so an opened value table lengthens only its own card", () => {
+    expect(rule(tablet.body, 'main[data-screen="insights"] > .card')).toMatch(/align-self:\s*start/);
+  });
+
+  it("lets the empty state's single message card span both columns", () => {
+    expect(tablet.body).toMatch(/main\[data-screen="insights"\] > \.card:nth-child\(2\):last-child\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/);
+  });
+});
