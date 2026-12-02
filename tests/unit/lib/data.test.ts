@@ -370,6 +370,12 @@ describe("exportJson", () => {
 });
 
 describe("wipeDevice", () => {
+  it("keeps the pause choice (PR-28): wiping is not resuming", async () => {
+    await setMeta("paused", true);
+    await wipeDevice();
+    expect(await getMeta("paused")).toBe(true);
+  });
+
   it("deletes the local database and asks for a sync (a signed-in device then pulls again)", async () => {
     await saveEntry(input());
     h.requestSync.mockClear();

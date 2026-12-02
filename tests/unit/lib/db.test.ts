@@ -62,6 +62,22 @@ describe("openDb and the v1 to v2 upgrade", () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("1"));
   });
 
+  it("editing an entry that has a legacy (non-UUID) id replaces it instead of duplicating it", async () => {
+    const v1 = await openDB("rasa", 1, { upgrade: (d) => { d.createObjectStore("entries", { keyPath: "id" }).createIndex("ts", "ts"); } });
+    await v1.put("entries", { id: "legacy-1", ts: T0, mood: 3, emotions: [], tags: [], note: "old" });
+    v1.close();
+    expect(await listEntries()).toHaveLength(1);
+
+    const edited = await putLocal({ id: "legacy-1", ts: T0, mood: 4, energy: null, emotions: [], tags: [], note: "edited" });
+    const list = await listEntries();
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ id: await toUuid("legacy-1"), note: "edited" });
+    expect(edited.id).toBe(await toUuid("legacy-1"));
+    expect(edited.updatedAt).toBeGreaterThan(T0);
+    expect(await (await openDb()).get("entries", "legacy-1")).toBeUndefined();
+    expect((await readOutbox(10)).map((r) => r.id)).toEqual([edited.id]);
+  });
+
   it("closes the connection and announces it when another tab needs to upgrade or delete", async () => {
     const seen = vi.fn();
     addEventListener("rasa:db-upgrade-needed", seen);

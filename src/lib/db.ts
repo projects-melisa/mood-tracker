@@ -136,9 +136,15 @@ export async function putLocal(input: EntryInput): Promise<Entry> {
   if (!fields) throw new TypeError("invalid entry");
   const entry = await write(["entries", "outbox"], async (tx) => {
     const prev = (await tx.objectStore("entries").get(id)) as StoredEntry | undefined;
+    // An entry written by an old import keeps its raw id until it is edited; the edit moves it to the UUID instead of copying it.
+    const legacy = input.id !== undefined && input.id !== id ? ((await tx.objectStore("entries").get(input.id)) as StoredEntry | undefined) : undefined;
+    if (legacy) {
+      await tx.objectStore("entries").delete(input.id!);
+      await tx.objectStore("outbox").delete(input.id!);
+    }
     const now = Date.now();
     // Strictly newer than what is stored, so LWW (strict >) never drops a quick second edit or an edit after a skewed clock.
-    const updatedAt = Math.max(now, (prev?.updatedAt ?? 0) + 1);
+    const updatedAt = Math.max(now, (prev?.updatedAt ?? 0) + 1, (legacy?.updatedAt ?? 0) + 1);
     const row: StoredEntry = { ...fields, updatedAt, deletedAt: null };
     await tx.objectStore("entries").put(row);
     await tx.objectStore("outbox").put({ id, queuedAt: now } satisfies OutboxRow);

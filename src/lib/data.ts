@@ -2,12 +2,13 @@
 import { useSyncExternalStore } from "react";
 import { getAuthState, syncAllowed } from "./auth";
 import {
-  getMeta, listEntries, openDb, parseExport, putLocal, setMeta, toUuid, tombstoneLocal, wipeLocal,
+  getMeta, listEntries, openDb, parseExport, putLocal, setMeta, toUuid, tombstoneLocal,
   type Entry, type EntryInput, type ExportV2, type StoredEntry,
 } from "./db";
 import { EVENTS, fromRemote, notifyEntriesChanged, sanitizeTags, sanitizeTimes, toIso } from "./internal";
 import { getPrefs, setPrefs } from "./prefs";
 import { getSupabase } from "./supabase";
+import { wipeKeepingPause } from "./local";
 import { requestSync, syncNow } from "./sync";
 
 export type EntriesSnapshot = { ready: boolean; entries: Entry[] };
@@ -35,16 +36,16 @@ const sameEntries = (a: Entry[], b: Entry[]) => a.length === b.length && a.every
 async function read() {
   if (reading) { readAgain = true; return; }
   reading = true;
-  const mine = generation;
   try {
     do {
       readAgain = false;
+      const mine = generation;
       const entries = await listEntries().catch(() => null);
-      if (!entries || mine !== generation) continue;
-      if (snapshot.ready && sameEntries(snapshot.entries, entries)) continue;
+      if (mine !== generation) { readAgain = subscribers.size > 0; continue; } // everyone left (or came back) meanwhile: this answer is stale
+      if (!entries || (snapshot.ready && sameEntries(snapshot.entries, entries))) continue;
       snapshot = { ready: true, entries };
       for (const notify of [...subscribers]) notify();
-    } while (readAgain && mine === generation);
+    } while (readAgain);
   } finally {
     reading = false;
   }
@@ -266,6 +267,6 @@ export async function exportJson(): Promise<ExportV2> {
 }
 
 export async function wipeDevice(): Promise<void> {
-  await wipeLocal();
+  await wipeKeepingPause();
   requestSync();
 }
