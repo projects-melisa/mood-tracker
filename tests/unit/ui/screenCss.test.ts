@@ -212,3 +212,11 @@ describe("the Summary checkbox", () => {
     expect(rule(plain, ".check .hint")).toMatch(/margin:\s*2px 0 0/);
   });
 });
+
+describe("headings and buttons in .head", () => {
+  it("line up with the card edge from 768px (a 4px inset showed on filled buttons), and leave phones as they are", () => {
+    expect(tablet.body).toMatch(/main\[data-screen\] > \.head,\s*\.summary-layout \.head\s*\{[^}]*padding-inline:\s*0/);
+    expect(rule(plain, ".head")).toMatch(/padding:\s*8px 4px 4px/);
+  });
+});
+

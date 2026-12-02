@@ -436,6 +436,8 @@ html:has(.install-sheet) { scroll-padding-bottom: calc(env(safe-area-inset-botto
   main[data-screen="privacy"] > .card.prose { padding: 32px 40px; }
   /* The column is wider than a phone's, so the calendar days are taller too. */
   .cal-day { min-height: 56px; }
+  /* The title and the buttons in the heading start where the cards below start; the 4px inset shows once a button has a fill and an edge. */
+  main[data-screen] > .head, .summary-layout .head { padding-inline: 0; }
 
   /* Insights: the cards are small and independent, so two columns from here. Each stack keeps its own height (an opened value table lengthens
      only the left one), and the heading and the three numbers span both. */
