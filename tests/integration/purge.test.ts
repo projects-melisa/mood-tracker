@@ -110,13 +110,13 @@ describe.skipIf(!process.env.RASA_IT)("purge_old retention (PR-30..34, D15)", ()
     expect((await footprint(u.id)).auth_users).toBe(1);
 
     await purge(days(25 * 31));
-    const left = await footprint(u.id);
+    const left = await footprint(u.id, u.email);
     expect(Object.values(left).reduce((a, b) => a + b, 0)).toBe(0);
   });
 
   it("leaves no auth audit-log row older than 30 days (PR-34)", async () => {
     const u = await newUser();
     await purge(days(31));
-    expect((await footprint(u.id)).auth_audit_log).toBe(0);
+    expect((await footprint(u.id, u.email)).auth_audit_log).toBe(0);
   });
 });

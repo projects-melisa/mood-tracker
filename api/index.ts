@@ -142,10 +142,10 @@ export function createApp(deps: ApiDeps): Hono {
   let jwksOkAt = 0; // last successful fetch
   let jwksInflight: Promise<void> | null = null;
 
-  // One fetch at a time, shared by every request waiting for it. A failed fetch keeps whatever is cached.
+  // One fetch at a time, shared by every request waiting for it. A failed fetch keeps whatever is cached. The time of the
+  // attempt is noted when it ENDS, so a slow fetch does not eat into the pause before the next one.
   function refreshJwks(): Promise<void> {
     jwksInflight ??= (async () => {
-      jwksFetchedAt = deps.now().getTime();
       try {
         const fresh = await deps.fetchJwks();
         if (Array.isArray(fresh?.keys) && fresh.keys.length > 0) {
@@ -153,6 +153,7 @@ export function createApp(deps: ApiDeps): Hono {
           jwksOkAt = deps.now().getTime();
         }
       } catch { /* keep the cached keys */ } finally {
+        jwksFetchedAt = deps.now().getTime();
         jwksInflight = null;
       }
     })();
@@ -160,22 +161,32 @@ export function createApp(deps: ApiDeps): Hono {
   }
 
   async function keyFor(kid: string): Promise<Jwks | null | "unavailable"> {
-    const age = () => deps.now().getTime() - jwksFetchedAt;
-    if (jwksInflight) await jwksInflight; // a fetch is already running: wait for it instead of starting another
-    if (jwks !== null && deps.now().getTime() - jwksOkAt > JWKS_MAX_AGE_MS) jwks = null;
+    const now = () => deps.now().getTime();
+    const age = () => now() - jwksFetchedAt;
+    const has = (k: Jwks | null) => k?.keys.some((x) => x.kid === kid) ?? false;
+
+    // Fast path (t08 R3-1): a known kid in keys younger than 2x TTL is served at once. Past the TTL a refresh starts in
+    // the background, but no request waits for it, so a slow Auth server cannot stall signed-in users.
     let keys = jwks as Jwks | null;
+    if (keys !== null && now() - jwksOkAt <= JWKS_MAX_AGE_MS && has(keys)) {
+      if (now() - jwksOkAt > JWKS_TTL_MS && !jwksInflight && age() >= JWKS_RETRY_MS) void refreshJwks();
+      return keys;
+    }
+
+    // Wait only when there are no keys, the kid is unknown, or the keys are too old to trust.
+    if (jwksInflight) await jwksInflight; // a fetch is already running: wait for it instead of starting another
+    if (jwks !== null && now() - jwksOkAt > JWKS_MAX_AGE_MS) jwks = null;
+    keys = jwks as Jwks | null;
     if (keys === null) {
       if (jwksFetchedAt === 0 || age() >= JWKS_RETRY_MS) await refreshJwks();
       keys = jwks as Jwks | null;
-      return keys === null ? "unavailable" : keys.keys.some((k) => k.kid === kid) ? keys : null;
+      return keys === null ? "unavailable" : has(keys) ? keys : null;
     }
-    if (deps.now().getTime() - jwksOkAt > JWKS_TTL_MS && age() >= JWKS_RETRY_MS) await refreshJwks();
-    keys = jwks as Jwks | null;
-    if (keys?.keys.some((k) => k.kid === kid)) return keys;
+    if (has(keys)) return keys;
     if (age() >= JWKS_REFRESH_MIN_MS) {
       await refreshJwks();
       keys = jwks as Jwks | null;
-      if (keys?.keys.some((k) => k.kid === kid)) return keys;
+      if (has(keys)) return keys;
     }
     return null;
   }
