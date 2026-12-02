@@ -1,0 +1,83 @@
+import { dayKey, type Entry } from "./db";
+import { quadrantOf, type Quadrant } from "./moods";
+
+const DAY = 86_400_000;
+const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : NaN);
+
+/** Average mood per local day. */
+export function byDay(entries: Entry[]) {
+  const m = new Map<string, { sum: number; n: number; tags: Set<string> }>();
+  for (const e of entries) {
+    const k = dayKey(e.ts);
+    const d = m.get(k) ?? { sum: 0, n: 0, tags: new Set<string>() };
+    d.sum += e.mood; d.n++;
+    e.tags.forEach((t) => d.tags.add(t));
+    m.set(k, d);
+  }
+  return new Map([...m].map(([k, d]) => [k, { avg: d.sum / d.n, n: d.n, tags: d.tags }]));
+}
+
+export function stats(entries: Entry[]) {
+  const days = byDay(entries);
+  const now = Date.now();
+
+  // Streak: consecutive days with a check-in, ending today (or yesterday, if today is still open).
+  let streak = 0;
+  let cursor = days.has(dayKey(now)) ? now : now - DAY;
+  while (days.has(dayKey(cursor))) { streak++; cursor -= DAY; }
+
+  const lastN = (n: number) => entries.filter((e) => e.ts > now - n * DAY).map((e) => e.mood);
+  const avg7 = mean(lastN(7));
+  const avg30 = mean(lastN(30));
+
+  // A gentle nudge toward support: at least 5 check-ins on 4+ days in the last 14 days, averaging 2 or below.
+  const recent = entries.filter((e) => e.ts > now - 14 * DAY);
+  const recentDays = new Set(recent.map((e) => dayKey(e.ts))).size;
+  const lowStretch = recent.length >= 5 && recentDays >= 4 && mean(recent.map((e) => e.mood)) <= 2;
+
+  return { days, streak, avg7, avg30, lowStretch };
+}
+
+export function trend(entries: Entry[], n = 30) {
+  const days = byDay(entries);
+  const out: { key: string; date: Date; avg: number | null }[] = [];
+  for (let i = n - 1; i >= 0; i--) {
+    const date = new Date(Date.now() - i * DAY);
+    const k = dayKey(date);
+    out.push({ key: k, date, avg: days.get(k)?.avg ?? null });
+  }
+  return out;
+}
+
+export function weekdays(entries: Entry[]) {
+  const buckets: number[][] = [[], [], [], [], [], [], []];
+  for (const e of entries) buckets[new Date(e.ts).getDay()].push(e.mood);
+  return buckets.map((b) => ({ avg: mean(b), n: b.length }));
+}
+
+/**
+ * For each tag: average daily mood on days with it vs days without it.
+ * Only tags with at least `min` days on each side are reported.
+ */
+export function tagImpact(entries: Entry[], min = 3) {
+  const days = [...byDay(entries).values()];
+  const all = new Set(days.flatMap((d) => [...d.tags]));
+  const out: { tag: string; delta: number; withAvg: number; withN: number }[] = [];
+  for (const tag of all) {
+    const w = days.filter((d) => d.tags.has(tag)).map((d) => d.avg);
+    const wo = days.filter((d) => !d.tags.has(tag)).map((d) => d.avg);
+    if (w.length >= min && wo.length >= min) out.push({ tag, delta: mean(w) - mean(wo), withAvg: mean(w), withN: w.length });
+  }
+  return out.sort((a, b) => b.delta - a.delta);
+}
+
+export function emotionCounts(entries: Entry[]) {
+  const c = new Map<string, number>();
+  const q: Record<Quadrant, number> = { yellow: 0, green: 0, red: 0, blue: 0 };
+  for (const e of entries) for (const em of e.emotions) {
+    c.set(em, (c.get(em) ?? 0) + 1);
+    const k = quadrantOf(em);
+    if (k) q[k]++;
+  }
+  return { top: [...c].sort((a, b) => b[1] - a[1]).slice(0, 8), quadrants: q };
+}
