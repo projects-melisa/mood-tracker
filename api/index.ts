@@ -1,0 +1,287 @@
+// Rasa API: one Vercel function (ARCHITECTURE.md §4). Health data never passes through here: the client writes to
+// Supabase directly under RLS. This function only holds push subscriptions, the reminder cron, and account deletion.
+// Single file on purpose: it imports npm packages and erased types only, so it does not depend on how Vercel
+// resolves relative runtime imports.
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { Hono, type Context } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { timingSafeEqual } from "hono/utils/buffer";
+import * as webpush from "web-push";
+import type { AccountDeleteRequest, ApiError, ApiErrorCode, CronSummary, OkResponse, PushKeyResponse, PushPayload, SubscribeResponse } from "../shared/api-contract.ts";
+
+export type PushTarget = { endpoint: string; keys: { p256dh: string; auth: string } };
+export type ApiDeps = {
+  /** null when SUPABASE_URL / SUPABASE_SECRET_KEY are missing: authenticated routes answer server_misconfigured. */
+  supabase: SupabaseClient | null;
+  sendNotification: (sub: PushTarget, payload: string, options: Record<string, unknown>) => Promise<{ statusCode: number }>;
+  now: () => Date;
+  random: () => number;
+  env: { VAPID_PUBLIC_KEY: string; VAPID_PRIVATE_KEY: string; VAPID_SUBJECT: string; CRON_SECRET: string };
+};
+
+// Push-service host allowlist (SSRF). Must stay identical to private.push_endpoint_allowed() in
+// supabase/migrations/*_schema.sql; tests/integration checks both against the same matrix.
+const PUSH_HOSTS_EXACT = ["fcm.googleapis.com", "updates.push.services.mozilla.com"];
+const PUSH_HOSTS_SUFFIX = [".push.apple.com", ".notify.windows.com"];
+const PUSH_ENDPOINT_RE = /^https:\/\/(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|([a-z0-9-]+\.)*push\.apple\.com|([a-z0-9-]+\.)*notify\.windows\.com)\/\S*$/;
+
+export function isAllowedPushEndpoint(raw: string): boolean {
+  if (raw.length > 1024 || !PUSH_ENDPOINT_RE.test(raw)) return false;
+  let u: URL;
+  try { u = new URL(raw); } catch { return false; }
+  if (u.protocol !== "https:" || u.username || u.password || (u.port && u.port !== "443")) return false;
+  const h = u.hostname;
+  return PUSH_HOSTS_EXACT.includes(h) || h === "push.apple.com" || PUSH_HOSTS_SUFFIX.some((s) => h.endsWith(s));
+}
+
+const STATUS = {
+  bad_request: 400, unauthorized: 401, consent_required: 403, not_found: 404, payload_too_large: 413,
+  endpoint_not_allowed: 422, subscription_limit: 409, rate_limited: 429, push_failed: 502,
+  server_misconfigured: 500, delete_incomplete: 500, internal: 500,
+} as const satisfies Record<ApiErrorCode, number>;
+
+const err = (c: Context, code: ApiErrorCode) => c.json({ error: { code } } satisfies ApiError, STATUS[code]);
+
+const MESSAGES: Record<"en" | "id", { title: string; bodies: string[] }> = {
+  en: { title: "How are you feeling?", bodies: ["Take ten seconds to check in.", "A quick check-in helps you see patterns later.", "Pause for a moment. What's your mood right now?"] },
+  id: { title: "Lagi merasa apa?", bodies: ["Luangkan sepuluh detik untuk check-in.", "Check-in singkat membantumu melihat pola nanti.", "Berhenti sejenak. Bagaimana suasana hatimu sekarang?"] },
+};
+
+// Notifications never carry mood data (PR-15): fixed titles and bodies only.
+function payloadFor(lang: string, tag: PushPayload["tag"], random: () => number): PushPayload {
+  const m = lang === "id" ? MESSAGES.id : MESSAGES.en;
+  const body = m.bodies[Math.min(m.bodies.length - 1, Math.floor(random() * m.bodies.length))];
+  return { title: m.title, body, url: "/?checkin=1", tag };
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const P256DH = /^[A-Za-z0-9_-]{80,100}={0,2}$/;
+const AUTH_SECRET = /^[A-Za-z0-9_-]{16,32}={0,2}$/;
+const TEST_PUSH_INTERVAL_MS = 60_000;
+const MAX_CONSECUTIVE_FAILURES = 5;
+const SEND_CONCURRENCY = 20;
+
+type Caller = { sub: string; sessionId: string | null };
+type SubRow = { id: string; user_id: string; endpoint: string; p256dh: string; auth: string; failure_count: number };
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+async function readJson(c: Context): Promise<unknown> {
+  try { return await c.req.json(); } catch { return undefined; }
+}
+
+export function createApp(deps: ApiDeps): Hono {
+  const { env } = deps;
+
+  const getPath = (request: Request) => {
+    const url = new URL(request.url);
+    const rewritten = url.searchParams.get("__path");
+    return url.pathname === "/api" && rewritten !== null ? `/api/${rewritten}` : url.pathname;
+  };
+
+  const app = new Hono({ getPath }).basePath("/api");
+
+  app.use("*", bodyLimit({ maxSize: 4 * 1024, onError: (c) => err(c, "payload_too_large") }));
+  app.use("*", async (c, next) => {
+    await next();
+    if (!c.res.headers.has("Cache-Control")) c.header("Cache-Control", "no-store");
+  });
+  app.notFound((c) => err(c, "not_found"));
+  app.onError((_e, c) => {
+    console.error("unhandled_error");
+    return err(c, "internal");
+  });
+
+  const smallBody = bodyLimit({ maxSize: 1024, onError: (c) => err(c, "payload_too_large") });
+
+  async function authenticate(c: Context): Promise<Caller | Response> {
+    const token = /^Bearer\s+(\S+)$/i.exec(c.req.header("Authorization") ?? "")?.[1];
+    if (!token) return err(c, "unauthorized");
+    if (!deps.supabase) return err(c, "server_misconfigured");
+    const { data, error } = await deps.supabase.auth.getClaims(token);
+    const claims = data?.claims;
+    if (error || !claims || claims.role !== "authenticated" || typeof claims.sub !== "string" || !UUID.test(claims.sub)) return err(c, "unauthorized");
+    return { sub: claims.sub, sessionId: typeof claims.session_id === "string" ? claims.session_id : null };
+  }
+
+  // Consent is the presence of the user's settings row, which only give_consent() creates and forget_my_data() removes.
+  async function hasConsent(db: SupabaseClient, sub: string): Promise<boolean> {
+    const { data, error } = await db.from("user_settings").select("user_id").eq("user_id", sub).maybeSingle();
+    if (error) throw new Error("consent_lookup_failed");
+    return data !== null;
+  }
+
+  async function send(sub: PushTarget, payload: PushPayload): Promise<{ ok: true } | { ok: false; status: number | null }> {
+    if (!isAllowedPushEndpoint(sub.endpoint)) {
+      console.warn("push_endpoint_rejected");
+      return { ok: false, status: null };
+    }
+    try {
+      await deps.sendNotification(sub, JSON.stringify(payload), {
+        TTL: 3600, urgency: "normal", timeout: 10_000,
+        vapidDetails: { subject: env.VAPID_SUBJECT, publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY },
+      });
+      return { ok: true };
+    } catch (e) {
+      const status = (e as { statusCode?: unknown }).statusCode;
+      console.error("push_send_failed", typeof status === "number" ? status : null);
+      return { ok: false, status: typeof status === "number" ? status : null };
+    }
+  }
+
+  const gone = (status: number | null) => status === 404 || status === 410;
+
+  app.get("/health", (c) => c.json({ ok: true } satisfies OkResponse));
+
+  app.get("/push/key", (c) => {
+    if (!env.VAPID_PUBLIC_KEY) return err(c, "server_misconfigured");
+    c.header("Cache-Control", "public, max-age=3600");
+    return c.json({ publicKey: env.VAPID_PUBLIC_KEY } satisfies PushKeyResponse);
+  });
+
+  app.post("/push/subscribe", async (c) => {
+    const caller = await authenticate(c);
+    if (caller instanceof Response) return caller;
+    const db = deps.supabase!;
+    if (!(await hasConsent(db, caller.sub))) return err(c, "consent_required");
+
+    const body = await readJson(c);
+    const s = isObject(body) && isObject(body.subscription) ? body.subscription : null;
+    const keys = s && isObject(s.keys) ? s.keys : null;
+    if (!s || !keys || typeof s.endpoint !== "string" || s.endpoint.length > 1024 || typeof keys.p256dh !== "string" || typeof keys.auth !== "string"
+      || !P256DH.test(keys.p256dh) || !AUTH_SECRET.test(keys.auth)) return err(c, "bad_request");
+    if (!isAllowedPushEndpoint(s.endpoint)) return err(c, "endpoint_not_allowed");
+
+    // The database trigger enforces the per-user limit; an endpoint already registered is moved to the caller.
+    const { data, error } = await db.from("push_subscriptions")
+      .upsert({ user_id: caller.sub, endpoint: s.endpoint, p256dh: keys.p256dh, auth: keys.auth, failure_count: 0 }, { onConflict: "endpoint" })
+      .select("id").single();
+    if (error) {
+      if (error.message?.includes("subscription_limit")) return err(c, "subscription_limit");
+      throw new Error("subscribe_failed");
+    }
+    return c.json({ id: data.id as string } satisfies SubscribeResponse);
+  });
+
+  app.post("/push/unsubscribe", async (c) => {
+    const caller = await authenticate(c);
+    if (caller instanceof Response) return caller;
+    const body = await readJson(c);
+    if (!isObject(body) || typeof body.endpoint !== "string") return err(c, "bad_request");
+    const { error } = await deps.supabase!.from("push_subscriptions").delete().eq("endpoint", body.endpoint).eq("user_id", caller.sub);
+    if (error) throw new Error("unsubscribe_failed");
+    return c.json({ ok: true } satisfies OkResponse);
+  });
+
+  app.post("/push/test", async (c) => {
+    const caller = await authenticate(c);
+    if (caller instanceof Response) return caller;
+    const db = deps.supabase!;
+    const body = await readJson(c);
+    if (!isObject(body) || typeof body.endpoint !== "string") return err(c, "bad_request");
+
+    const { data: row, error } = await db.from("push_subscriptions")
+      .select("id, endpoint, p256dh, auth, last_test_at").eq("endpoint", body.endpoint).eq("user_id", caller.sub).maybeSingle();
+    if (error) throw new Error("test_lookup_failed");
+    if (!row || !isAllowedPushEndpoint(row.endpoint as string)) return err(c, "not_found");
+
+    const now = deps.now();
+    const prev = (row.last_test_at as string | null) ?? null;
+    if (prev !== null && now.getTime() - new Date(prev).getTime() < TEST_PUSH_INTERVAL_MS) return err(c, "rate_limited");
+    // Claim the slot with a compare-and-set so two concurrent tests cannot both pass the rate limit.
+    const claim = db.from("push_subscriptions").update({ last_test_at: now.toISOString() }).eq("id", row.id as string);
+    const { data: claimed, error: claimError } = await (prev === null ? claim.is("last_test_at", null) : claim.eq("last_test_at", prev)).select("id");
+    if (claimError) throw new Error("test_claim_failed");
+    if (!claimed || claimed.length === 0) return err(c, "rate_limited");
+
+    const result = await send({ endpoint: row.endpoint as string, keys: { p256dh: row.p256dh as string, auth: row.auth as string } },
+      payloadFor("en", "test", deps.random));
+    if (result.ok) return c.json({ ok: true } satisfies OkResponse);
+    if (gone(result.status)) await db.from("push_subscriptions").delete().eq("id", row.id as string);
+    return err(c, "push_failed");
+  });
+
+  app.post("/account/delete", smallBody, async (c) => {
+    const caller = await authenticate(c);
+    if (caller instanceof Response) return caller;
+    const body = (await readJson(c)) as Partial<AccountDeleteRequest> | undefined;
+    if (!isObject(body) || body.confirm !== "DELETE") return err(c, "bad_request");
+    if (!caller.sessionId) return err(c, "unauthorized");
+
+    const { error } = await deps.supabase!.rpc("delete_account", { p_user: caller.sub, p_session: caller.sessionId });
+    if (error) {
+      if (error.code === "42501") return err(c, "unauthorized");
+      console.error("account_delete_failed");
+      return err(c, "delete_incomplete");
+    }
+    return c.json({ ok: true } satisfies OkResponse);
+  });
+
+  app.post("/cron/reminders", smallBody, async (c) => {
+    if (!env.CRON_SECRET || !deps.supabase) return err(c, "server_misconfigured");
+    const given = /^Bearer (.+)$/.exec(c.req.header("Authorization") ?? "")?.[1] ?? "";
+    if (!(await timingSafeEqual(given, env.CRON_SECRET))) return err(c, "unauthorized");
+    const db = deps.supabase;
+
+    // Claiming happens before sending: a slow or overlapping run can never send twice (at-most-once, by design).
+    const { data: claims, error } = await db.rpc("claim_due_reminders", { p_now: deps.now().toISOString() });
+    if (error) throw new Error("claim_failed");
+    const summary: CronSummary = { claimed: claims.length, sent: 0, removed: 0, failed: 0 };
+    if (claims.length === 0) return c.json(summary);
+
+    const langByUser = new Map<string, string>(claims.map((r: { user_id: string; lang: string }) => [r.user_id, r.lang]));
+    const { data: subs, error: subsError } = await db.from("push_subscriptions")
+      .select("id, user_id, endpoint, p256dh, auth, failure_count").in("user_id", [...langByUser.keys()]);
+    if (subsError) throw new Error("subscriptions_lookup_failed");
+
+    const queue = [...(subs as SubRow[])];
+    const worker = async () => {
+      for (let sub = queue.shift(); sub; sub = queue.shift()) {
+        const result = await send({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+          payloadFor(langByUser.get(sub.user_id) ?? "en", "checkin", deps.random));
+        if (result.ok) {
+          summary.sent++;
+          await db.from("push_subscriptions").update({ last_success_at: deps.now().toISOString(), failure_count: 0 }).eq("id", sub.id);
+        } else if (gone(result.status)) {
+          summary.removed++;
+          await db.from("push_subscriptions").delete().eq("id", sub.id);
+        } else {
+          summary.failed++;
+          const failures = sub.failure_count + 1;
+          if (failures >= MAX_CONSECUTIVE_FAILURES) {
+            summary.removed++;
+            await db.from("push_subscriptions").delete().eq("id", sub.id);
+          } else {
+            await db.from("push_subscriptions").update({ failure_count: failures }).eq("id", sub.id);
+          }
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(SEND_CONCURRENCY, queue.length) }, worker));
+    return c.json(summary);
+  });
+
+  return app;
+}
+
+function defaultDeps(): ApiDeps {
+  const e = process.env;
+  const supabase = e.SUPABASE_URL && e.SUPABASE_SECRET_KEY
+    ? createClient(e.SUPABASE_URL, e.SUPABASE_SECRET_KEY, { auth: { persistSession: false, autoRefreshToken: false } })
+    : null;
+  return {
+    supabase,
+    sendNotification: (sub, payload, options) => webpush.sendNotification(sub, payload, options as webpush.RequestOptions),
+    now: () => new Date(),
+    random: Math.random,
+    env: {
+      VAPID_PUBLIC_KEY: e.VAPID_PUBLIC_KEY ?? "",
+      VAPID_PRIVATE_KEY: e.VAPID_PRIVATE_KEY ?? "",
+      VAPID_SUBJECT: e.VAPID_SUBJECT ?? "",
+      CRON_SECRET: e.CRON_SECRET ?? "",
+    },
+  };
+}
+
+let app: Hono | undefined;
+export default { fetch: (req: Request) => (app ??= createApp(defaultDeps())).fetch(req) };
