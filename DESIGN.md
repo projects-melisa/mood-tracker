@@ -16,7 +16,7 @@ colors:
   up: "#1a7346"
   mood-1: "#8a74d6"
   mood-2: "#5b8fd6"
-  mood-3: "#a8a196"
+  mood-3: "#a3a8b4"
   mood-4: "#5fb884"
   mood-5: "#efad35"
   quad-red: "#e0644f"
@@ -209,7 +209,7 @@ A cool mist-and-navy base with five mood hues and four emotion-quadrant hues. Al
 ### Tertiary: mood colours (data only)
 - **Dusk Violet** (`#8a74d6`, `--m1`): "buruk sekali" (1), face 😣.
 - **Cornflower** (`#5b8fd6`, `--m2`): "kurang baik" (2), face 😕.
-- **Stone** (`#a8a196`, `--m3`): "biasa" (3), face 😐. Dark: `#8d8a84`.
+- **Stone** (`#a3a8b4`, `--m3`): "biasa" (3), face 😐. Dark: `#8d8a84`.
 - **Soft Green** (`#5fb884`, `--m4`): "baik" (4), face 🙂.
 - **Marigold** (`#efad35`, `--m5`): "sangat baik" (5), face 😄.
 - **Emotion quadrants** (`--q-red #e0644f`, `--q-yellow #e9b33a`, `--q-blue #5b8fd6`, `--q-green #5fb884`): the four circumplex quadrants. Used for emotion-word chips when selected, and for the four tinted cells in Insights. Selected quadrant chips carry fixed dark text (`#1f2a44`, `#10261a`, `#14181f`) chosen to reach 4.5:1 on each hue.
