@@ -4,7 +4,7 @@ Panduan ini membawa kamu dari repo yang baru di-clone sampai Rasa berjalan di pr
 
 Cara membaca: kotak `- [ ]` adalah langkah yang kamu centang sendiri. Blok "Harus tampak" menyebut hasil yang menandakan langkah berhasil. Hal yang tidak bisa diperiksa dari kode (tampilan dashboard, harga, batas paket) ditulis "periksa di dashboard" dan diberi tautan dokumentasi resmi, karena menu dashboard bisa berubah.
 
-> **Satu hal sebelum mulai.** Proyek Supabase yang akan jadi produksi tidak boleh dipakai untuk `npm run test:it`. Tes itu membuat dan menghapus akun dan menggeser jam retensi. Siapkan proyek Supabase kedua khusus pengembangan dan tes (lihat [langkah 6](#6-pembersihan-dan-pemeriksaan-sebelum-peluncuran)).
+> **Satu hal sebelum mulai.** Proyek Supabase yang akan jadi produksi tidak boleh dipakai untuk `npm run test:it`. Tes itu membuat dan menghapus akun dan menggeser jam retensi. Siapkan proyek Supabase kedua khusus pengembangan dan tes (lihat [langkah 6](#6-pembersihan-dan-pemeriksaan-sebelum-peluncuran)). Bila proyek produksimu sudah pernah dipakai untuk `test:it` (seperti proyek pengembangan repo ini, D15), jalankan pembersihan di [6.1](#61-tidak-ada-akun-uji-di-proyek-produksi) sebelum peluncuran dan jangan jalankan `test:it` ke sana lagi.
 
 ## Isi
 
@@ -301,11 +301,13 @@ Lakukan ini setelah semua tes dan uji coba selesai dan sebelum pengguna pertama 
 
 Tes integrasi membuat user `*@rasa.test`. Mereka harus nol sebelum peluncuran.
 
-- [ ] Jalankan pembersihan, dengan `.env.local` yang menunjuk ke proyek produksi hanya untuk perintah ini (butuh `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `VITE_SUPABASE_PUBLISHABLE_KEY`):
+- [ ] Jalankan pembersihan dengan variabel sebaris, bukan dengan mengubah `.env.local` (butuh `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `VITE_SUPABASE_PUBLISHABLE_KEY`; variabel yang sudah ada di shell menang atas isi `.env.local`):
 
   ```sh
-  node tests/integration/cleanup.ts
+  SUPABASE_URL=https://<ref-produksi>.supabase.co SUPABASE_SECRET_KEY=<secret key produksi> VITE_SUPABASE_PUBLISHABLE_KEY=<publishable key produksi> node tests/integration/cleanup.ts
   ```
+
+  Nilai rahasia ini masuk ke riwayat shell. Beri spasi di depan perintah (bila shell-mu memakai `HISTCONTROL=ignorespace`) atau hapus barisnya dari riwayat sesudahnya. Cara ini mencegah `.env.local` tertinggal menunjuk ke produksi, yang membuat `RASA_IT_TARGET=dev npm run test:it` berikutnya menulis ke produksi (penjaga `test:it` hanya memeriksa `RASA_IT_TARGET`, bukan alamat proyeknya).
 
   Skrip menghapus **hanya** user yang alamatnya berakhiran `@rasa.test`, lalu mencetak jumlah. **Harus tampak:** `"auth.users (*@rasa.test)": 0` dan `"users that failed to delete": 0`. Sebelum peluncuran, semua jumlah tabel (`public.entries`, dan seterusnya) juga 0. Setelah ada pengguna sungguhan, jumlah tabel itu tentu bukan nol.
 - [ ] Konfirmasi lewat SQL Editor: `select count(*) from auth.users where email like '%@rasa.test';` memberi 0.

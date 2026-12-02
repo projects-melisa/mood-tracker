@@ -62,7 +62,7 @@ Diagram ini ringkasan. Kontrak antarmodul dan keputusan arsitektur ada di `artif
 
 ### Prasyarat
 
-- Node.js. `package.json` menulis `>=22.12`, tetapi `npm run dev` menjalankan file TypeScript langsung dengan `node`, dan itu baru aktif tanpa flag sejak Node 22.18 ([dokumentasi Node: Modules: TypeScript](https://nodejs.org/docs/latest-v22.x/api/typescript.html)). Pakai **Node 22.18 atau lebih baru**. Dicoba di Node 22.22.0 dan 25.1.0.
+- Node.js. `package.json` menulis `>=22.18`, karena `npm run dev` menjalankan file TypeScript langsung dengan `node`, dan itu baru aktif tanpa flag sejak Node 22.18 ([dokumentasi Node: Modules: TypeScript](https://nodejs.org/docs/latest-v22.x/api/typescript.html)). Pakai **Node 22.18 atau lebih baru**. Dicoba di Node 22.22.0 dan 25.1.0.
 - npm (ikut Node).
 - Untuk mode dengan akun: sebuah proyek Supabase **khusus pengembangan**, dan [Supabase CLI](https://supabase.com/docs/guides/cli).
 
@@ -102,6 +102,7 @@ Pakai proyek Supabase yang **bukan** produksi. Tes integrasi membuat dan menghap
 | `npm run test:watch` | Vitest mode pantau |
 | `npm run test:it` | Tes integrasi ke proyek Supabase dev. Lihat peringatan di bawah |
 | `npm run check:csp` | Pemeriksaan pra-deploy pada `vercel.json` dan `dist/` (jalankan setelah `npm run build`) |
+| `npm run check:release` | Gerbang rilis: gagal selama masih ada placeholder `[NAMA_BESAR]` di pemberitahuan atau dokumen operator (lihat [docs/DEPLOY.md 6.5](docs/DEPLOY.md#65-gerbang-rilis-checkrelease)) |
 | `npm run icons` | Membuat ulang ikon PNG dari `public/icons/icon.svg` (memakai `sharp`) |
 
 ### `npm run check:csp`
@@ -142,7 +143,7 @@ src/                    Aplikasi React
   views/                Layar dan dialog; views/privacy/ berisi pemberitahuan privasi dalam aplikasi
   App.tsx, i18n.ts, store.ts, stats.ts, moods.ts, styles.css
 public/                 manifest.webmanifest, sw.js (service worker), ikon, lisensi font
-scripts/                dev.mjs, dev-api.ts, check-csp.mjs, icons.mjs
+scripts/                dev.mjs, dev-api.ts, check-csp.mjs, check-release.mjs, icons.mjs
 supabase/
   config.toml           Konfigurasi Auth dan API untuk `supabase config push`
   migrations/           Skema, RLS, fungsi, cron, kuota (20261203000100 sampai 20261203000506)
