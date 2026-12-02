@@ -227,7 +227,7 @@ Di kedua berkas `src/views/privacy/privacy-notice.en.md` dan `privacy-notice.id.
 | `[EMAIL_PROVIDER_COUNTRY]` | Negara penyedia SMTP | K-05 | **Terbuka** |
 | `[EFFECTIVE_DATE]` | Tanggal berlaku pemberitahuan | | **Terbuka** |
 
-Aplikasi tidak boleh dirilis publik selama salah satunya masih ada: `npm run check:release` gagal sampai semuanya terisi (cara kerjanya dan celah `[EMAIL_PROVIDER_COUNTRY]` ada di [DEPLOY.md, langkah 3.4](DEPLOY.md#34-periksa-build-dan-gerbang-rilis-sebelum-deploy)). Keputusan lain yang masih terbuka menurut audit privasi: plan Vercel (K-04), pasar UE dan wakil UE (K-08, K-09 ⚖️), registrasi PSE di Indonesia (K-11 ⚖️), dan pejabat PDP atau DPO (K-02, PR-41 ⚖️).
+Aplikasi tidak boleh dirilis publik selama salah satunya masih ada: `npm run check:release` gagal sampai semuanya terisi (cara kerjanya ada di [DEPLOY.md, langkah 3.4](DEPLOY.md#34-periksa-build-dan-gerbang-rilis-sebelum-deploy)). Keputusan lain yang masih terbuka menurut audit privasi: plan Vercel (K-04), pasar UE dan wakil UE (K-08, K-09 ⚖️), registrasi PSE di Indonesia (K-11 ⚖️), dan pejabat PDP atau DPO (K-02, PR-41 ⚖️).
 
 ### Peran
 
@@ -279,7 +279,7 @@ Target internal: **3 x 24 jam** untuk setiap permintaan akses, perbaikan, pembat
 
 | Hak | Cara di aplikasi | Bila lewat email ke `[PRIVACY_EMAIL]` |
 |---|---|---|
-| Melihat dan mengunduh data | Pengaturan, Ekspor JSON atau CSV | Lihat catatan ekspor di bawah |
+| Melihat dan mengunduh data | Pengaturan, Ekspor JSON atau CSV | Arahkan ke aplikasi. Lihat catatan ekspor di bawah untuk riwayat persetujuan |
 | Memperbaiki | Ubah check-in. Ganti email dengan dua konfirmasi | Arahkan ke aplikasi |
 | Menarik persetujuan | Pengaturan, "Berhenti sinkron dan hapus data mood saya dari server": menghapus entri, tag, pengaturan, dan langganan push dari server saat itu juga. Akun tetap ada, pengingat mati | Arahkan ke aplikasi |
 | Menghapus akun | Pengaturan, Hapus akun (ketik kata konfirmasi). Menghapus semua baris, langganan push, baris log audit Auth, dan user Auth, lalu membersihkan data di perangkat | Lihat prosedur di bawah |
@@ -288,7 +288,7 @@ Target internal: **3 x 24 jam** untuk setiap permintaan akses, perbaikan, pembat
 
 **Verifikasi identitas.** Usulan analisis privasi: jawab hanya dari dan ke alamat email yang terdaftar pada akun itu.
 
-**Catatan ekspor (celah yang diketahui).** Ekspor dari server memuat check-in, pengaturan, riwayat persetujuan, dan metadata perangkat push. Bila sinkron mati atau persetujuan sudah ditarik, ekspor hanya berisi data di perangkat dan tanpa riwayat persetujuan, padahal pemberitahuan menyebut ekspor memuat riwayat persetujuan. Perbaikannya di klien belum ada pada commit ini. Sampai ada, penuhi permintaan riwayat persetujuan lewat email: baca baris `public.consents` milik pengguna itu (kolom `consent_version`, `notice_version`, `locale`, `granted_at`, `withdrawn_at`) dan kirimkan. Catat bahwa kamu membuka data itu, dan jangan membuka tabel `entries` kecuali pengguna memintanya.
+**Catatan ekspor.** Ekspor JSON dibuat di `exportJson()` (`src/lib/data.ts`). Saat sinkron aktif dan online, ekspor ditarik dari server dan memuat check-in, pengaturan (termasuk zona waktu `tz`), riwayat persetujuan, metadata perangkat push, dan email akun. Saat sinkron mati, persetujuan sudah ditarik, atau perangkat offline, ekspor berisi check-in dan pengaturan yang ada di perangkat. Bila pengguna **sudah masuk**, riwayat persetujuannya tetap dibaca dari server dan ikut diekspor, dengan satu syarat: perangkat harus online. Kalau tidak (atau pembacaan gagal), berkasnya membawa penanda `consentsUnavailable: true` dan riwayat persetujuan kosong. Untuk pengguna yang tidak masuk, tidak ada riwayat persetujuan karena tidak ada akun. Jadi bila pengguna meminta riwayat persetujuan lewat email dan penanda itu ada, suruh ekspor ulang saat online, atau baca baris `public.consents` milik pengguna itu (kolom `consent_version`, `notice_version`, `locale`, `granted_at`, `withdrawn_at`) dan kirimkan. Catat bahwa kamu membuka data itu, dan jangan membuka tabel `entries` kecuali pengguna memintanya. Alur ini dibaca dari kode dan tes unit (`tests/unit/lib/data.test.ts`), belum dicoba di browser.
 
 **Menghapus akun atas permintaan email** (pengguna tidak bisa masuk). Di dashboard Supabase, Authentication, Users, hapus user itu (periksa di dashboard). Semua tabel Rasa mereferensikan `auth.users` dengan `on delete cascade`, jadi baris `entries`, `user_settings`, `consents`, `push_subscriptions`, `reminder_log`, dan penanda internal ikut terhapus. Baris log audit Auth tidak ikut terhapus oleh cascade; job harian membersihkannya setelah 30 hari, dan penulisannya sebaiknya sudah dimatikan. Buktikan hasilnya dengan fungsi khusus operator, di SQL Editor:
 
@@ -313,12 +313,12 @@ Daftar ini dari audit privasi implementasi (`reviews/privacy.md` §5 milik misi 
 - [ ] **Pengendali dan kontak (K-01, K-02).** Isi `[CONTROLLER]`, `[CONTROLLER_ADDRESS]`, `[PRIVACY_EMAIL]` di kedua pemberitahuan.
 - [ ] **Tanggal berlaku.** Isi `[EFFECTIVE_DATE]`.
 - [ ] **Versi.** Bila isi pemberitahuan berubah setelah ada pengguna sungguhan, naikkan `NOTICE_VERSION` (`src/lib/auth.ts`). Bila yang berubah adalah tujuan atau jenis data, naikkan juga `CONSENT_VERSION` di kode dan di SQL (`private.min_consent_version()`) supaya pengguna diminta setuju lagi.
-- [ ] **Cek rilis.** `npm run check:release` lulus, dan `grep -rn "EMAIL_PROVIDER_COUNTRY" src/views/privacy dist` kosong.
+- [ ] **Cek rilis.** `npm run check:release` lulus (ia memeriksa keenam placeholder dan setiap kata huruf besar dalam kurung siku di pemberitahuan).
 - [ ] **DPA Supabase.** Simpan salinan. Langganan notifikasi sub-prosesor.
 - [ ] **Vercel (K-04).** Pilih paket dengan memperhatikan DPA-nya. Pastikan region fungsi tetap `sin1`. Jangan aktifkan Web Analytics, Speed Insights, Log Drains, Observability Plus.
 - [ ] **SMTP (K-05).** Siapkan SMTP kustom dengan DPA dan template netral (tier Free menolak template kustom). Catat nama dan negaranya di pemberitahuan.
 - [ ] **Retensi log.** Angka di pemberitahuan sesuai paketmu. Ubah teks dan tes bersamaan bila paket naik.
-- [ ] **Dashboard Supabase.** "Write audit logs to the database" mati. MFA aktif di akun Supabase, Vercel, penyedia git, dan penyedia email. **CAPTCHA Auth: jangan diaktifkan sebelum klien mendukungnya**, karena kode sekarang tidak mengirim `captchaToken` dan akan menolak semua permintaan kode ([DEPLOY.md 4.5](DEPLOY.md#45-captcha)). Audit privasi menulis CAPTCHA aktif sebagai tanggung jawabmu; catatan ini mengoreksinya sampai dukungannya dibangun.
+- [ ] **Dashboard Supabase.** "Write audit logs to the database" mati. MFA aktif di akun Supabase, Vercel, penyedia git, dan penyedia email. **CAPTCHA Auth tidak diaktifkan saat peluncuran** (keputusan D28): kode tidak mengirim `captchaToken`, CSP memblokir widget, dan penyedia CAPTCHA adalah prosesor baru yang harus masuk pemberitahuan ini. Mengaktifkannya kelak butuh keputusanmu soal penyedia plus perubahan klien, CSP, dan pemberitahuan ([DEPLOY.md 4.5](DEPLOY.md#45-captcha)). Audit privasi menulis CAPTCHA aktif sebagai tanggung jawabmu; keputusan itu mengoreksinya.
 - [ ] **`VAPID_SUBJECT`.** Alamat operasional atau privasi, bukan email pribadi (dikirim ke layanan push).
 - [ ] **Vault.** `rasa_app_url` dan `rasa_cron_secret` terisi ([DEPLOY.md langkah 5](DEPLOY.md#5-pengingat-pg_cron-ke-vercel)).
 - [ ] **Nomor krisis (K-10).** Verifikasi ulang Healing119 (119 ext. 8), healing119.id, dan 112 sebelum rilis dan berkala.

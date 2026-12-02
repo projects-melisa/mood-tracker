@@ -120,7 +120,7 @@ npm test
 npm run build
 ```
 
-Pada commit ini ketiganya lolos: `npm test` menjalankan 56 berkas dan 1192 tes. Jumlahnya akan berubah seiring kode.
+Pada commit ini ketiganya lolos: `npm test` menjalankan 56 berkas dan 1201 tes. Jumlahnya akan berubah seiring kode.
 
 ### Tes integrasi (`npm run test:it`): hanya ke proyek dev
 

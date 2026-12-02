@@ -158,7 +158,7 @@ npm run check:release
 **`npm run check:release` wajib lulus sebelum peluncuran.** Ia memindai `dist/` dan `src/views/privacy/*.md` mencari placeholder pemberitahuan privasi yang belum diisi, dan harus mencetak `check-release: ok`. Pada kode saat ini ia **gagal** dengan daftar seperti ini, karena placeholder memang hanya bisa diisi oleh kamu:
 
 ```
-check-release: 15 problem(s)
+check-release: 18 problem(s)
 - dist/assets/index-<hash>.js still contains the placeholder [CONTROLLER]; fill it in before launch
 - src/views/privacy/privacy-notice.en.md still contains the placeholder [PRIVACY_EMAIL]; fill it in before launch
 - ...
@@ -177,14 +177,14 @@ Cara mengisinya (di **kedua** berkas, `src/views/privacy/privacy-notice.en.md` d
 
 Tiga hal yang perlu kamu tahu saat mengisinya:
 
-1. **`check:release` tidak memeriksa `[EMAIL_PROVIDER_COUNTRY]`.** Polanya berhenti pada `[EMAIL_PROVIDER` dan tidak menangkap `[EMAIL_PROVIDER_COUNTRY]` (dicoba: dengan placeholder itu saja di `dist/`, skrip menjawab `ok`). Periksa sendiri: `grep -rn "EMAIL_PROVIDER_COUNTRY" src/views/privacy dist` tidak boleh menghasilkan apa pun.
+1. **`check:release` menangkap semua placeholder, bukan hanya enam yang bernama.** Selain keenamnya (termasuk `[EMAIL_PROVIDER_COUNTRY]`), di berkas pemberitahuan setiap kata huruf besar dalam kurung siku (misalnya `[NAMA_BARU]`) dianggap placeholder, jadi placeholder yang ditambahkan kelak ikut tertangkap. Di `dist/` yang dihitung hanya token huruf besar yang memakai garis bawah. Akibatnya, jangan menulis kata huruf besar dalam kurung siku di pemberitahuan kecuali memang placeholder.
 2. **`npm test` akan gagal setelah kamu mengisi.** Tes `keeps the placeholders only a person can fill in` di `tests/unit/ui/privacyNotice.test.ts` justru mewajibkan placeholder itu ada. Ubah tes itu bersamaan dengan pengisian (hapus placeholder yang sudah terisi dari daftarnya, atau ganti dengan tes yang mewajibkan nilai barunya).
 3. **Versi pemberitahuan.** Pemberitahuan yang kamu ubah sebelum ada pengguna sungguhan tidak perlu menaikkan `NOTICE_VERSION` (`src/lib/auth.ts`, sekarang `"2026-12-02"`). Setelah ada pengguna, perubahan isi (apa yang dikumpulkan, tujuannya, penerimanya) harus menaikkan `NOTICE_VERSION` dan, bila yang berubah adalah dasar persetujuan, `CONSENT_VERSION` di kode dan di SQL (`private.min_consent_version()`) bersamaan, supaya pengguna diminta setuju lagi. Perubahan yang hanya mengisi placeholder tidak mengubah isi pemrosesan.
 
 Commit pemberitahuan yang sudah terisi **sebelum** deploy. Vercel membangun dari git, jadi yang tampil ke pengguna adalah apa yang ter-commit.
 
 - [ ] `npm run check:csp` mencetak `check-csp: ok` tanpa peringatan `skipped`.
-- [ ] `npm run check:release` mencetak `check-release: ok`, dan `grep` untuk `EMAIL_PROVIDER_COUNTRY` kosong.
+- [ ] `npm run check:release` mencetak `check-release: ok`.
 - [ ] `npm test` lulus setelah tes placeholder diperbarui.
 
 **Angka retensi log terikat ke paket.** Baris "Hosting logs" di pemberitahuan menulis Supabase paling lama 1 hari dan Vercel paling lama 1 jam. Itu nilai Supabase **Free** dan Vercel **Hobby** ([Supabase logs](https://supabase.com/docs/guides/telemetry/logs), [Vercel runtime logs](https://vercel.com/docs/logs/runtime)). Kalau kamu naik ke Pro (Vercel Pro: 1 hari; Supabase Pro: 7 hari; Supabase Team: 28 hari; periksa angka terbaru di dokumentasi itu), ubah teks di **kedua** berkas pemberitahuan **dan** tes `tests/unit/ui/privacyNotice.test.ts` (tes `states the values that are known`, yang mengunci teks "Supabase up to 1 day, Vercel up to 1 hour" dan padanannya dalam bahasa Indonesia) dalam satu perubahan. Kalau hanya teks yang diubah, tes gagal. Kalau hanya tes yang diubah, pemberitahuan menyebut angka yang salah.
@@ -211,7 +211,7 @@ Template email Rasa (kode 8 digit dan tautan dalam satu email) **ditolak** oleh 
 - [ ] Atur SMTP kustom di dashboard (Authentication, Emails, SMTP Settings). Ikuti [dokumentasi](https://supabase.com/docs/guides/auth/auth-smtp). Periksa di dashboard: lokasi menu dan apakah paketmu mengizinkan template.
 - [ ] Setelah SMTP aktif, kirim satu email uji ke alamatmu sendiri dari layar login Rasa (langkah 7).
 
-**Batas kirim email.** Dokumentasi Supabase menyebut batas awal 30 pesan per jam setelah SMTP kustom aktif, dan batas itu diatur di halaman Rate Limits. `supabase/config.toml` memuat `email_sent = 2`. Kalau kamu menjalankan `supabase config push` dengan nilai itu, seluruh proyek hanya boleh mengirim **2 email masuk per jam**, dan hampir semua pengguna sungguhan akan gagal masuk. Ubah angkanya di langkah 4.2 sebelum `config push`.
+**Batas kirim email.** Dokumentasi Supabase menyebut batas awal 30 pesan per jam setelah SMTP kustom aktif, dan batas itu diatur di halaman Rate Limits. `supabase/config.toml` di repo memuat `email_sent = 2` (cocok untuk email bawaan dan pengembangan, dan sengaja tidak diubah di repo). Kalau kamu menjalankan `supabase config push` dengan nilai itu, seluruh proyek hanya boleh mengirim **2 email masuk per jam**, dan hampir semua pengguna sungguhan akan gagal masuk. Setelah SMTP kustom terpasang, naikkan angkanya di langkah 4.2, sebelum `config push` ke produksi.
 
 ### 4.2 Sunting `supabase/config.toml` untuk produksi
 
@@ -255,7 +255,7 @@ Catatan hook: login password dimatikan oleh fungsi `private.custom_access_token_
 
 ### 4.5 CAPTCHA
 
-> **Jangan aktifkan CAPTCHA Auth sekarang.** Temuan appsec menganjurkannya sebagai lapis kedua melawan permintaan kode massal, tetapi kode belum mendukungnya. Dokumentasi Supabase menyatakan frontend harus menampilkan widget CAPTCHA dan mengirim `captchaToken` ([Bot Detection (CAPTCHA)](https://supabase.com/docs/guides/auth/auth-captcha)). `src/lib/auth.ts` memanggil `signInWithOtp` tanpa `captchaToken`, dan CSP `script-src 'self'` memblokir skrip widget. Mengaktifkan toggle sekarang membuat **semua** permintaan kode masuk ditolak. Aplikasi memerlukan pekerjaan terpisah (widget di layar masuk, `captchaToken` di `signInWithOtp`, pelonggaran CSP dan pembaruan `scripts/check-csp.mjs`) sebelum langkah ini bisa dilakukan. Sampai itu selesai, andalkan lapisan lain: kode 8 digit, `email_sent` rendah, spend cap, batas kuota per akun dan global, dan pemantauan di bagian 8.
+> **Jangan aktifkan CAPTCHA Auth sekarang.** Temuan appsec menganjurkannya sebagai lapis kedua melawan permintaan kode massal, tetapi kode belum mendukungnya. Dokumentasi Supabase menyatakan frontend harus menampilkan widget CAPTCHA dan mengirim `captchaToken` ([Bot Detection (CAPTCHA)](https://supabase.com/docs/guides/auth/auth-captcha)). `src/lib/auth.ts` memanggil `signInWithOtp` tanpa `captchaToken`, dan CSP `script-src 'self'` memblokir skrip widget. Mengaktifkan toggle sekarang membuat **semua** permintaan kode masuk ditolak. Keputusan proyek (D28): **CAPTCHA tidak diaktifkan saat peluncuran.** Mengaktifkannya kelak butuh keputusan darimu dan pekerjaan terpisah: (1) memilih penyedia (Cloudflare Turnstile atau hCaptcha). Penyedia CAPTCHA menjadi prosesor baru, jadi harus masuk ke tabel penyedia di pemberitahuan privasi (EN dan ID), dan `NOTICE_VERSION` mengikuti aturan di 3.4; (2) widget di layar masuk dan `captchaToken` di `signInWithOtp`; (3) pelonggaran CSP dan pembaruan `scripts/check-csp.mjs` (dan tesnya). Sampai itu selesai, andalkan lapisan lain: kode 8 digit, `email_sent` rendah, spend cap, batas kuota per akun dan global, dan pemantauan di bagian 8.
 
 - [ ] CAPTCHA Auth **tetap mati** di dashboard (Authentication, bagian Bot Detection atau Bot and Abuse Protection; periksa di dashboard).
 
@@ -349,7 +349,7 @@ Kalau migrasi `0505` belum diterapkan, kolom `override` belum ada. Terapkan dulu
 
 ### 6.5 Gerbang rilis: `check:release`
 
-- [ ] Jalankan ulang pada commit yang sama dengan yang dideploy: `npm run build && npm run check:release` mencetak `check-release: ok` (langkah 3.4 menjelaskan cara mengisi placeholder, dan celah `[EMAIL_PROVIDER_COUNTRY]`).
+- [ ] Jalankan ulang pada commit yang sama dengan yang dideploy: `npm run build && npm run check:release` mencetak `check-release: ok` (langkah 3.4 menjelaskan cara mengisi placeholder).
 
 ### 6.6 Tanggung jawab yang bukan kode
 
