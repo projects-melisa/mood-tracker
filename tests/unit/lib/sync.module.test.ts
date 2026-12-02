@@ -176,8 +176,8 @@ describe("startSync", () => {
 
     // Each trigger gets a fresh entry to send, and the previous run is allowed to finish first.
     const triggers: [string, () => void | Promise<unknown>][] = [
-      ["online", () => dispatchEvent(new Event("online"))],
-      ["visibilitychange", () => document.dispatchEvent(new Event("visibilitychange"))],
+      ["online", () => { dispatchEvent(new Event("online")); }],
+      ["visibilitychange", () => { document.dispatchEvent(new Event("visibilitychange")); }],
       ["the 5-minute interval", () => vi.advanceTimersByTimeAsync(5 * 60_000)],
     ];
     for (const [i, [name, trigger]] of triggers.entries()) {
