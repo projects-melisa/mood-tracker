@@ -115,3 +115,20 @@ export async function signInOnNewDevice(ctx, { email = randomEmail(), how = "cod
   await page.waitFor(`localStorage.getItem("rasa.auth") !== null`, { timeout: 20_000, message: "a stored session (signed in)" });
   return { page, email, userId: mat.userId };
 }
+
+/** A signed-in device with consent given and, when `seedLocal` check-ins were made before signing in, those uploaded. Returns once the server has them. */
+export async function setUpAccount(ctx, { seedLocal = 0, how = "link", grant = [], notePrefix = "e2e", email } = {}) {
+  const dev = await signInOnNewDevice(ctx, { how, grant, seedLocal, notePrefix, email });
+  await agreeToSync(dev.page);
+  if (seedLocal > 0) {
+    await dev.page.waitForRole("dialog", new RegExp(`^Upload ${seedLocal} check-ins? from this device`));
+    await dev.page.click("button", "Upload");
+    await eventually(async () => (await serverEntries(dev.userId)).length === seedLocal, { message: `${seedLocal} entries on the server` });
+  } else {
+    await eventually(async () => (await serverCounts(dev.userId)).consents === 1, { message: "consent stored" });
+  }
+  await dev.page.waitFor(`!document.body.innerText.includes("Sync your check-ins?")`);
+  return dev;
+}
+
+export const statusText = (page) => page.eval(`[...document.querySelectorAll('[role=status]')].map((e) => e.innerText).join(" | ")`);
