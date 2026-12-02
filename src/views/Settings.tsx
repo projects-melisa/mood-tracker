@@ -1,81 +1,89 @@
 import { useEffect, useRef, useState } from "react";
-import { allEntries, clearEntries, importEntries } from "../db";
-import { word, type Lang } from "../i18n";
-import { MOODS } from "../moods";
-import { disablePush, enablePush, isIos, isStandalone, pushState, testPush, updatePush, type PushState } from "../push";
+import { tpl, word, type Lang } from "../i18n";
+import { useAuth } from "../lib/auth";
+import { importFile, useEntries, wipeDevice } from "../lib/data";
+import { usePrefs } from "../lib/prefs";
+import { disablePush, enablePush, isIos, isStandalone, pushState, testPush, type PushState } from "../lib/push";
 import { useStore } from "../store";
-
-function download(name: string, text: string, type: string) {
-  const url = URL.createObjectURL(new Blob([text], { type }));
-  const a = Object.assign(document.createElement("a"), { href: url, download: name });
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-const csvCell = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+import Account from "./Account";
+import { ConfirmDialog } from "./Dialog";
+import { dataMessage, pushMessage } from "./errors";
+import { saveExport } from "./exportFiles";
+import PrivacyLink from "./PrivacyLink";
 
 export default function Settings() {
-  const { t, prefs, setPrefs, reload, entries } = useStore();
+  const { t, lang } = useStore();
+  const [prefs, setPrefs] = usePrefs();
+  const { entries } = useEntries();
+  const auth = useAuth();
   const [push, setPush] = useState<PushState | null>(null);
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState("");
+  const [reminderMsg, setReminderMsg] = useState<string | null>(null);
+  const [reminderError, setReminderError] = useState<string | null>(null);
+  const [dataMsg, setDataMsg] = useState<string | null>(null);
+  const [dataError, setDataError] = useState<string | null>(null);
   const [canInstall, setCanInstall] = useState(Boolean(window.__installPrompt));
+  const [wiping, setWiping] = useState(false);
+  const [wipeError, setWipeError] = useState<string | null>(null);
   const [newTag, setNewTag] = useState("");
   const file = useRef<HTMLInputElement>(null);
-  const reminderPrefs = { times: prefs.reminderTimes, lang: prefs.lang, skipIfLogged: prefs.skipIfLogged };
 
-  useEffect(() => { void pushState().then(setPush); }, []);
+  // Reminders depend on the account, so look again after signing in or out.
+  useEffect(() => {
+    let live = true;
+    pushState().then((s) => { if (live) setPush(s); }).catch((e) => { if (live) setReminderError(pushMessage(t, e)); });
+    return () => { live = false; };
+  }, [auth.status, auth.consent, t]);
   useEffect(() => {
     const on = () => setCanInstall(true);
     addEventListener("rasa:installable", on);
     return () => removeEventListener("rasa:installable", on);
   }, []);
 
-  // Keep the server in sync when times, language or the skip option change.
-  const first = useRef(true);
-  useEffect(() => {
-    if (first.current) { first.current = false; return; }
-    if (push === "on") void updatePush(reminderPrefs).catch(() => setMsg(t.pushServerDown));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prefs.reminderTimes.join(), prefs.lang, prefs.skipIfLogged]);
-
   async function turnOn() {
-    setBusy(true); setMsg("");
-    try { await enablePush(reminderPrefs); setPush("on"); setMsg(t.pushOn); }
-    catch (e) { setMsg((e as Error).message === "denied" ? t.pushDenied : t.pushServerDown); setPush(await pushState()); }
+    setBusy(true); setReminderMsg(null); setReminderError(null);
+    try { await enablePush(); setPush("on"); setReminderMsg(t.pushOn); }
+    catch (e) {
+      setReminderError(pushMessage(t, e));
+      setPush(await pushState().catch(() => null));
+    }
     finally { setBusy(false); }
   }
-  async function turnOff() { setBusy(true); await disablePush(); setPush("off"); setMsg(""); setBusy(false); }
+  async function turnOff() {
+    setBusy(true); setReminderMsg(null); setReminderError(null);
+    try { await disablePush(); setPush("off"); } catch (e) { setReminderError(pushMessage(t, e)); }
+    finally { setBusy(false); }
+  }
+  async function sendTest() {
+    setReminderError(null);
+    try { await testPush(); } catch (e) { setReminderError(pushMessage(t, e)); }
+  }
 
   const setTime = (i: number, v: string) => setPrefs({ reminderTimes: prefs.reminderTimes.map((x, j) => (j === i ? v : x)) });
 
-  async function exportJson() {
-    download(`rasa-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ app: "rasa", version: 1, tags: prefs.tags, entries: await allEntries() }, null, 2), "application/json");
-  }
-  async function exportCsv() {
-    const tagName = new Map(prefs.tags.map((x) => [x.id, x.label]));
-    const rows = [["date", "time", "mood", "mood_label", "energy", "emotions", "activities", "note"]];
-    for (const e of await allEntries()) {
-      const d = new Date(e.ts);
-      rows.push([d.toISOString().slice(0, 10), d.toTimeString().slice(0, 5), String(e.mood), MOODS[e.mood - 1].key, e.energy ? ["low", "medium", "high"][e.energy - 1] : "",
-        e.emotions.join("; "), e.tags.map((id) => tagName.get(id) ?? id).join("; "), e.note]);
-    }
-    download(`rasa-${new Date().toISOString().slice(0, 10)}.csv`, rows.map((r) => r.map(csvCell).join(",")).join("\n"), "text/csv");
+  async function exportAs(kind: "json" | "csv") {
+    setDataError(null);
+    try { await saveExport(kind); } catch (e) { setDataError(dataMessage(t, e)); }
   }
   async function importJson(f: File) {
+    setDataMsg(null); setDataError(null);
+    let data: unknown;
+    try { data = JSON.parse(await f.text()); } catch { setDataError(t.dataErr.invalid_file); return; }
     try {
-      const data = JSON.parse(await f.text());
-      if (Array.isArray(data?.tags)) {
-        const known = new Set(prefs.tags.map((x) => x.id));
-        setPrefs({ tags: [...prefs.tags, ...data.tags.filter((x: { id?: string }) => x?.id && !known.has(x.id))] });
-      }
-      const n = await importEntries(data);
-      await reload();
-      setMsg(`${t.imported}: ${n}`);
-    } catch { setMsg("✗ JSON"); }
+      const r = await importFile(data);
+      setDataMsg(`${tpl(t.importDone, { imported: r.imported, skipped: r.skipped })}${r.tagsAdded ? ` ${tpl(t.importTags, { n: r.tagsAdded })}` : ""}`);
+    } catch (e) { setDataError(dataMessage(t, e)); }
   }
   async function wipe() {
-    if (prompt(t.confirmDelete) !== "DELETE") return;
-    await clearEntries(); await reload();
+    setWipeError(null);
+    try { await wipeDevice(); setWiping(false); } catch (e) { setWipeError(dataMessage(t, e)); }
+  }
+  async function showInstall() {
+    const ev = window.__installPrompt;
+    if (!ev) return;
+    try { await ev.prompt.call(ev); } catch { /* the browser refused to show it a second time: treat it as used */ }
+    window.__installPrompt = null;
+    setCanInstall(false);
   }
   function addTag() {
     const label = newTag.trim();
@@ -89,6 +97,8 @@ export default function Settings() {
     <>
       <header className="head"><h1>{t.settings}</h1></header>
 
+      <Account />
+
       <section className="card">
         <h2>{t.reminders}</h2>
         <p className="hint">{t.remindersHint}</p>
@@ -97,7 +107,7 @@ export default function Settings() {
             <div key={i} className="time">
               <input type="time" value={time} aria-label={`${t.reminders} ${i + 1}`} onChange={(e) => e.target.value && setTime(i, e.target.value)} />
               {prefs.reminderTimes.length > 1 && (
-                <button className="icon-btn" aria-label={t.remove} onClick={() => setPrefs({ reminderTimes: prefs.reminderTimes.filter((_, j) => j !== i) })}>×</button>
+                <button className="icon-btn" aria-label={`${t.remove} ${time}`} onClick={() => setPrefs({ reminderTimes: prefs.reminderTimes.filter((_, j) => j !== i) })}>×</button>
               )}
             </div>
           ))}
@@ -112,17 +122,20 @@ export default function Settings() {
         <div className="actions start">
           {push === "on" ? (
             <>
-              <button className="btn ghost" disabled={busy} onClick={turnOff}>{t.disable}</button>
-              <button className="btn" disabled={busy} onClick={() => testPush().catch(() => setMsg(t.pushServerDown))}>{t.test}</button>
+              <button className="btn ghost" disabled={busy} onClick={() => void turnOff()}>{t.disable}</button>
+              <button className="btn" disabled={busy} onClick={() => void sendTest()}>{t.test}</button>
             </>
           ) : push === "off" ? (
-            <button className="btn primary" disabled={busy} onClick={turnOn}>{t.enable}</button>
+            <button className="btn primary" disabled={busy} onClick={() => void turnOn()}>{t.enable}</button>
           ) : null}
         </div>
         {push === "unsupported" && <p className="note">{t.pushUnsupported}</p>}
         {push === "ios-needs-install" && <p className="note">{t.pushIosInstall}</p>}
+        {push === "needs-account" && <p className="note">{t.pushNeedsAccount}</p>}
         {push === "denied" && <p className="note">{t.pushDenied}</p>}
-        {msg && <p className="note" role="status">{msg}</p>}
+        {/* Status regions are in the page before their text appears, so it is announced (WCAG 4.1.3). */}
+        <div role="status">{reminderMsg && <p className="note">{reminderMsg}</p>}</div>
+        {reminderError && <p className="form-error" role="alert">{reminderError}</p>}
       </section>
 
       <section className="card">
@@ -131,7 +144,7 @@ export default function Settings() {
           <>
             <p className="hint">{t.installHint}</p>
             {canInstall ? (
-              <button className="btn primary" onClick={async () => { await window.__installPrompt?.prompt(); window.__installPrompt = null; setCanInstall(false); }}>{t.install}</button>
+              <button className="btn primary" onClick={() => void showInstall()}>{t.install}</button>
             ) : isIos() ? <p className="note">{t.installIos}</p> : null}
           </>
         )}
@@ -140,11 +153,11 @@ export default function Settings() {
       <section className="card">
         <h2>{t.language} · {t.theme}</h2>
         <div className="seg">
-          {(["en", "id"] as Lang[]).map((l) => <button key={l} className={prefs.lang === l ? "on" : ""} onClick={() => setPrefs({ lang: l })}>{l === "en" ? "English" : "Bahasa Indonesia"}</button>)}
+          {(["en", "id"] as Lang[]).map((l) => <button key={l} lang={l} aria-pressed={prefs.lang === l} className={prefs.lang === l ? "on" : ""} onClick={() => setPrefs({ lang: l })}>{l === "en" ? "English" : "Bahasa Indonesia"}</button>)}
         </div>
         <div className="seg mt">
           {(["auto", "light", "dark"] as const).map((th) => (
-            <button key={th} className={prefs.theme === th ? "on" : ""} onClick={() => setPrefs({ theme: th })}>
+            <button key={th} aria-pressed={prefs.theme === th} className={prefs.theme === th ? "on" : ""} onClick={() => setPrefs({ theme: th })}>
               {{ auto: t.themeAuto, light: t.themeLight, dark: t.themeDark }[th]}
             </button>
           ))}
@@ -156,30 +169,37 @@ export default function Settings() {
         <div className="chips">
           {prefs.tags.map((tag) => (
             <span key={tag.id} className="chip static">
-              {tag.icon} {word(prefs.lang, tag.label)}
-              <button className="chip-x" aria-label={`${t.remove} ${tag.label}`} onClick={() => setPrefs({ tags: prefs.tags.filter((x) => x.id !== tag.id) })}>×</button>
+              {tag.icon} {word(lang, tag.label)}
+              <button className="chip-x" aria-label={`${t.remove} ${word(lang, tag.label)}`} onClick={() => setPrefs({ tags: prefs.tags.filter((x) => x.id !== tag.id) })}>×</button>
             </span>
           ))}
         </div>
         <form className="inline-form" onSubmit={(e) => { e.preventDefault(); addTag(); }}>
-          <input value={newTag} maxLength={30} placeholder="🎸 guitar" aria-label={t.addTag} onChange={(e) => setNewTag(e.target.value)} />
+          <input value={newTag} maxLength={30} placeholder={t.tagPlaceholder} aria-label={t.addTag} onChange={(e) => setNewTag(e.target.value)} />
           <button className="btn" type="submit">{t.addTag}</button>
         </form>
       </section>
 
       <section className="card">
         <h2>{t.data}</h2>
-        <p className="hint">{t.dataHint} ({entries.length} {t.entries})</p>
+        <p className="hint">{t.dataHint}</p>
+        <p className="hint">{entries.length} {t.entries}</p>
         <div className="actions start wrap">
-          <button className="btn" onClick={exportJson}>{t.exportJson}</button>
-          <button className="btn" onClick={exportCsv}>{t.exportCsv}</button>
+          <button className="btn" onClick={() => void exportAs("json")}>{t.exportJson}</button>
+          <button className="btn" onClick={() => void exportAs("csv")}>{t.exportCsv}</button>
           <button className="btn" onClick={() => file.current?.click()}>{t.importJson}</button>
           <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void importJson(f); e.target.value = ""; }} />
-          <button className="btn danger" onClick={wipe}>{t.deleteAll}</button>
+          <button className="btn danger" onClick={() => setWiping(true)}>{t.deleteAll}</button>
         </div>
+        <div role="status">{dataMsg && <p className="note">{dataMsg}</p>}</div>
+        {dataError && <p className="form-error" role="alert">{dataError}</p>}
       </section>
 
       <p className="about">{t.about}</p>
+      <p className="about"><PrivacyLink /></p>
+
+      <ConfirmDialog open={wiping} danger title={t.wipeTitle} body={t.wipeBody} confirmLabel={t.deleteAll} cancelLabel={t.cancel}
+        confirmWord={t.deleteWord} typeLabel={tpl(t.typeToConfirm, { word: t.deleteWord })} error={wipeError} onClose={() => { setWiping(false); setWipeError(null); }} onConfirm={wipe} />
     </>
   );
 }

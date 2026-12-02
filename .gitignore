@@ -3,3 +3,10 @@ dist/
 data/
 *.tmp
 .DS_Store
+.env
+.env.*
+.env.local
+!.env.example
+supabase/.temp/
+supabase/.branches/
+.vercel/

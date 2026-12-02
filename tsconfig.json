@@ -1,7 +1,11 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "lib": [
+      "ES2023",
+      "DOM",
+      "DOM.Iterable"
+    ],
     "module": "ESNext",
     "moduleResolution": "bundler",
     "jsx": "react-jsx",
@@ -10,7 +14,19 @@
     "skipLibCheck": true,
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
-    "types": ["node", "vite/client"]
+    "resolveJsonModule": true,
+    "types": [
+      "node",
+      "vite/client"
+    ]
   },
-  "include": ["src", "server", "vite.config.ts"]
+  "include": [
+    "src",
+    "api",
+    "shared",
+    "scripts/*.ts",
+    "tests",
+    "vite.config.ts",
+    "vitest.config.ts"
+  ]
 }

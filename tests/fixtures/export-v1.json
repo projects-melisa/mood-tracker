@@ -1,0 +1,243 @@
+{
+  "app": "rasa",
+  "version": 1,
+  "tags": [
+    {
+      "id": "sleep-good",
+      "label": "slept well",
+      "icon": "😴",
+      "group": "health"
+    },
+    {
+      "id": "sleep-bad",
+      "label": "slept badly",
+      "icon": "🥱",
+      "group": "health"
+    },
+    {
+      "id": "exercise",
+      "label": "exercise",
+      "icon": "🏃",
+      "group": "health"
+    },
+    {
+      "id": "work",
+      "label": "work",
+      "icon": "💼",
+      "group": "life"
+    },
+    {
+      "id": "friends",
+      "label": "friends",
+      "icon": "🫂",
+      "group": "people"
+    },
+    {
+      "id": "caffeine",
+      "label": "caffeine",
+      "icon": "☕",
+      "group": "habits"
+    },
+    {
+      "id": "ngopi-sore",
+      "label": "ngopi sore",
+      "icon": "🍵",
+      "group": "custom"
+    }
+  ],
+  "entries": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "ts": 1794185100000,
+      "mood": 3,
+      "energy": 2,
+      "emotions": [
+        "calm"
+      ],
+      "tags": [
+        "sleep-good",
+        "caffeine"
+      ],
+      "note": ""
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "ts": 1794233400000,
+      "mood": 4,
+      "energy": 1,
+      "emotions": [
+        "content",
+        "grateful"
+      ],
+      "tags": [
+        "friends"
+      ],
+      "note": "Makan malam sama teman lama."
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "ts": 1794272700000,
+      "mood": 2,
+      "energy": 1,
+      "emotions": [
+        "tired",
+        "down"
+      ],
+      "tags": [
+        "sleep-bad",
+        "work"
+      ],
+      "note": "Kurang tidur."
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000004",
+      "ts": 1794375000000,
+      "mood": 2,
+      "energy": null,
+      "emotions": [
+        "stressed"
+      ],
+      "tags": [
+        "work",
+        "caffeine"
+      ],
+      "note": ""
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000005",
+      "ts": 1794409200000,
+      "mood": 3,
+      "energy": 2,
+      "emotions": [],
+      "tags": [
+        "ngopi-sore"
+      ],
+      "note": "Agak lega."
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000006",
+      "ts": 1794449700000,
+      "mood": 4,
+      "energy": 3,
+      "emotions": [
+        "motivated",
+        "confident"
+      ],
+      "tags": [
+        "sleep-good",
+        "exercise"
+      ],
+      "note": "Lari pagi 5 km."
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000007",
+      "ts": 1794573600000,
+      "mood": 5,
+      "energy": 3,
+      "emotions": [
+        "joyful",
+        "excited"
+      ],
+      "tags": [
+        "friends",
+        "exercise"
+      ],
+      "note": ""
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000008",
+      "ts": 1794625200000,
+      "mood": 4,
+      "energy": 2,
+      "emotions": [
+        "relaxed"
+      ],
+      "tags": [
+        "ngopi-sore"
+      ],
+      "note": "Akhir pekan, \"santai\" total, tanpa laptop."
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000009",
+      "ts": 1794748800000,
+      "mood": 3,
+      "energy": 2,
+      "emotions": [
+        "calm"
+      ],
+      "tags": [],
+      "note": ""
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000010",
+      "ts": 1794792600000,
+      "mood": 1,
+      "energy": 1,
+      "emotions": [
+        "hopeless",
+        "drained"
+      ],
+      "tags": [
+        "sleep-bad",
+        "work"
+      ],
+      "note": "Hari yang berat\nbanyak tenggat."
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000011",
+      "ts": 1794913200000,
+      "mood": 2,
+      "energy": 1,
+      "emotions": [
+        "lonely"
+      ],
+      "tags": [
+        "work"
+      ],
+      "note": ""
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000012",
+      "ts": 1794982800000,
+      "mood": 3,
+      "energy": null,
+      "emotions": [
+        "restless"
+      ],
+      "tags": [
+        "caffeine"
+      ],
+      "note": ""
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000013",
+      "ts": 1795099500000,
+      "mood": 4,
+      "energy": 2,
+      "emotions": [
+        "grateful",
+        "content"
+      ],
+      "tags": [
+        "sleep-good",
+        "friends"
+      ],
+      "note": ""
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000014",
+      "ts": 1795133400000,
+      "mood": 5,
+      "energy": 3,
+      "emotions": [
+        "energized",
+        "proud"
+      ],
+      "tags": [
+        "exercise",
+        "sleep-good"
+      ],
+      "note": "Target mingguan tercapai."
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "live": {
+    "user_id": "288a8414-42a8-4693-bf33-0781d5a1d160",
+    "id": "388d682e-3d3f-4068-932a-5db2ee4facef",
+    "ts": "2026-12-02T15:23:32.999+00:00",
+    "mood": 3,
+    "energy": 2,
+    "emotions": [
+      "calm",
+      "hopeful"
+    ],
+    "tags": [
+      "work"
+    ],
+    "note": "A quiet morning",
+    "client_updated_at": "2026-12-02T15:23:32.999+00:00",
+    "deleted_at": null,
+    "created_at": "2026-12-02T16:23:33.027336+00:00",
+    "updated_at": "2026-12-02T16:23:33.02737+00:00"
+  },
+  "tombstone": {
+    "user_id": "288a8414-42a8-4693-bf33-0781d5a1d160",
+    "id": "2f3348be-ce29-4829-8bbf-4c1f8ad4f3e2",
+    "ts": null,
+    "mood": null,
+    "energy": null,
+    "emotions": [],
+    "tags": [],
+    "note": "",
+    "client_updated_at": "2026-12-02T14:23:14.533+00:00",
+    "deleted_at": "2026-12-02T14:23:14.533+00:00",
+    "created_at": "2026-12-02T16:23:33.070124+00:00",
+    "updated_at": "2026-12-02T16:23:33.070163+00:00"
+  }
+}
