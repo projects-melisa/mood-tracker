@@ -50,6 +50,10 @@ export async function launchChrome({ headless = true } = {}) {
     pages: new Set(), conn, version: version.product, userAgent: version.userAgent, userDataDir, chromeLog: () => log,
     /** A new isolated "device": its own cookies, localStorage, IndexedDB, caches and service workers. */
     async newContext(opts = {}) {
+      // Chrome refuses Web Push in an isolated (incognito-like) context: pushManager.subscribe fails with "permission denied" even
+      // when Notification.permission is "granted". `defaultContext: true` uses the browser's own profile instead; its site data
+      // for the origin is cleared again when the page is closed.
+      if (opts.defaultContext) return openPage(browser, undefined, opts);
       const { browserContextId } = await conn.send("Target.createBrowserContext", { disposeOnDetach: false });
       return openPage(browser, browserContextId, opts);
     },
@@ -154,7 +158,7 @@ const PAGE_HELPERS = String.raw`(() => {
 const KEYS = { Enter: { code: "Enter", vk: 13, text: "\r" }, Tab: { code: "Tab", vk: 9 }, Escape: { code: "Escape", vk: 27 }, ArrowDown: { code: "ArrowDown", vk: 40 },
   ArrowUp: { code: "ArrowUp", vk: 38 }, ArrowRight: { code: "ArrowRight", vk: 39 }, ArrowLeft: { code: "ArrowLeft", vk: 37 }, " ": { code: "Space", vk: 32, text: " " } };
 
-async function openPage(browser, browserContextId, { origin, grant = [], url = "about:blank", onConsole } = {}) {
+async function openPage(browser, browserContextId, { origin, grant = [], url = "about:blank", onConsole, defaultContext = false } = {}) {
   const { conn } = browser;
   if (origin && grant.length) await conn.send("Browser.grantPermissions", { origin, permissions: grant, browserContextId });
   const { targetId } = await conn.send("Target.createTarget", { url: "about:blank", browserContextId });
@@ -164,7 +168,14 @@ async function openPage(browser, browserContextId, { origin, grant = [], url = "
   const page = {
     targetId, browserContextId, sessionId, send,
     requests: [], consoleErrors: [], cspViolations: [], pageErrors: [], otpMocked: 0, downloads: [],
-    async close() { browser.pages.delete(page); await conn.send("Target.closeTarget", { targetId }).catch(() => undefined); await conn.send("Target.disposeBrowserContext", { browserContextId }).catch(() => undefined); },
+    async close() {
+      browser.pages.delete(page);
+      await conn.send("Target.closeTarget", { targetId }).catch(() => undefined);
+      if (defaultContext) {
+        if (origin) await conn.send("Storage.clearDataForOrigin", { origin, storageTypes: "all" }).catch(() => undefined);
+        await conn.send("Browser.resetPermissions", {}).catch(() => undefined);
+      } else await conn.send("Target.disposeBrowserContext", { browserContextId }).catch(() => undefined);
+    },
   };
 
   browser.pages.add(page);

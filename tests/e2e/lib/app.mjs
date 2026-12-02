@@ -100,8 +100,8 @@ export async function agreeToSync(page) {
 }
 
 /** A new simulated device. `how`: "code" types the 8-digit code on the form, "link" opens the token_hash link. Returns after the account is signed in. */
-export async function signInOnNewDevice(ctx, { email = randomEmail(), how = "code", grant = [], seedLocal = 0, notePrefix = "e2e" } = {}) {
-  const page = await ctx.browser.newContext({ origin: ctx.origin, grant });
+export async function signInOnNewDevice(ctx, { email = randomEmail(), how = "code", grant = [], seedLocal = 0, notePrefix = "e2e", defaultContext = false } = {}) {
+  const page = await ctx.browser.newContext({ origin: ctx.origin, grant, defaultContext });
   await page.mockOtpRequests();
   await openApp(page, ctx.origin);
   for (let i = 1; i <= seedLocal; i++) await checkIn(page, { mood: "okay", note: `${notePrefix}-local-${i}` });
@@ -117,8 +117,8 @@ export async function signInOnNewDevice(ctx, { email = randomEmail(), how = "cod
 }
 
 /** A signed-in device with consent given and, when `seedLocal` check-ins were made before signing in, those uploaded. Returns once the server has them. */
-export async function setUpAccount(ctx, { seedLocal = 0, how = "link", grant = [], notePrefix = "e2e", email } = {}) {
-  const dev = await signInOnNewDevice(ctx, { how, grant, seedLocal, notePrefix, email });
+export async function setUpAccount(ctx, { seedLocal = 0, how = "link", grant = [], notePrefix = "e2e", email, defaultContext = false } = {}) {
+  const dev = await signInOnNewDevice(ctx, { how, grant, seedLocal, notePrefix, email, defaultContext });
   await agreeToSync(dev.page);
   if (seedLocal > 0) {
     await dev.page.waitForRole("dialog", new RegExp(`^Upload ${seedLocal} check-ins? from this device`));
