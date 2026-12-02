@@ -1,0 +1,248 @@
+import { act, renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getMeta, newId, putLocal, setMeta, wipeLocal, type EntryInput } from "../../../src/lib/db";
+import { createFakeServer, createFakeSupabase, type FakeServer, type FakeSupabase } from "./fakes";
+
+const h = vi.hoisted(() => ({ allowed: true, sb: null as unknown }));
+vi.mock("../../../src/lib/auth", () => ({ syncAllowed: () => h.allowed }));
+vi.mock("../../../src/lib/supabase", () => ({ getSupabase: () => (h.sb as { client: unknown } | null)?.client ?? null, isServerConfigured: true }));
+
+import { requestSync, setSyncPaused, startSync, syncNow, useSyncStatus } from "../../../src/lib/sync";
+
+let server: FakeServer;
+let sb: FakeSupabase;
+const input = (over: Partial<EntryInput> = {}): EntryInput => ({ ts: Date.UTC(2026, 10, 20, 3), mood: 4, energy: 2, emotions: [], tags: [], note: "", ...over });
+const online = (value: boolean) => vi.spyOn(navigator, "onLine", "get").mockReturnValue(value);
+/** Everything the real timers need for IndexedDB stays real; only the app's timers are faked. */
+const fakeTimers = () => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+
+beforeEach(async () => {
+  h.allowed = true;
+  server = createFakeServer();
+  server.seedSettings({ lang: "en", tz: "UTC", reminder_times: ["20:00"], skip_if_logged: true, tags: [], client_updated_at: "2026-01-01T00:00:00.000Z" });
+  sb = createFakeSupabase(server);
+  h.sb = sb;
+  await wipeLocal();
+  await setMeta("ownerId", "user-1");
+  await setMeta("paused", false);
+});
+const stops: (() => void)[] = [];
+const started = (stop: () => void) => { stops.push(stop); return stop; };
+afterEach(async () => {
+  // The service keeps module-level state (in-flight run, timers, backoff): leave it idle for the next test.
+  stops.splice(0).forEach((stop) => stop());
+  h.allowed = false;
+  await syncNow();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  Reflect.deleteProperty(navigator, "locks");
+});
+const rpcCount = () => sb.calls.rpc.filter((c) => c.fn === "sync_entries").length;
+
+describe("syncNow gating", () => {
+  it("makes no request at all and reports disabled while sync is not allowed, but still counts what is waiting", async () => {
+    h.allowed = false;
+    await putLocal(input()); await putLocal(input({ ts: Date.UTC(2026, 10, 21) }));
+    const status = await syncNow();
+    expect(status).toEqual({ state: "disabled", pending: 2, lastSyncedAt: null, errorCode: null });
+    expect(sb.calls.rest).toEqual([]);
+  });
+
+  it("is disabled in local-only mode (no client)", async () => {
+    h.sb = null;
+    expect((await syncNow()).state).toBe("disabled");
+  });
+
+  it("reports offline and sends nothing when the browser says it is offline", async () => {
+    online(false);
+    await putLocal(input());
+    expect(await syncNow()).toMatchObject({ state: "offline", pending: 1, errorCode: null });
+    expect(sb.calls.rest).toEqual([]);
+  });
+
+  it("syncs when allowed: pushes through the rpc, pulls, and reports idle", async () => {
+    await putLocal(input({ note: "hi" }));
+    const status = await syncNow();
+    expect(status).toMatchObject({ state: "idle", pending: 0, errorCode: null });
+    expect(status.lastSyncedAt).toBeGreaterThan(0);
+    expect(sb.calls.rpc.map((c) => c.fn)).toEqual(["sync_entries"]);
+    expect(server.live()).toHaveLength(1);
+  });
+
+  it("selects only the columns it needs", async () => {
+    server.edit(newId(), { note: "x" }, Date.now());
+    await syncNow();
+    expect(sb.calls.rest).toContain("select:entries");
+    expect(sb.calls.rest).toContain("select:user_settings");
+  });
+});
+
+describe("single flight", () => {
+  it("callers that arrive while a sync runs share it", async () => {
+    await putLocal(input());
+    const [a, b] = await Promise.all([syncNow(), syncNow()]);
+    expect(a).toBe(b);
+    expect(sb.calls.rpc).toHaveLength(1);
+  });
+
+  it("runs inside the cross-tab lock when the browser has one", async () => {
+    const request = vi.fn(async (_name: string, cb: () => Promise<unknown>) => cb());
+    Object.defineProperty(navigator, "locks", { value: { request }, configurable: true });
+    await syncNow();
+    expect(request).toHaveBeenCalledWith("rasa-sync", expect.any(Function));
+  });
+});
+
+describe("status hook", () => {
+  it("re-renders with the new status after a sync", async () => {
+    const { result } = renderHook(() => useSyncStatus());
+    await putLocal(input());
+    await act(async () => { await syncNow(); });
+    expect(result.current).toMatchObject({ state: "idle", pending: 0 });
+  });
+});
+
+describe("retry with backoff", () => {
+  async function failingWith(status: number) {
+    server.state.failure = { status };
+    await putLocal(input());
+    fakeTimers();
+  }
+
+  it("5 s, 30 s, 2 min, then 5 min while the server keeps failing; success resets it", async () => {
+    server.state.failure = { status: 500 };
+    await putLocal(input());
+    fakeTimers();
+    const pushes = rpcCount;
+    await syncNow();
+    expect(pushes()).toBe(1);
+    for (const [wait, expected] of [[5_000, 2], [30_000, 3], [120_000, 4], [300_000, 5], [300_000, 6]] as const) {
+      await vi.advanceTimersByTimeAsync(wait - 1);
+      expect(pushes()).toBe(expected - 1);
+      await vi.advanceTimersByTimeAsync(1);
+      await vi.waitFor(() => expect(pushes()).toBe(expected));
+    }
+    server.state.failure = null;
+    await vi.advanceTimersByTimeAsync(300_000);
+    await vi.waitFor(() => expect(rpcCount()).toBeGreaterThan(5));
+    const before = pushes();
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(pushes()).toBe(before); // idle again: no more retries
+  });
+
+  it.each([["401", 401, "auth_expired"], ["403", 403, "consent_required"]])("%s does not retry: it needs the user", async (_n, status, code) => {
+    await failingWith(status);
+    const result = await syncNow();
+    expect(result.errorCode).toBe(code);
+    const before = rpcCount();
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(rpcCount()).toBe(before);
+  });
+
+  it("a 401 refreshes the session once and repeats the call before giving up", async () => {
+    server.state.failure = { status: 401 };
+    await putLocal(input());
+    const result = await syncNow();
+    expect(sb.client.auth.refreshSession).toHaveBeenCalledTimes(1);
+    expect(rpcCount()).toBe(2);
+    expect(result.errorCode).toBe("auth_expired");
+  });
+});
+
+describe("requestSync", () => {
+  it("waits 2 s and then runs once, however many writes asked for it", async () => {
+    await putLocal(input());
+    fakeTimers();
+    requestSync(); requestSync();
+    await vi.advanceTimersByTimeAsync(1000);
+    requestSync();
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(sb.calls.rpc).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(1);
+    await vi.waitFor(() => expect(sb.calls.rpc).toHaveLength(1));
+  });
+});
+
+describe("startSync", () => {
+  const visible = (state: "visible" | "hidden") => vi.spyOn(document, "visibilityState", "get").mockReturnValue(state);
+  const rpcs = rpcCount;
+
+  it("syncs at start, when the browser comes back online, when the tab becomes visible, and every 5 minutes while visible", async () => {
+    fakeTimers();
+    visible("visible");
+    await putLocal(input());
+    started(startSync());
+    await vi.waitFor(() => expect(rpcs()).toBe(1)); // the start sync
+
+    // Each trigger gets a fresh entry to send, and the previous run is allowed to finish first.
+    const triggers: [string, () => void | Promise<unknown>][] = [
+      ["online", () => dispatchEvent(new Event("online"))],
+      ["visibilitychange", () => document.dispatchEvent(new Event("visibilitychange"))],
+      ["the 5-minute interval", () => vi.advanceTimersByTimeAsync(5 * 60_000)],
+    ];
+    for (const [i, [name, trigger]] of triggers.entries()) {
+      await syncNow();
+      await putLocal(input({ ts: Date.UTC(2026, 10, 22 + i) }));
+      const before = rpcs();
+      await trigger();
+      await vi.waitFor(() => expect(rpcs(), name).toBeGreaterThan(before));
+    }
+  });
+
+  it("does not poll while the tab is hidden", async () => {
+    fakeTimers();
+    visible("hidden");
+    const stop = started(startSync());
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.waitFor(() => expect(sb.calls.rest.length).toBeGreaterThan(0)); // the start sync
+    await putLocal(input());
+    const before = rpcs();
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(rpcs()).toBe(before);
+    stop();
+  });
+
+  it("stop() removes every listener and timer", async () => {
+    fakeTimers();
+    visible("visible");
+    const stop = started(startSync());
+    await vi.advanceTimersByTimeAsync(0);
+    await syncNow();
+    stop();
+    sb.calls.rest.length = 0;
+    await putLocal(input());
+    dispatchEvent(new Event("online"));
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(sb.calls.rest).toEqual([]);
+  });
+
+  it("keeps the pending count current as entries change, even while sync is disabled", async () => {
+    h.allowed = false;
+    const { result } = renderHook(() => useSyncStatus());
+    const stop = started(startSync());
+    await act(async () => { await putLocal(input()); });
+    await vi.waitFor(() => expect(result.current.pending).toBe(1));
+    stop();
+  });
+});
+
+describe("setSyncPaused (PR-28)", () => {
+  it("stores the flag, announces it, and shows disabled while paused", async () => {
+    const seen = vi.fn();
+    addEventListener("rasa:sync-paused", seen);
+    await setSyncPaused(true);
+    removeEventListener("rasa:sync-paused", seen);
+    expect(await getMeta("paused")).toBe(true);
+    expect(seen).toHaveBeenCalledTimes(1);
+    expect((seen.mock.calls[0][0] as CustomEvent).detail).toBe(true);
+    h.allowed = false; // what auth.syncAllowed() reports once the flag is set
+    expect((await syncNow()).state).toBe("disabled");
+  });
+
+  it("resuming starts a sync", async () => {
+    await putLocal(input());
+    await setSyncPaused(false);
+    await vi.waitFor(() => expect(sb.calls.rpc.map((c) => c.fn)).toContain("sync_entries"));
+  });
+});
