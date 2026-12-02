@@ -73,6 +73,8 @@ describe("round 1 wording (D17, D19)", () => {
   it("the data-on-this-device dialogs say activities and reminder times are not carried across accounts", () => {
     expect(STRINGS.en.uploadBody).toMatch(/activities and reminder times/);
     expect(STRINGS.en.foreignBody).toMatch(/activities and reminder times are not carried over/);
+    expect(STRINGS.en.discardBody).toMatch(/activities and reminder times are removed too/); // mirrors uploadBody
+    expect(STRINGS.id.discardBody).toMatch(/aktivitas dan jam pengingat di perangkat ini ikut dibuang/i);
     expect(STRINGS.id.uploadBody).toMatch(/aktivitas dan jam pengingat/);
     expect(STRINGS.id.foreignBody).toMatch(/aktivitas serta jam pengingat akun itu tidak ikut terbawa/);
     for (const s of [STRINGS.en, STRINGS.id]) expect(Object.values(s).filter((v): v is string => typeof v === "string").join(" ")).not.toMatch(/on all your accounts|di semua akun/i);

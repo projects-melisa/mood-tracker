@@ -57,8 +57,9 @@ function SignedIn() {
     setSyncError(null);
     void action().catch(() => setSyncError(genericMessage(t)));
   };
-  // Without consent, nothing was ever uploaded, so every check-in on the device counts as "not saved".
-  const unsaved = given ? sync.pending : entries.length;
+  // The sync queue only counts what is waiting to go up. Without consent, or while the device-data question is open,
+  // nothing has been queued and nothing is on the server, so every check-in on the device counts as "not saved".
+  const unsaved = given && !hasLocalQuestion ? sync.pending : entries.length;
 
   useEffect(() => {
     if (auth.localDecision !== "pending") return;

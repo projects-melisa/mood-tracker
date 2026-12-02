@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { at, entry } from "../helpers";
 import { fake, fn } from "./fakeLib";
 import { renderWithStore, t } from "./render";
 
@@ -172,6 +173,35 @@ describe("Account card: sign out (PR-24)", () => {
 
     await user.click(within(warn).getByRole("button", { name: t.signOutAnyway }));
     expect(fn.signOut).toHaveBeenLastCalledWith({ wipeDevice: true, discardPending: true });
+  });
+
+  // While the upload question is open the engine has queued nothing (pending is 0), yet nothing is on the server either:
+  // the warning must count what is on the device, not the empty queue.
+  describe.each([["pending"], ["foreign"]] as const)("sign-out warning while the device-data question is %s", (decision) => {
+    it.each([["en", "3 check-ins"], ["id", "3 check-in"]] as const)("counts the device's entries in %s even though the sync queue is empty", async (lang, count) => {
+      const user = userEvent.setup();
+      fake.prefs.set((p) => ({ ...p, lang }));
+      fake.signIn({ localDecision: decision });
+      fake.setEntries([1, 2, 3].map((i) => entry(at(`2026-11-2${i}T10:00`))));
+      fake.sync.set({ state: "disabled", pending: 0, lastSyncedAt: null, errorCode: null, paused: false });
+      fn.signOut.mockRejectedValueOnce(new AccountError("pending_changes"));
+      const s = stringsFor(lang, "account");
+      renderWithStore(<Account />);
+      await user.click(screen.getByRole("button", { name: s.signOut }));
+      await user.click(within(await screen.findByRole("dialog", { name: s.signOutTitle })).getByRole("button", { name: s.signOut }));
+      const warn = await screen.findByRole("alertdialog", { name: s.pendingTitle });
+      expect(warn).toHaveTextContent(tpl(s.pendingBody, { count }));
+    });
+  });
+
+  it("with consent given and nothing waiting, the count comes from the sync queue, not from all entries", async () => {
+    const user = userEvent.setup();
+    fake.setEntries([1, 2, 3].map((i) => entry(at(`2026-11-2${i}T10:00`))));
+    fake.sync.set({ state: "idle", pending: 1, lastSyncedAt: null, errorCode: null, paused: false });
+    fn.signOut.mockRejectedValueOnce(new AccountError("pending_changes"));
+    renderWithStore(<Account />);
+    await user.click(within(await open()).getByRole("button", { name: t.signOut }));
+    expect(await screen.findByRole("alertdialog", { name: t.pendingTitle })).toHaveTextContent(tpl(t.pendingBody, { count: "1 check-in" }));
   });
 
   it("Cancel leaves everything as it was", async () => {
