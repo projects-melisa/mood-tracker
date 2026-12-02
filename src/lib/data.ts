@@ -198,6 +198,17 @@ const text = (x: unknown): string | undefined => (typeof x === "string" ? x : un
 
 type ServerExport = Pick<ExportV2, "settings" | "consents" | "pushDevices"> & { entries: ExportV2["entries"] };
 
+/** The person's own consent rows, withdrawn ones included (the server keeps them as proof, and the person may see them). */
+async function readConsents(client: NonNullable<ReturnType<typeof getSupabase>>): Promise<ExportV2["consents"]> {
+  return rowsOf(await ok(client.from("consents").select("consent_version,notice_version,locale,granted_at,withdrawn_at").order("id", { ascending: true }))).map((c) => ({
+    consentVersion: Number(c.consent_version),
+    noticeVersion: String(c.notice_version),
+    locale: c.locale === "en" ? ("en" as const) : ("id" as const),
+    grantedAt: String(c.granted_at),
+    withdrawnAt: text(c.withdrawn_at) ?? null,
+  }));
+}
+
 async function readServer(): Promise<ServerExport> {
   const client = getSupabase();
   if (!client) throw new Error("no server");
@@ -214,21 +225,16 @@ async function readServer(): Promise<ServerExport> {
   }
 
   const prefs = getPrefs();
-  const s = (await ok(client.from("user_settings").select("lang,reminder_times,skip_if_logged,tags").maybeSingle())) as Record<string, unknown> | null;
+  const s = (await ok(client.from("user_settings").select("lang,tz,reminder_times,skip_if_logged,tags").maybeSingle())) as Record<string, unknown> | null;
   const settings: ExportV2["settings"] = {
     lang: s?.lang === "en" || s?.lang === "id" ? s.lang : prefs.lang,
+    ...(typeof s?.tz === "string" ? { tz: s.tz } : {}),
     tags: s ? sanitizeTags(s.tags) : prefs.tags,
     reminderTimes: sanitizeTimes(s?.reminder_times) ?? prefs.reminderTimes,
     skipIfLogged: typeof s?.skip_if_logged === "boolean" ? s.skip_if_logged : prefs.skipIfLogged,
   };
 
-  const consents = rowsOf(await ok(client.from("consents").select("consent_version,notice_version,locale,granted_at,withdrawn_at").order("id", { ascending: true }))).map((c) => ({
-    consentVersion: Number(c.consent_version),
-    noticeVersion: String(c.notice_version),
-    locale: c.locale === "en" ? ("en" as const) : ("id" as const),
-    grantedAt: String(c.granted_at),
-    withdrawnAt: text(c.withdrawn_at) ?? null,
-  }));
+  const consents = await readConsents(client);
   const pushDevices = rowsOf(await ok(client.from("push_subscriptions").select("id,created_at,last_success_at"))).map((d) => ({
     id: String(d.id),
     createdAt: String(d.created_at),
@@ -255,14 +261,30 @@ async function withPendingLocal(serverEntries: ExportV2["entries"]): Promise<Exp
 }
 
 export async function exportJson(): Promise<ExportV2> {
-  const base = { app: "rasa" as const, version: 2 as const, exportedAt: toIso(Date.now()) };
+  const auth = getAuthState();
+  // Data left on this device by another account is not this account's: that export carries nothing about the signed-in person.
+  const signedIn = auth.status === "signed-in" && auth.localDecision !== "foreign";
+  const base = { app: "rasa" as const, version: 2 as const, exportedAt: toIso(Date.now()), ...(signedIn ? { account: { email: auth.email ?? null } } : {}) };
+  const online = typeof navigator === "undefined" || navigator.onLine !== false;
   const fromDevice = async (): Promise<ExportV2> => {
     const { lang, tags, reminderTimes, skipIfLogged } = getPrefs();
-    return { ...base, source: "device", settings: { lang, tags, reminderTimes, skipIfLogged }, entries: await listEntries(), consents: [], pushDevices: [] };
+    // Signed in without an active consent (or before the device question is answered) the server still holds the person's consent
+    // rows, and the export is where they can see them. Never at the cost of the export: no network or an error only leaves a marker.
+    let consents: ExportV2["consents"] = [];
+    let unavailable = false;
+    if (signedIn) {
+      try {
+        const client = getSupabase();
+        if (!client || !online) throw new Error("no server");
+        consents = await readConsents(client);
+      } catch {
+        unavailable = true;
+      }
+    }
+    return { ...base, source: "device", settings: { lang, tags, reminderTimes, skipIfLogged }, entries: await listEntries(), consents, ...(unavailable ? { consentsUnavailable: true as const } : {}), pushDevices: [] };
   };
 
-  const online = typeof navigator === "undefined" || navigator.onLine !== false;
-  if (!online || !syncAllowed() || getAuthState().localDecision !== "none" || !getSupabase()) return fromDevice();
+  if (!online || !syncAllowed() || auth.localDecision !== "none" || !getSupabase()) return fromDevice();
   try {
     await syncNow();
     const server = await readServer();
