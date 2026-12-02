@@ -89,54 +89,60 @@ export default function Insights() {
         <div><dt>{capitalize(t.streak)}</dt><dd>{s.streak}</dd></div>
       </dl>
 
-      <section className="card">
-        <h2>{t.trend}</h2>
-        <TrendChart points={tr} t={t} />
-      </section>
-
-      <section className="card">
-        <h2>{t.byWeekday}</h2>
-        <div className="bars" role="list">
-          {weekOrder.map((d) => {
-            const w = wd[d];
-            const label = new Date(2024, 0, 7 + d).toLocaleDateString(LOCALE, { weekday: "short" });
-            return (
-              <div key={d} className="bar-col" role="listitem" aria-label={tpl(t.weekdayBar, { day: label, avg: fmt(w.avg), count: countCheckins(t, w.n) })} title={`${label}: ${fmt(w.avg)} (${w.n})`}>
-                <div className="bar-track" aria-hidden="true"><div className="bar" style={{ height: w.n ? `${((w.avg - 1) / 4) * 100}%` : 0, background: w.n ? moodOf(w.avg).color : undefined, ["--c" as string]: w.n ? moodOf(w.avg).color : undefined, ...(w.n ? {} : { border: 0 }) }} /></div>
-                <span className="bar-label" aria-hidden="true">{label}</span>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      <section className="card">
-        <h2>{t.lifts}</h2>
-        {lifts.length === 0 ? <p className="muted">{t.minData}</p> : (
-          <ul className="impact">{lifts.map((x) => <li key={x.tag}><span>{tagName(x.tag)}</span><span className="up">+{x.delta.toFixed(1)}</span></li>)}</ul>
-        )}
-        <h2 className="mt">{t.drags}</h2>
-        {drags.length === 0 ? <p className="muted">{t.minData}</p> : (
-          <ul className="impact">{drags.map((x) => <li key={x.tag}><span>{tagName(x.tag)}</span><span className="down">{x.delta.toFixed(1)}</span></li>)}</ul>
-        )}
-        <p className="hint">{t.correlationNote}</p>
-      </section>
-
-      {qTotal > 0 && (
+      {/* Two stacks, so that from 768px CSS can show them side by side and a tall card (an opened value table) lengthens only its own stack.
+          Below that the wrappers draw nothing and the cards read top to bottom in the same order as ever. */}
+      <div className="col">
         <section className="card">
-          <h2>{t.quadrants}</h2>
-          <div className="quad">
-            {(["red", "yellow", "blue", "green"] as Quadrant[]).map((q) => (
-              <div key={q} className={`quad-cell q-${q}`}>
-                <span className="stat-n">{Math.round((emo.quadrants[q] / qTotal) * 100)}%</span>
-                <span>{t.quad[q]}</span>
-              </div>
-            ))}
-          </div>
-          <h2 className="mt">{t.topEmotions}</h2>
-          <div className="chips">{emo.top.map(([w, n]) => <span key={w} className="chip static">{word(w)} <b>{n}</b></span>)}</div>
+          <h2>{t.trend}</h2>
+          <TrendChart points={tr} t={t} />
         </section>
-      )}
+
+        <section className="card">
+          <h2>{t.byWeekday}</h2>
+          <div className="bars" role="list">
+            {weekOrder.map((d) => {
+              const w = wd[d];
+              const label = new Date(2024, 0, 7 + d).toLocaleDateString(LOCALE, { weekday: "short" });
+              return (
+                <div key={d} className="bar-col" role="listitem" aria-label={tpl(t.weekdayBar, { day: label, avg: fmt(w.avg), count: countCheckins(t, w.n) })} title={`${label}: ${fmt(w.avg)} (${w.n})`}>
+                  <div className="bar-track" aria-hidden="true"><div className="bar" style={{ height: w.n ? `${((w.avg - 1) / 4) * 100}%` : 0, background: w.n ? moodOf(w.avg).color : undefined, ["--c" as string]: w.n ? moodOf(w.avg).color : undefined, ...(w.n ? {} : { border: 0 }) }} /></div>
+                  <span className="bar-label" aria-hidden="true">{label}</span>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      </div>
+
+      <div className="col">
+        <section className="card">
+          <h2>{t.lifts}</h2>
+          {lifts.length === 0 ? <p className="muted">{t.minData}</p> : (
+            <ul className="impact">{lifts.map((x) => <li key={x.tag}><span>{tagName(x.tag)}</span><span className="up">+{x.delta.toFixed(1)}</span></li>)}</ul>
+          )}
+          <h2 className="mt">{t.drags}</h2>
+          {drags.length === 0 ? <p className="muted">{t.minData}</p> : (
+            <ul className="impact">{drags.map((x) => <li key={x.tag}><span>{tagName(x.tag)}</span><span className="down">{x.delta.toFixed(1)}</span></li>)}</ul>
+          )}
+          <p className="hint">{t.correlationNote}</p>
+        </section>
+
+        {qTotal > 0 && (
+          <section className="card">
+            <h2>{t.quadrants}</h2>
+            <div className="quad">
+              {(["red", "yellow", "blue", "green"] as Quadrant[]).map((q) => (
+                <div key={q} className={`quad-cell q-${q}`}>
+                  <span className="stat-n">{Math.round((emo.quadrants[q] / qTotal) * 100)}%</span>
+                  <span>{t.quad[q]}</span>
+                </div>
+              ))}
+            </div>
+            <h2 className="mt">{t.topEmotions}</h2>
+            <div className="chips">{emo.top.map(([w, n]) => <span key={w} className="chip static">{word(w)} <b>{n}</b></span>)}</div>
+          </section>
+        )}
+      </div>
     </>
   );
 }

@@ -1,7 +1,9 @@
-// The two screens that gained a wrapper so CSS can lay them out in columns without moving anything in the DOM.
-// Below 1280px the wrappers are display: contents (screenCss.test.ts), so the order asserted here is also what a phone and a screen reader get.
+// The screens that gained a wrapper so CSS can lay them out in columns without moving anything in the DOM.
+// Below the column breakpoint the wrappers are display: contents (screenCss.test.ts), so the order asserted here is also what a phone and a screen reader get.
 import { screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Mood } from "../../../src/moods";
+import Insights from "../../../src/views/Insights";
 import Settings from "../../../src/views/Settings";
 import Summary from "../../../src/views/Summary";
 import { at, entry } from "../helpers";
@@ -37,6 +39,32 @@ describe("Settings columns", () => {
   it("has every card in a column and none loose between the heading and the footnotes", () => {
     const { container } = renderWithStore(<Settings />);
     expect(container.querySelectorAll(":scope > .card, :scope > section")).toHaveLength(0);
+  });
+});
+
+describe("Insights columns", () => {
+  const week = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].map((d) => entry(at("2026-11-20T09:00") + d * 86_400_000, { mood: ((d % 5) + 1) as Mood, tags: d % 2 ? ["work"] : ["sport"], emotions: ["calm"] }));
+
+  it("keeps the heading and the three numbers loose, then two column wrappers, in the order the cards were always read", () => {
+    fake.setEntries(week);
+    const { container } = renderWithStore(<Insights />);
+    const parts = [...container.children].map((el) => el.className.split(" ")[0] || el.tagName.toLowerCase());
+    expect(parts).toEqual(["head", "card", "col", "col"]);
+    const heads = [...container.querySelectorAll(":scope > .col")].map((c) => [...c.querySelectorAll("h2")].map((h) => h.textContent));
+    // One DOM order at every width: the same sequence a phone shows. Trend and weekday on the left, associations and emotions on the right.
+    expect(heads).toEqual([[t.trend, t.byWeekday], [t.lifts, t.drags, t.quadrants, t.topEmotions]]);
+  });
+
+  it("has no card outside a column apart from the three numbers", () => {
+    fake.setEntries(week);
+    const { container } = renderWithStore(<Insights />);
+    expect([...container.querySelectorAll(":scope > .card")].map((c) => c.className)).toEqual(["card stat-strip"]);
+  });
+
+  it("leaves the empty state as the heading and one message card, with no wrapper", () => {
+    fake.setEntries([]);
+    const { container } = renderWithStore(<Insights />);
+    expect([...container.children].map((el) => el.className.split(" ")[0])).toEqual(["head", "card"]);
   });
 });
 

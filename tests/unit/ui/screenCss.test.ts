@@ -114,6 +114,21 @@ describe("Insights", () => {
   });
 });
 
+describe("Insights columns are two stacks, not rows", () => {
+  it("turns each wrapper into a flex column from 768px, so a tall card in one stack never opens a gap in the other", () => {
+    const col = rule(tablet.body, 'main[data-screen="insights"] > .col')!;
+    expect(col).toMatch(/display:\s*flex/);
+    expect(col).toMatch(/flex-direction:\s*column/);
+    expect(col).toMatch(/min-width:\s*0/);
+    expect(col).toMatch(/gap:\s*14px/);
+  });
+
+  it("keeps the wrapper rule out of phones and print: below 768px a column is still display: contents", () => {
+    expect(plain).not.toMatch(/insights[^{]*\.col/);
+    expect(rule(plain, ".col, .summary-layout")?.replace(/\s+/g, "")).toBe("display:contents;");
+  });
+});
+
 describe("Settings", () => {
   it("is two equal columns from 1280, each column a stack of cards", () => {
     expect(rule(wide.body, 'main[data-screen="settings"]')).toMatch(/grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);

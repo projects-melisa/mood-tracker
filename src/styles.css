@@ -433,11 +433,13 @@ html:has(.install-sheet) { scroll-padding-bottom: calc(env(safe-area-inset-botto
   /* The column is wider than a phone's, so the calendar days are taller too. */
   .cal-day { min-height: 56px; }
 
-  /* Insights: the cards are small and independent, so two columns from here. Each card keeps its own height (an opened value table lengthens
-     only the trend card), and the heading and the three numbers span both. */
+  /* Insights: the cards are small and independent, so two columns from here. Each stack keeps its own height (an opened value table lengthens
+     only the left one), and the heading and the three numbers span both. */
   main[data-screen="insights"] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; row-gap: 14px; align-content: start; }
   main[data-screen="insights"] > .head, main[data-screen="insights"] > .stat-strip { grid-column: 1 / -1; }
   main[data-screen="insights"] > .card { align-self: start; }
+  /* Two stacks rather than rows: a row takes the height of its taller card and leaves a gap under the other. The wrappers are display: contents below this width. */
+  main[data-screen="insights"] > .col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
   main[data-screen="insights"] > .card:nth-child(2):last-child { grid-column: 1 / -1; }
 
   /* Consent replaces the screen: one card with the five facts as label and text side by side, instead of stacked. */
