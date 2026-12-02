@@ -112,6 +112,19 @@ describe("nothing sticks over the content, so a focused control stays visible (2
   });
 });
 
+describe("a focused control is not hidden under the install sheet below 1024px (2.4.11)", () => {
+  it("adds room at the bottom while the sheet is up: tab bar, the 72px gap and the sheet's height, 272px or more", () => {
+    const r = rule(plain, "html:has(.install-sheet)")!;
+    expect(r, "an unconditional rule, so it covers phones and tablets").toBeDefined();
+    expect(Number(/scroll-padding-bottom:\s*calc\(env\(safe-area-inset-bottom\) \+ (\d+)px\)/.exec(r)![1])).toBeGreaterThanOrEqual(272);
+  });
+
+  it("is written before the desktop block, so the desktop value (no tab bar) still wins from 1024px", () => {
+    expect(css.indexOf("html:has(.install-sheet)")).toBeLessThan(css.indexOf("@media screen and (min-width: 1024px)"));
+    expect(rule(desktop.body, "html:has(.install-sheet)")).toMatch(/scroll-padding-bottom:\s*200px/);
+  });
+});
+
 describe("the install sheet on desktop", () => {
   it("is centred on the content column: half the rail to the right of the viewport's middle", () => {
     const r = rule(desktop.body, ".install-sheet")!;

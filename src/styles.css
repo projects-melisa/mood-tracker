@@ -387,6 +387,9 @@ input[type="time"] { width: auto; }
 .install-close { margin-top: -6px; }
 /* While the sheet is up, the end of the page can still scroll clear of it. */
 .app:has(.install-sheet) .page { padding-bottom: calc(env(safe-area-inset-bottom) + 240px); }
+/* Below 1024px the sheet sits 72px above the tab bar and is up to 180px tall, so a focused control stops above all of it (WCAG 2.4.11).
+   From 1024px there is no tab bar and a smaller value replaces this one. */
+html:has(.install-sheet) { scroll-padding-bottom: calc(env(safe-area-inset-bottom) + 272px); }
 @media (max-width: 359px) {
   .install-sheet { grid-template-columns: minmax(0, 1fr) auto; }
   .install-icon { display: none; }
