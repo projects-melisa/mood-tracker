@@ -462,4 +462,20 @@ input[type="time"] { width: auto; }
   .install-sheet { left: calc(50% + var(--rail-w) / 2); bottom: calc(env(safe-area-inset-bottom) + 24px); width: min(560px, calc(100vw - var(--rail-w) - 2 * var(--gutter))); }
   /* A check-in in progress is never covered: while its details are open the sheet steps aside and comes back after saving. */
   .app:has(.checkin .details) .install-sheet { display: none; }
+
+  /* Save stays in reach when the open check-in is taller than the window, so choosing a mood and saving never needs a scroll.
+     Opaque, so the label's contrast does not depend on what scrolls under it. */
+  .checkin .details > .actions { position: sticky; bottom: 0; margin-top: 4px; padding-block: 12px; background: var(--surface); border-top: 1px solid var(--line); }
+  /* The bar carries the card's bottom spacing while a check-in is open, so the card ends where it always did. */
+  .checkin:has(.details) { padding-bottom: 4px; }
+}
+
+/* From 1280px the screens that have two jobs put them side by side. Source order is the visual order (heading, then left, then right),
+   so Tab and the reading order match what is seen. The shell stops growing at 1512px, so a column never gets wider than about 700px. */
+@media screen and (min-width: 1280px) {
+  main[data-screen="today"] { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); column-gap: 24px; row-gap: 14px; align-content: start; }
+  main[data-screen="today"] > .head, main[data-screen="today"] > .support { grid-column: 1 / -1; }
+  main[data-screen="today"] > .card { align-self: start; }
+  /* The page itself is wider only where there are two columns to fill; reading screens (Privacy, Consent) keep their narrow column. */
+  main[data-screen="today"] { max-width: 1280px; }
 }
