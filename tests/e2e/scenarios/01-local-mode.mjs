@@ -8,7 +8,7 @@ export const title = "Local mode without an account: check-in, history, insights
 
 export async function run(s, ctx) {
   const page = await ctx.browser.newContext({ origin: ctx.origin });
-  const dl = downloadDir();
+  const dl = ctx.scratch(downloadDir());
   await page.allowDownloads(dl);
   try {
     await s.step("open the app: greeting, 5 moods, tab bar, no account needed", async () => {

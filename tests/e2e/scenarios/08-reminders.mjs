@@ -1,6 +1,6 @@
 import { eventually, openTab, serverCounts, setUpAccount } from "../lib/app.mjs";
 import { sleep } from "../lib/cdp.mjs";
-import { admin, cronSecret, foreignUserCount, rowsOf } from "../lib/env.mjs";
+import { cronSecret, othersCount, rowsOf } from "../lib/env.mjs";
 
 export const id = "s08-reminders";
 export const title = "Reminders: cron refuses without the secret; a real Web Push subscription in Chrome receives the test push and the cron push";
@@ -96,9 +96,11 @@ export async function run(s, ctx) {
       s.check("the new time is stored on the server with the device's time zone", /\//.test(row.tz) || row.tz === "UTC", row.tz);
       s.check("skip-if-logged is on and this user has no check-in today, so the slot is not skipped", row.skip_if_logged === true);
 
-      const foreign = await foreignUserCount();
-      s.note(`Users in the project that are not @rasa.test before the cron call: ${foreign}.`);
-      if (foreign > 0) throw new Error("refusing to run the cron: the project has real users and a cron run would push to them");
+      // The cron claims the due reminders of EVERY user in the project, so it only runs when this run's user is the only one:
+      // no real account, and no other @rasa.test user (another run, `npm run test:it`), would get a push or lose its reminder_log slot.
+      const others = await othersCount();
+      s.note(`Other users in the project before the cron call: ${others.realUsers} real, ${others.otherTestUsers} other @rasa.test.`);
+      if (others.realUsers > 0 || others.otherTestUsers > 0) throw new Error("refusing to run the cron: the project has other users (real accounts, or @rasa.test users of another run such as test:it); a cron run would push to them and use their reminder slots");
       const before = await page.eval(`(async () => (await (await navigator.serviceWorker.getRegistration()).getNotifications()).filter((n) => n.tag === "checkin").length)()`);
 
       const res = await cron(ctx.origin, `Bearer ${cronSecret()}`);

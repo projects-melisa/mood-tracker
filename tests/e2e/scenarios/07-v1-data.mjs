@@ -10,7 +10,7 @@ const FIXTURE = join(import.meta.dirname, "..", "..", "fixtures", "export-v1.jso
 const DAY = 86_400_000;
 
 export async function run(s, ctx) {
-  const tmp = mkdtempSync(join(tmpdir(), "rasa-e2e-v1-"));
+  const tmp = ctx.scratch(mkdtempSync(join(tmpdir(), "rasa-e2e-v1-")));
   const file = (name, content) => { const p = join(tmp, name); writeFileSync(p, typeof content === "string" ? content : JSON.stringify(content)); return p; };
   const doImport = async (page, path, expectText) => {
     await page.uploadFile("Import JSON", path);

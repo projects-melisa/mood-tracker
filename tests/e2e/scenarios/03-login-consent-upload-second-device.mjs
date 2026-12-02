@@ -35,8 +35,9 @@ export async function run(s, ctx) {
       await a.waitFor(`document.querySelector(".form-error")?.innerText.length > 0`, { message: "an error message" });
       const wrongMsg = await a.eval(`document.querySelector(".form-error").innerText`);
       s.check("a wrong code gets an error in a role=alert", await a.exists("alert", wrongMsg), wrongMsg);
-      // Supabase answers a wrong code with otp_expired ("Token has expired or is invalid"), so the app cannot tell a typo from an expired code.
-      if (/expired/i.test(wrongMsg)) s.bug("QA-01", "low", `A mistyped 8-digit code is reported as "${wrongMsg}". The Auth server uses the same error (otp_expired) for a wrong and an expired code, so src/lib/auth.ts maps both to "expired" and the user is told to ask for a new code instead of re-checking the digits. Suggest one message for both: "That code isn't right or has expired. Check it, or ask for a new one."`);
+      // Supabase answers a wrong code with otp_expired for a typo and for a real expiry; the app must not tell a typo "expired" (QA-01, fixed in integration 921b299).
+      s.check("a mistyped code is not called 'expired' only: the message also says the code may simply be wrong", /isn't right/i.test(wrongMsg), wrongMsg);
+      if (/expired/i.test(wrongMsg) && !/isn't right/i.test(wrongMsg)) s.bug("QA-01", "low", `A mistyped 8-digit code is reported as "${wrongMsg}": the Auth server uses otp_expired for a wrong and an expired code, so the user is told to ask for a new code instead of re-checking the digits.`);
       s.check("the expected 403 of the wrong code is the only console error", a.consoleErrors.length === 1 && /403/.test(a.consoleErrors[0]), a.consoleErrors.join(" | "));
       a.consoleErrors.length = 0;
       await s.shot(a, "01-wrong-code");
@@ -90,7 +91,7 @@ export async function run(s, ctx) {
     await s.step("device B (empty browser profile) signs in with the link token: URL is cleaned, consent already on file, the 3 check-ins arrive, no upload question", async () => {
       const dev = await signInOnNewDevice(ctx, { how: "link", email: s.email, notePrefix: "e2e-b" });
       b = dev.page;
-      s.check("token_hash is removed from the address bar", !(await b.eval("location.href")).includes("token_hash"), await b.eval("location.pathname + location.search"));
+      s.check("token_hash is removed from the address bar", !(await b.eval("location.href")).includes("token_hash")); // never show the address: while the token is still in it, it is a sign-in link
       const hasConsentScreen = await b.hasText("Sync your check-ins?");
       s.check("device B does not ask for consent again (same account, current version)", !hasConsentScreen);
       await eventually(async () => (await liveEntries(b)).length === 3, { message: "3 entries on device B" });

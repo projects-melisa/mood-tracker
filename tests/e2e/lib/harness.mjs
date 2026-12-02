@@ -2,6 +2,10 @@
 // an exception inside `step` is recorded as a failed step and stops the scenario, because what follows would be meaningless.
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { redact, redactJson } from "./redact.mjs";
+
+const MASK_CODE_INPUT = `(() => { if (document.getElementById("e2e-mask")) return; const st = document.createElement("style"); st.id = "e2e-mask";
+  st.textContent = "input[autocomplete=one-time-code], input[type=password] { -webkit-text-security: disc !important; }"; document.head.append(st); })()`;
 
 export class Scenario {
   constructor(id, title, outRoot) {
@@ -14,30 +18,34 @@ export class Scenario {
     const t0 = Date.now();
     try {
       const detail = await fn();
-      this.steps.push({ name, ok: true, ms: Date.now() - t0, detail: detail === undefined ? undefined : String(detail) });
+      this.steps.push({ name, ok: true, ms: Date.now() - t0, detail: detail === undefined ? undefined : redact(detail) });
     } catch (e) {
-      this.steps.push({ name, ok: false, ms: Date.now() - t0, detail: e.message });
-      this.aborted = `step "${name}" failed: ${e.message}`;
+      this.steps.push({ name, ok: false, ms: Date.now() - t0, detail: redact(e.message) });
+      this.aborted = redact(`step "${name}" failed: ${e.message}`);
       try { await this.onFail?.(); } catch { /* evidence is best effort */ }
     }
   }
   /** A soft check inside a step or between steps. */
   check(name, cond, detail) {
-    this.steps.push({ name, ok: Boolean(cond), detail: detail === undefined ? undefined : String(detail), check: true });
+    this.steps.push({ name, ok: Boolean(cond), detail: detail === undefined ? undefined : redact(detail), check: true });
     return Boolean(cond);
   }
-  note(text) { this.notes.push(text); }
-  bug(id, severity, text) { this.bugs.push({ id, severity, text }); }
+  note(text) { this.notes.push(redact(text)); }
+  bug(id, severity, text) { this.bugs.push({ id, severity, text: redact(text) }); }
   file(name) { return join(this.dir, name); }
   async shot(page, name) {
+    // The sign-in code field is shown as dots in every screenshot, so a screenshot taken while a code is typed (or after a failure) does not show it.
+    await page.eval(MASK_CODE_INPUT).catch(() => undefined);
     try { await page.screenshot(this.file(`${name}.png`)); this.evidence.push(`${this.id}/${name}.png`); } catch (e) { this.note(`screenshot ${name} failed: ${e.message}`); }
   }
-  json(name, data) { writeFileSync(this.file(name), JSON.stringify(data, null, 2)); this.evidence.push(`${this.id}/${name}`); }
+  json(name, data) { writeFileSync(this.file(name), redactJson(data)); this.evidence.push(`${this.id}/${name}`); }
+  /** Text evidence (a page dump): redacted before it touches the disk. */
+  text(name, content) { writeFileSync(this.file(name), redact(content)); this.evidence.push(`${this.id}/${name}`); }
   get ok() { return !this.aborted && this.steps.every((s) => s.ok); }
   result() {
     return { id: this.id, title: this.title, ok: this.ok, aborted: this.aborted, ms: Date.now() - this.started, steps: this.steps, notes: this.notes, bugs: this.bugs, evidence: this.evidence };
   }
-  save() { writeFileSync(join(this.dir, "result.json"), JSON.stringify(this.result(), null, 2)); }
+  save() { writeFileSync(join(this.dir, "result.json"), redactJson(this.result())); }
 }
 
 /** Requests that touch user data on the Supabase project, with their paths only (no query values, tokens or bodies). */

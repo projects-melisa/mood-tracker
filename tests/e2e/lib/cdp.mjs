@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { bareUrl } from "./redact.mjs";
 
 const CHROME = process.env.CHROME_PATH ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -27,21 +28,31 @@ class Conn {
   on(fn) { this.listeners.push(fn); }
 }
 
-export async function launchChrome({ headless = true } = {}) {
+// A fresh profile talks to Google in the background (safe browsing, component updates, sync, metrics). None of that is part of
+// what is tested, so it is switched off; E2E_CHROME_BACKGROUND=1 puts the defaults back. Web Push itself (FCM) is not affected.
+const QUIET = ["--disable-background-networking", "--disable-component-update", "--disable-sync", "--metrics-recording-only", "--disable-default-apps", "--no-pings"];
+
+export async function launchChrome({ headless = true, quiet = process.env.E2E_CHROME_BACKGROUND !== "1" } = {}) {
   const userDataDir = mkdtempSync(join(tmpdir(), "rasa-e2e-chrome-"));
   const args = [`--remote-debugging-port=0`, `--user-data-dir=${userDataDir}`, "--no-first-run", "--no-default-browser-check",
-    "--disable-features=Translate", "--window-size=420,900", ...(headless ? ["--headless=new"] : []), "about:blank"];
+    "--disable-features=Translate", "--window-size=420,900", ...(quiet ? QUIET : []), ...(headless ? ["--headless=new"] : []), "about:blank"];
   const child = spawn(CHROME, args, { stdio: ["ignore", "ignore", "pipe"] });
   let log = "";
-  const wsUrl = await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("Chrome did not start")), 20_000);
-    child.stderr.on("data", (d) => {
-      log += d;
-      const m = /DevTools listening on (ws:\/\/\S+)/.exec(log);
-      if (m) { clearTimeout(timer); resolve(m[1]); }
+  // A Chrome that never came up must not leave a process or a profile folder behind.
+  const abandon = () => { try { child.kill(); } catch { /* gone already */ } try { rmSync(userDataDir, { recursive: true, force: true }); } catch { /* best effort */ } };
+  let wsUrl;
+  try {
+    wsUrl = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Chrome did not start")), 20_000);
+      child.stderr.on("data", (d) => {
+        log += d;
+        const m = /DevTools listening on (ws:\/\/\S+)/.exec(log);
+        if (m) { clearTimeout(timer); resolve(m[1]); }
+      });
+      child.once("error", (e) => { clearTimeout(timer); reject(new Error(`Chrome could not be started: ${e.message}`)); });
+      child.once("exit", () => { clearTimeout(timer); reject(new Error("Chrome exited early")); });
     });
-    child.once("exit", () => reject(new Error("Chrome exited early")));
-  });
+  } catch (e) { abandon(); throw e; }
   const ws = new WebSocket(wsUrl);
   await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
   const conn = new Conn(ws);
@@ -51,7 +62,7 @@ export async function launchChrome({ headless = true } = {}) {
     /** A new isolated "device": its own cookies, localStorage, IndexedDB, caches and service workers. */
     async newContext(opts = {}) {
       // Chrome refuses Web Push in an isolated (incognito-like) context: pushManager.subscribe fails with "permission denied" even
-      // when Notification.permission is "granted". `defaultContext: true` uses the browser's own profile instead; its site data
+      // when Notification.permission is "granted". `defaultContext: true` uses this Chrome instance's own (temporary) profile instead; its site data
       // for the origin is cleared again when the page is closed.
       if (opts.defaultContext) return openPage(browser, undefined, opts);
       const { browserContextId } = await conn.send("Target.createBrowserContext", { disposeOnDetach: false });
@@ -226,7 +237,7 @@ async function openPage(browser, browserContextId, { origin, grant = [], url = "
         conn.on(handler);
       });
       await send("Page.navigate", { url: u });
-      await Promise.race([loaded, sleep(timeout).then(() => { throw new Error(`load timeout for ${u}`); })]);
+      await Promise.race([loaded, sleep(timeout).then(() => { throw new Error(`load timeout for ${bareUrl(u)}`); })]);
       if (wait === "app") await page.waitFor(`!!document.querySelector("main, .page")`, { message: "app shell rendered" });
     },
     async reload() { const loaded = new Promise((resolve) => conn.on((d) => { if (d.sessionId === sessionId && d.method === "Page.loadEventFired") resolve(); })); await send("Page.reload"); await Promise.race([loaded, sleep(20_000)]); },
