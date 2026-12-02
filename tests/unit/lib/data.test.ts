@@ -25,7 +25,7 @@ let server: FakeServer;
 let sb: FakeSupabase;
 
 beforeEach(async () => {
-  Object.assign(h.auth, { status: "signed-in", userId: "user-1", consent: "given", localDecision: "none" });
+  Object.assign(h.auth, { status: "signed-in", userId: "user-1", email: "me@example.com", consent: "given", localDecision: "none" });
   h.allowed = true;
   h.requestSync.mockClear(); h.syncNow.mockClear();
   server = createFakeServer();
@@ -310,14 +310,14 @@ describe("exportJson", () => {
     expect(out.settings).toEqual({ lang: getPrefs().lang, tags: getPrefs().tags, reminderTimes: ["20:00"], skipIfLogged: true });
     expect(Date.parse(out.exportedAt)).toBeGreaterThan(0);
     expect(h.syncNow).not.toHaveBeenCalled();
-    expect(sb.calls.rest).toEqual([]);
+    expect(sb.calls.rest).toEqual(["select:consents"]); // signed in: only the person's own consent rows are read, never entries or settings
   });
 
   it("from the device when the account has not decided about device data yet", async () => {
     h.auth.localDecision = "pending";
     await putLocal(input());
     expect((await exportJson()).source).toBe("device");
-    expect(sb.calls.rest).toEqual([]);
+    expect(sb.calls.rest).toEqual(["select:consents"]);
   });
 
   it("from the server when allowed: syncs first, then reads entries, settings, consents and push devices", async () => {
@@ -334,7 +334,9 @@ describe("exportJson", () => {
     expect(out.source).toBe("server");
     expect(out.entries).toHaveLength(1);
     expect(out.entries[0]).toMatchObject({ id, note: "on the server", createdAt: "2026-11-20T04:00:00.000Z", serverUpdatedAt: "2026-11-20T05:00:00.000Z" });
-    expect(out.settings).toEqual({ lang: "id", reminderTimes: ["07:00"], skipIfLogged: false, tags: [{ id: "a", label: "A", icon: "x", group: "g" }] });
+    expect(out.settings).toEqual({ lang: "id", tz: "UTC", reminderTimes: ["07:00"], skipIfLogged: false, tags: [{ id: "a", label: "A", icon: "x", group: "g" }] });
+    expect(out.account).toEqual({ email: "me@example.com" });
+    expect(out.consentsUnavailable).toBeUndefined();
     expect(out.consents).toEqual([{ consentVersion: 1, noticeVersion: "2026-12-02", locale: "id", grantedAt: "2026-11-01T00:00:00.000Z", withdrawnAt: null }]);
     expect(out.pushDevices).toEqual([{ id: "d1", createdAt: "2026-11-02T00:00:00.000Z", lastSuccessAt: null }]);
     expect(JSON.stringify(out)).not.toMatch(/endpoint|p256dh|auth_key/);
@@ -368,11 +370,88 @@ describe("exportJson", () => {
     expect(out.entries).toEqual([e]);
   });
 
-  it("offline: from the device without a request", async () => {
+  it("offline: from the device without a request, and it says the consent history is missing", async () => {
     vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     await putLocal(input());
-    expect((await exportJson()).source).toBe("device");
+    const out = await exportJson();
+    expect(out.source).toBe("device");
     expect(sb.calls.rest).toEqual([]);
+    expect(out.consents).toEqual([]);
+    expect(out.consentsUnavailable).toBe(true);
+    expect(out.account).toEqual({ email: "me@example.com" });
+  });
+
+  describe("the consent history after consent was withdrawn (review P-4, D27)", () => {
+    const history = () => {
+      server.state.consents.push({ id: 1, consent_version: 1, notice_version: "2026-12-02", locale: "id", granted_at: "2026-11-01T00:00:00.000Z", withdrawn_at: "2026-11-10T00:00:00.000Z" });
+      server.state.consents.push({ id: 2, consent_version: 1, notice_version: "2026-12-02", locale: "en", granted_at: "2026-11-15T00:00:00.000Z", withdrawn_at: "2026-11-20T00:00:00.000Z" });
+    };
+
+    it("an export from the device still carries the consent rows the server keeps, and the account's email", async () => {
+      h.allowed = false;
+      h.auth.consent = "none";
+      history();
+      const e = await putLocal(input({ note: "mine" }));
+      const out = await exportJson();
+      expect(out.source).toBe("device");
+      expect(out.entries).toEqual([e]);
+      expect(out.consents).toEqual([
+        { consentVersion: 1, noticeVersion: "2026-12-02", locale: "id", grantedAt: "2026-11-01T00:00:00.000Z", withdrawnAt: "2026-11-10T00:00:00.000Z" },
+        { consentVersion: 1, noticeVersion: "2026-12-02", locale: "en", grantedAt: "2026-11-15T00:00:00.000Z", withdrawnAt: "2026-11-20T00:00:00.000Z" },
+      ]);
+      expect(out.account).toEqual({ email: "me@example.com" });
+      expect(out.consentsUnavailable).toBeUndefined();
+      expect(out.pushDevices).toEqual([]);
+      expect(sb.calls.rest).toEqual(["select:consents"]);
+    });
+
+    it("when the server cannot be read the export still works, without the history and with a marker", async () => {
+      h.allowed = false;
+      history();
+      server.state.failure = { status: 500 };
+      await putLocal(input());
+      const out = await exportJson();
+      expect(out.entries).toHaveLength(1);
+      expect(out.consents).toEqual([]);
+      expect(out.consentsUnavailable).toBe(true);
+    });
+
+    it("signed out: nothing about an account, no request, no marker", async () => {
+      Object.assign(h.auth, { status: "signed-out", userId: null, email: null, consent: "unknown" });
+      h.allowed = false;
+      await putLocal(input());
+      const out = await exportJson();
+      expect(out.account).toBeUndefined();
+      expect(out.consentsUnavailable).toBeUndefined();
+      expect(out.consents).toEqual([]);
+      expect(sb.calls.rest).toEqual([]);
+    });
+
+    it("check-ins another account left on this device are exported alone: nothing about the signed-in account, no request", async () => {
+      h.auth.localDecision = "foreign";
+      history();
+      await putLocal(input({ note: "someone else's" }));
+      const out = await exportJson();
+      expect(out.account).toBeUndefined();
+      expect(out.consents).toEqual([]);
+      expect(out.consentsUnavailable).toBeUndefined();
+      expect(sb.calls.rest).toEqual([]);
+    });
+
+    it("an export that has the new parts is still read by the importer, like the older ones", async () => {
+      h.allowed = false;
+      history();
+      for (let i = 0; i < 3; i++) await putLocal(input({ ts: T + i * 60_000, note: `n${i}` }));
+      const before = (await listEntries()).map(({ updatedAt: _u, ...e }) => e);
+      const exported = JSON.parse(JSON.stringify(await exportJson()));
+      expect(exported.account).toEqual({ email: "me@example.com" });
+      await wipeLocal();
+      expect(await importFile(exported)).toMatchObject({ imported: 3, skipped: 0 });
+      expect((await listEntries()).map(({ updatedAt: _u, ...e }) => e)).toEqual(before);
+      await wipeLocal();
+      const { account: _a, consentsUnavailable: _c, ...old } = exported;
+      expect(await importFile({ ...old, settings: { lang: old.settings.lang, tags: old.settings.tags, reminderTimes: old.settings.reminderTimes, skipIfLogged: old.settings.skipIfLogged } })).toMatchObject({ imported: 3 });
+    });
   });
 
   it("round trip: a v2 export imported into an empty device gives the same entries (DoD 4)", async () => {

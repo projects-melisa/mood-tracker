@@ -25,11 +25,17 @@ export type Meta = {
 };
 
 export type ExportV1 = { app: "rasa"; version: 1; tags?: Tag[]; entries: unknown[] } | unknown[];
+/**
+ * Version 2 of the export. Parts added later are optional, so older files stay valid and the importer ignores what it does not use:
+ * `settings.tz` and `account` (server and signed-in exports), `consentsUnavailable` (signed in, but the consent rows could not be read).
+ */
 export type ExportV2 = {
   app: "rasa"; version: 2; exportedAt: string; source: "server" | "device";
-  settings: { lang: Lang; tags: Tag[]; reminderTimes: string[]; skipIfLogged: boolean };
+  account?: { email: string | null };
+  settings: { lang: Lang; tz?: string; tags: Tag[]; reminderTimes: string[]; skipIfLogged: boolean };
   entries: (Entry & { createdAt?: string; serverUpdatedAt?: string })[];
   consents: { consentVersion: number; noticeVersion: string; locale: Lang; grantedAt: string; withdrawnAt: string | null }[];
+  consentsUnavailable?: true;
   pushDevices: { id: string; createdAt: string; lastSuccessAt: string | null }[];
 };
 
