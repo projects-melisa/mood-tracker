@@ -147,7 +147,8 @@ export async function putLocal(input: EntryInput): Promise<Entry> {
     const now = Date.now();
     // Strictly newer than what is stored, so LWW (strict >) never drops a quick second edit or an edit after a skewed clock.
     const updatedAt = Math.max(now, (prev?.updatedAt ?? 0) + 1, (legacy?.updatedAt ?? 0) + 1);
-    const row: StoredEntry = { ...fields, updatedAt, deletedAt: null };
+    // An edit of what the server already holds is still known to it (and is an edit, not a new entry, when the account is at its limit).
+    const row: StoredEntry = { ...fields, updatedAt, deletedAt: null, ...(prev?.syncedAt != null ? { syncedAt: prev.syncedAt } : {}) };
     await tx.objectStore("entries").put(row);
     await tx.objectStore("outbox").put({ id, queuedAt: now } satisfies OutboxRow);
     return asEntry(row);

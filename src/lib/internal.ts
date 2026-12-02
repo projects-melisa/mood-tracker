@@ -224,12 +224,20 @@ export const OTP_LENGTH = 8;
  * How the server says "too many entries" or "too many syncs" (D19: 20,000 entries per user, `sync_entries` at most 60 a minute).
  * One place to match them: add an exact SQLSTATE or message here.
  */
+/** The server refusing a batch because it would add live rows, bytes or tombstones over the account's limit (D24). Deletes and edits are never refused. */
+export const ENTRY_QUOTA = { code: "54000", message: /^entry_quota$/ };
+
 export const SERVER_QUOTA = {
   status: [429] as number[],
-  codes: ["54000"] as string[], // entry_quota (t05 raises it with this SQLSTATE and nothing else does)
+  codes: [ENTRY_QUOTA.code] as string[], // entry_quota (t05 raises it with this SQLSTATE and nothing else does)
   // Anchored: P0001 is shared by every `raise exception`, and consent_rate_limited must stay a plain server error.
   messages: [/^(entry_quota|sync_rate_limited)$/] as RegExp[],
 };
+
+export function isEntryQuota(e: unknown): boolean {
+  const x = (e ?? {}) as { code?: unknown; message?: unknown };
+  return x.code === ENTRY_QUOTA.code || (typeof x.message === "string" && ENTRY_QUOTA.message.test(x.message));
+}
 
 export function isServerQuota(e: unknown): boolean {
   const x = (e ?? {}) as { status?: unknown; code?: unknown; message?: unknown };

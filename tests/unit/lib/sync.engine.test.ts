@@ -433,3 +433,79 @@ describe("a remote row replaces a pushed one without leaving it queued", () => {
     expect(await noteOf(id)).toBe("server");
   });
 });
+
+describe("the account is at its entry limit (D24)", () => {
+  const quota = (hint = "rows") => Object.assign(new Error("entry_quota"), { code: "54000", status: 400, hint });
+  /** The server of t05: a batch that would add a live row (one it does not hold live yet) is refused; deletes and edits never are. */
+  const limited = (sent: StoredEntry["id"][][] = []) => ({
+    ...server.transport,
+    pushEntries: async (batch: Parameters<typeof server.transport.pushEntries>[0]) => {
+      sent.push(batch.map((r) => r.id));
+      if (batch.some((r) => r.deleted_at === null && !server.rows.has(r.id))) throw quota();
+      return server.transport.pushEntries(batch);
+    },
+  });
+  async function oneOnServer() {
+    const old = await putLocal(input({ note: "old", ts: t(-5000) }));
+    await engine().syncNow(); // on the server and confirmed
+    return old;
+  }
+
+  it("a delete queued behind a new entry still goes out; the status says quota and the new entry stays queued", async () => {
+    const old = await oneOnServer();
+    const fresh = await putLocal(input({ note: "new", ts: t(-4000) }));
+    await tombstoneLocal(old.id);
+    const sent: string[][] = [];
+    const status = await createSyncEngine(limited(sent), () => clockNow).syncNow();
+    expect(status).toMatchObject({ state: "error", errorCode: "quota", pending: 1 });
+    expect(server.rows.get(old.id)!.deleted_at).not.toBeNull(); // the space was freed
+    expect(sent).toEqual([expect.arrayContaining([fresh.id, old.id]), [old.id]]); // the same batch again, without the new entry
+    expect((await readOutbox(10)).map((r) => r.id)).toEqual([fresh.id]);
+    expect(await noteOf(fresh.id)).toBe("new");
+  });
+
+  it("an edit of an entry the server already holds goes with the deletes", async () => {
+    const old = await oneOnServer();
+    const other = await putLocal(input({ note: "other", ts: t(-4500) }));
+    await engine().syncNow();
+    await putLocal({ ...input({ note: "edited", ts: t(-5000) }), id: old.id });
+    await tombstoneLocal(other.id);
+    await putLocal(input({ note: "brand new", ts: t(-4000) }));
+    const sent: string[][] = [];
+    const status = await createSyncEngine(limited(sent), () => clockNow).syncNow();
+    expect(status).toMatchObject({ errorCode: "quota", pending: 1 });
+    expect(server.rows.get(old.id)!.note).toBe("edited");
+    expect(server.rows.get(other.id)!.deleted_at).not.toBeNull();
+    expect(sent.at(-1)!.sort()).toEqual([old.id, other.id].sort());
+  });
+
+  it("when only new entries are waiting there is nothing to free: one request, the quota error as before", async () => {
+    await putLocal(input({ note: "a", ts: t(-4000) }));
+    await putLocal(input({ note: "b", ts: t(-3000) }));
+    const sent: string[][] = [];
+    const status = await createSyncEngine(limited(sent), () => clockNow).syncNow();
+    expect(status).toMatchObject({ state: "error", errorCode: "quota", pending: 2 });
+    expect(sent).toHaveLength(1);
+  });
+
+  it("the new entries go out on the next sync once there is room", async () => {
+    const old = await oneOnServer();
+    const fresh = await putLocal(input({ note: "new", ts: t(-4000) }));
+    await tombstoneLocal(old.id);
+    await createSyncEngine(limited(), () => clockNow).syncNow();
+    const status = await engine().syncNow(); // the real server has room now
+    expect(status).toMatchObject({ state: "idle", pending: 0 });
+    expect(server.rows.get(fresh.id)!.note).toBe("new");
+  });
+
+  it("a rate limit is not an entry quota: nothing is resent", async () => {
+    const old = await oneOnServer();
+    await putLocal(input({ note: "new", ts: t(-4000) }));
+    await tombstoneLocal(old.id); // there is something that could be sent alone, and still it must not be
+    let calls = 0;
+    const throttled = { ...server.transport, pushEntries: async () => { calls++; throw Object.assign(new Error("sync_rate_limited"), { code: "P0001", status: 400 }); } };
+    const status = await createSyncEngine(throttled, () => clockNow).syncNow();
+    expect(status).toMatchObject({ errorCode: "quota", pending: 2 });
+    expect(calls).toBe(1);
+  });
+});
