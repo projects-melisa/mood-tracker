@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { byDay, emotionCounts, stats, tagImpact, trend, weekdays } from "../../src/stats";
-import { at, DAY, entry, freezeClock, unfreezeClock } from "./helpers";
+import { byDay, emotionCounts, stats, tagImpact, trend, weekdays } from "../../../src/stats";
+import { at, DAY, entry, freezeClock, unfreezeClock } from "../helpers";
 
 // Runs with TZ=Asia/Jakarta (no DST); see vitest.config.ts. DST cases live in tests/unit/dst/.
 beforeEach(() => freezeClock("2026-12-02T12:00"));

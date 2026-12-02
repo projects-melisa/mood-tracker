@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import type { Entry } from "../../src/db";
+import type { Entry } from "../../src/lib/db";
 
 export const DAY = 86_400_000;
 
@@ -7,7 +7,7 @@ let seq = 0;
 
 /** An Entry with sensible defaults. `ts` is required: pass a local time via `at()`. */
 export function entry(ts: number, over: Partial<Entry> = {}): Entry {
-  return { id: `e${++seq}`, ts, mood: 3, energy: null, emotions: [], tags: [], note: "", ...over };
+  return { id: `e${++seq}`, ts, mood: 3, energy: null, emotions: [], tags: [], note: "", updatedAt: ts, ...over };
 }
 
 /** Local time (the project's TZ) as ms since epoch: at("2026-03-30T00:30"). */

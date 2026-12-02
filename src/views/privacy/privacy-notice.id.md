@@ -1,0 +1,85 @@
+# Pemberitahuan privasi Rasa
+
+Berlaku sejak [EFFECTIVE_DATE]. Versi 2026-12-02.
+
+Rasa adalah pencatat suasana hati untuk refleksi diri. Apa yang kamu catat tentang mood bisa menggambarkan kesehatan mentalmu. Karena itu kami memperlakukannya sebagai **data kesehatan** dan hanya mengumpulkan seperlunya.
+
+**Versi singkat**
+
+- Kamu bisa memakai Rasa tanpa akun. Check-in-mu hanya tersimpan di perangkatmu.
+- Kalau kamu masuk dan setuju, kami menyimpan check-in di server agar tersinkron di semua perangkatmu.
+- Tanpa iklan, tanpa analitik, tanpa pelacak. Kami tidak pernah menjual atau membagikan datamu untuk pemasaran.
+- Kamu bisa mengekspor semua data atau menghapus akun kapan saja, langsung di Pengaturan.
+- Rasa bukan alat medis dan tidak mendiagnosis atau mengobati apa pun.
+
+## Siapa kami
+
+[CONTROLLER], [CONTROLLER_ADDRESS], bertanggung jawab atas datamu (Pengendali Data Pribadi). Kontak untuk urusan privasi: **[PRIVACY_EMAIL]**.
+
+## Dua cara memakai Rasa
+
+**Hanya di perangkat ini (tanpa akun, atau akun tanpa sinkron).** Check-in tersimpan di penyimpanan browser di perangkat ini. Kami tidak pernah menerimanya. Kalau data browser dihapus atau perangkat hilang, check-in ikut hilang kecuali sudah kamu ekspor.
+
+**Dengan akun dan sinkron.** Kamu masuk lewat tautan yang dikirim ke email. Setelah kamu setuju di layar persetujuan, check-in disimpan di server kami dan tersinkron ke perangkatmu yang lain.
+
+## Data yang kami simpan dan alasannya
+
+| Data | Untuk apa | Dasar hukum |
+|---|---|---|
+| Alamat email dan catatan masuk (sesi, waktu masuk) | Memasukkanmu ke akun dan menjaga keamanannya | Menjalankan layanan yang kamu minta (UU PDP Pasal 20 ayat (2) huruf b; GDPR Pasal 6(1)(b)) |
+| Check-in: mood, energi, kata emosi, aktivitas/tag, catatan, dan waktunya. Tag buatanmu | Menyimpan dan menyinkronkan jurnalmu | **Persetujuan eksplisit darimu** (UU PDP Pasal 20 ayat (2) huruf a; GDPR Pasal 6(1)(a) dan 9(2)(a)) |
+| Pengaturan pengingat: jam, zona waktu, bahasa, "lewati kalau sudah check-in", dan tanggal check-in terakhir | Mengirim pengingat pada waktu yang tepat | Menjalankan layanan (UU PDP Pasal 20 ayat (2) huruf b) |
+| Langganan push untuk tiap perangkat yang pengingatnya kamu aktifkan (alamat web dan kunci dari browser) | Mengantar pengingat | Menjalankan layanan, plus izin notifikasi browsermu |
+| Catatan persetujuan (versi yang kamu setujui dan waktunya) | Membuktikan persetujuanmu, sesuai kewajiban hukum | Kewajiban hukum (UU PDP Pasal 24; GDPR Pasal 7(1)) |
+| Log teknis di penyedia hosting (alamat IP, path halaman atau API, jenis browser, waktu) | Keamanan dan memperbaiki galat | Kepentingan yang sah untuk menjaga keamanan layanan (UU PDP Pasal 20 ayat (2) huruf f; GDPR Pasal 6(1)(f)) |
+
+Kami **tidak** mengumpulkan nama, kontak, lokasi, atau pengenal perangkatmu, dan tidak membuat profil tentangmu. Insight dan kartu dukungan saat mood sedang rendah dihitung **di perangkatmu** dan tidak dikirim ke kami.
+
+## Pengingat
+
+Notifikasi pengingat selalu memakai teks umum seperti "Lagi merasa apa?". Notifikasi tidak pernah menampilkan mood atau catatanmu, karena bisa muncul di layar kunci. Pengingat diantar oleh layanan push browsermu (Google, Apple, Mozilla, atau Microsoft, tergantung browser). Layanan itu melihat alamat perangkat dan waktu pengiriman, tetapi isi pesannya terenkripsi.
+
+## Pihak yang memproses data untuk kami
+
+| Penyedia | Tugasnya | Lokasi |
+|---|---|---|
+| Supabase | Database, login, backup | Database di **Singapura**. Log disimpan di Uni Eropa. Dukungan dari Amerika Serikat |
+| Vercel | Hosting aplikasi dan layanan pengingat | Amerika Serikat [dan Singapura untuk fungsi pengingat] |
+| [EMAIL_PROVIDER] | Mengirim email tautan masuk | [EMAIL_PROVIDER_COUNTRY] |
+
+Setiap penyedia hanya boleh memakai datamu untuk menjalankan Rasa atas nama kami, berdasarkan perjanjian pemrosesan data. Sebagian negara tersebut belum ditetapkan memiliki pelindungan data yang setara dengan Indonesia atau Uni Eropa. Untuk transfer itu kami memakai pelindungan kontraktual yang mengikat (UU PDP Pasal 56 ayat (3); Klausul Kontrak Standar UE, GDPR Pasal 46). Dengan menyetujui layar persetujuan, kamu juga menyetujui transfer ini (UU PDP Pasal 56 ayat (4)).
+
+## Berapa lama kami menyimpannya
+
+- **Check-in dan tag:** sampai kamu menghapusnya, menarik persetujuan, atau menghapus akun. Saat kamu menghapus check-in, isinya langsung terhapus. Penanda penghapusan kecil (tanpa isi) yang dipakai untuk sinkron dihapus dalam 30 hari.
+- **Akun tidak aktif:** kalau kamu tidak masuk selama 24 bulan, kami mengirim email, lalu menghapus akun sebulan kemudian.
+- **Langganan push:** sampai kamu mematikan pengingat, keluar di perangkat itu, atau browser melaporkan langganannya kedaluwarsa.
+- **Log hosting:** Supabase paling lama [1 / 7] hari, Vercel paling lama [1 jam / 1 hari].
+- **Backup:** data yang sudah dihapus bisa tersisa di backup database paling lama [7] hari, lalu hilang.
+
+## Hak-hakmu
+
+Kapan saja kamu bisa:
+
+- **Melihat dan mengunduh datamu.** Pengaturan → Ekspor (JSON atau CSV). Termasuk check-in, pengaturan, dan riwayat persetujuan.
+- **Memperbaikinya.** Ubah check-in mana pun, atau ganti email.
+- **Menarik persetujuan.** Pengaturan → "Berhenti sinkron dan hapus data mood saya dari server". Rasa tetap jalan di perangkatmu.
+- **Menghapus akun.** Pengaturan → Hapus akun. Akun dan semua data terkait dihapus dari server kami, dan data Rasa di perangkat ini dibersihkan.
+- **Menghubungi kami** untuk membatasi pemrosesan, menanyakan isi pemberitahuan ini, atau permintaan yang tidak bisa dilakukan di aplikasi. Kirim email ke [PRIVACY_EMAIL]. Kami menanggapi paling lambat **3 x 24 jam**.
+- **Mengadu** ke otoritas pelindungan data: di Indonesia, lembaga pelindungan data pribadi setelah terbentuk; di Uni Eropa, otoritas di negara tempat tinggalmu.
+
+## Usia
+
+Kamu harus berusia minimal 18 tahun untuk membuat akun dan memakai sinkron. Tanpa akun, tidak ada data tentangmu yang sampai ke kami.
+
+## Keamanan
+
+Data dikirim terenkripsi (HTTPS). Aturan akses database membuat setiap akun hanya bisa menjangkau barisnya sendiri. Kunci rahasia hanya ada di server. Akses tim kami dibatasi dan dilindungi login dua langkah. Bila terjadi kegagalan pelindungan yang mengenai datamu, kami memberitahumu secara tertulis, dan lembaga bila diwajibkan, paling lambat 3 x 24 jam (UU PDP Pasal 46).
+
+## Bukan alat medis
+
+Rasa adalah alat refleksi diri. Rasa tidak mendiagnosis, memantau, atau mengobati kondisi apa pun dan bukan pengganti tenaga profesional. Kalau kamu sedang kesulitan atau dalam bahaya, hubungi layanan darurat setempat atau cari layanan bantuan di findahelpline.com.
+
+## Perubahan
+
+Kalau kami mengubah data yang dikumpulkan atau tujuannya, kami memberitahumu di aplikasi **sebelum** perubahan berlaku, dan meminta persetujuan ulang bila perlu.

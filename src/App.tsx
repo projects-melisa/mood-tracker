@@ -1,37 +1,72 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { allEntries, type Entry } from "./db";
-import { detectLang, STRINGS } from "./i18n";
-import { loadPrefs, savePrefs, StoreContext, type Prefs, type Store, type Tab } from "./store";
-import Today from "./views/Today";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { countCheckins, stringsFor, tpl } from "./i18n";
+import { CONSENT_VERSION, useAuth } from "./lib/auth";
+import type { Entry } from "./lib/db";
+import { usePrefs } from "./lib/prefs";
+import { useSyncStatus } from "./lib/sync";
+import { modeOf, StoreContext, type Store, type Tab } from "./store";
+import Consent from "./views/Consent";
 import History from "./views/History";
 import Insights from "./views/Insights";
+import LocalDataDialog from "./views/LocalData";
+import Privacy from "./views/Privacy";
 import Settings from "./views/Settings";
+import Today from "./views/Today";
 
-const TABS: { id: Tab; icon: string }[] = [
+const TABS: { id: Exclude<Tab, "privacy">; icon: string }[] = [
   { id: "today", icon: "M12 4v16M4 12h16" },
   { id: "history", icon: "M4 5h16v15H4zM4 10h16M9 3v4M15 3v4" },
   { id: "insights", icon: "M4 20V10M10 20V4M16 20v-7M22 20H2" },
   { id: "settings", icon: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" },
 ];
 
+const DECLINED_KEY = "rasa.consent-declined";
+
 function tabFromUrl(): Tab {
-  const q = new URLSearchParams(location.search);
-  const tab = q.get("tab");
-  return tab === "history" || tab === "insights" || tab === "settings" ? tab : "today";
+  const tab = new URLSearchParams(location.search).get("tab");
+  return tab === "history" || tab === "insights" || tab === "settings" || tab === "privacy" ? tab : "today";
 }
 
 export default function App() {
-  const [prefs, setPrefsState] = useState<Prefs>(() => loadPrefs(detectLang()));
-  const [entries, setEntries] = useState<Entry[]>([]);
+  const [prefs] = usePrefs();
+  const auth = useAuth();
+  const sync = useSyncStatus();
+  const mode = modeOf(auth);
+  const t = useMemo(() => stringsFor(prefs.lang, mode), [prefs.lang, mode]);
   const [tab, setTab] = useState<Tab>(tabFromUrl);
+  const previous = useRef<Tab>("today");
   const [editing, setEditing] = useState<Entry | null>(null);
   const [online, setOnline] = useState(navigator.onLine);
 
-  const reload = useCallback(async () => setEntries(await allEntries()), []);
-  useEffect(() => { void reload(); }, [reload]);
+  // "Keep on this device only" is remembered per account and consent version, so the question comes back when the version goes up (PR-07).
+  const [declined, setDeclined] = useState(() => localStorage.getItem(DECLINED_KEY));
+  const [justAgreed, setJustAgreed] = useState(false);
+  const [deferUpload, setDeferUpload] = useState(false);
+  const declinedNow = auth.userId !== null && declined === `${auth.userId}:${CONSENT_VERSION}`;
+  const needsConsent = auth.status === "signed-in" && (auth.consent === "none" || auth.consent === "outdated");
+  const showConsent = needsConsent && !declinedNow && !justAgreed && tab !== "privacy";
+  const decideLocalData = auth.status === "signed-in" && auth.consent === "given" && auth.localDecision !== "none" && !deferUpload;
 
-  const setPrefs = useCallback((p: Partial<Prefs>) => {
-    setPrefsState((old) => { const next = { ...old, ...p }; savePrefs(next); return next; });
+  const rememberDecline = useCallback((userId: string | null) => {
+    if (!userId) return;
+    const value = `${userId}:${CONSENT_VERSION}`;
+    try { localStorage.setItem(DECLINED_KEY, value); } catch { /* private mode: the question simply comes back next launch */ }
+    setDeclined(value);
+  }, []);
+
+  // Consent that goes from given to none during a session was withdrawn here or on another device: don't ask again right away.
+  const lastConsent = useRef(auth.consent);
+  useEffect(() => {
+    if (lastConsent.current === "given" && auth.consent === "none") rememberDecline(auth.userId);
+    if (auth.consent === "given") setJustAgreed(false);
+    lastConsent.current = auth.consent;
+  }, [auth.consent, auth.userId, rememberDecline]);
+  useEffect(() => { if (auth.localDecision === "none") setDeferUpload(false); }, [auth.localDecision]);
+
+  const openConsent = useCallback(() => {
+    try { localStorage.removeItem(DECLINED_KEY); } catch { /* nothing stored, nothing to remove */ }
+    setDeclined(null); setJustAgreed(false);
+    setTab("today");
   }, []);
 
   useEffect(() => {
@@ -56,27 +91,37 @@ export default function App() {
   }, []);
 
   const go = useCallback((next: Tab) => {
-    setTab(next);
+    setTab((cur) => { if (next === "privacy" && cur !== "privacy") previous.current = cur; return next; });
     history.replaceState(null, "", next === "today" ? "/" : `/?tab=${next}`);
     scrollTo({ top: 0 });
   }, []);
-
+  const goBack = useCallback(() => go(previous.current), [go]);
   const edit = useCallback((e: Entry | null) => { setEditing(e); if (e) go("today"); }, [go]);
 
-  const t = STRINGS[prefs.lang];
-  const store = useMemo<Store>(() => ({ t, prefs, setPrefs, entries, reload, edit, editing, go }), [t, prefs, setPrefs, entries, reload, edit, editing, go]);
+  const store = useMemo<Store>(
+    () => ({ t, lang: prefs.lang, mode, go, goBack, edit, editing, openConsent }),
+    [t, prefs.lang, mode, go, goBack, edit, editing, openConsent],
+  );
 
   return (
     <StoreContext.Provider value={store}>
       <div className="app">
         {!online && <div className="offline" role="status">{t.offline}</div>}
+        {mode === "account" && sync.pending > 0 && <div className="sync-pill">{tpl(t.pendingSync, { count: countCheckins(t, sync.pending) })}</div>}
         <main className="page">
-          {tab === "today" && <Today />}
-          {tab === "history" && <History />}
-          {tab === "insights" && <Insights />}
-          {tab === "settings" && <Settings />}
+          {showConsent ? (
+            <Consent onDone={(r) => { if (r === "declined") rememberDecline(auth.userId); else setJustAgreed(true); }} />
+          ) : (
+            <>
+              {tab === "today" && <Today />}
+              {tab === "history" && <History />}
+              {tab === "insights" && <Insights />}
+              {tab === "settings" && <Settings />}
+              {tab === "privacy" && <Privacy />}
+            </>
+          )}
         </main>
-        <nav className="tabbar" aria-label="Main">
+        <nav className="tabbar" aria-label={t.mainNav}>
           {TABS.map((x) => (
             <button key={x.id} className={tab === x.id ? "on" : ""} aria-current={tab === x.id ? "page" : undefined} onClick={() => go(x.id)}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d={x.icon} /></svg>
@@ -84,6 +129,7 @@ export default function App() {
             </button>
           ))}
         </nav>
+        <LocalDataDialog open={decideLocalData} onClose={() => setDeferUpload(true)} />
       </div>
     </StoreContext.Provider>
   );

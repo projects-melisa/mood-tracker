@@ -1,8 +1,11 @@
-import { dayKey, type Entry } from "./db";
+import { dayKey, type Entry } from "./lib/db";
 import { quadrantOf, type Quadrant } from "./moods";
 
 const DAY = 86_400_000;
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : NaN);
+
+/** The local calendar day `n` days before `d`, anchored at noon so a 23 or 25 hour DST day can't skip or repeat. */
+const daysBefore = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() - n, 12);
 
 /** Average mood per local day. */
 export function byDay(entries: Entry[]) {
@@ -23,8 +26,8 @@ export function stats(entries: Entry[]) {
 
   // Streak: consecutive days with a check-in, ending today (or yesterday, if today is still open).
   let streak = 0;
-  let cursor = days.has(dayKey(now)) ? now : now - DAY;
-  while (days.has(dayKey(cursor))) { streak++; cursor -= DAY; }
+  let cursor = daysBefore(new Date(now), days.has(dayKey(now)) ? 0 : 1);
+  while (days.has(dayKey(cursor))) { streak++; cursor = daysBefore(cursor, 1); }
 
   const lastN = (n: number) => entries.filter((e) => e.ts > now - n * DAY).map((e) => e.mood);
   const avg7 = mean(lastN(7));
@@ -41,8 +44,9 @@ export function stats(entries: Entry[]) {
 export function trend(entries: Entry[], n = 30) {
   const days = byDay(entries);
   const out: { key: string; date: Date; avg: number | null }[] = [];
+  const today = new Date();
   for (let i = n - 1; i >= 0; i--) {
-    const date = new Date(Date.now() - i * DAY);
+    const date = daysBefore(today, i);
     const k = dayKey(date);
     out.push({ key: k, date, avg: days.get(k)?.avg ?? null });
   }

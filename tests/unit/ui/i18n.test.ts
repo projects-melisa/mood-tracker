@@ -1,0 +1,101 @@
+import { describe, expect, it } from "vitest";
+import { EMOTION_DEFS, STRINGS, stringsFor, tpl, word, type Lang } from "../../../src/i18n";
+import { EMOTIONS } from "../../../src/moods";
+
+const LANGS: Lang[] = ["en", "id"];
+
+/** All leaf strings of a (nested) strings object, with a dotted path. */
+function leaves(v: unknown, path = ""): [string, string][] {
+  if (typeof v === "string") return [[path, v]];
+  if (Array.isArray(v)) return v.flatMap((x, i) => leaves(x, `${path}[${i}]`));
+  if (v && typeof v === "object") return Object.entries(v).flatMap(([k, x]) => leaves(x, path ? `${path}.${k}` : k));
+  return [];
+}
+const placeholders = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+
+describe("catalogue completeness", () => {
+  for (const mode of ["local", "account"] as const) {
+    it(`EN and ID have the same keys and placeholders (${mode} mode)`, () => {
+      const en = new Map(leaves(stringsFor("en", mode)));
+      const id = new Map(leaves(stringsFor("id", mode)));
+      expect([...id.keys()].sort()).toEqual([...en.keys()].sort());
+      for (const [k, v] of en) {
+        expect(v.trim(), `en ${k}`).not.toBe("");
+        expect(id.get(k)!.trim(), `id ${k}`).not.toBe("");
+        expect(placeholders(id.get(k)!), `placeholders of ${k}`).toEqual(placeholders(v));
+      }
+    });
+  }
+
+  it("STRINGS[lang] is the local-mode catalogue (what the old code used)", () => {
+    for (const l of LANGS) expect(STRINGS[l]).toEqual(stringsFor(l, "local"));
+  });
+
+  it("tpl fills named placeholders and leaves unknown ones alone", () => {
+    expect(tpl("Hi {name}, {n} left {x}", { name: "Ada", n: 3 })).toBe("Hi Ada, 3 left {x}");
+  });
+});
+
+describe("PR-10: text that depends on the mode", () => {
+  const ONLY_HERE = /only on this device|hanya (disimpan )?di perangkat ini/i;
+
+  for (const l of LANGS) {
+    it(`${l}: account mode never claims data stays only on this device`, () => {
+      for (const [k, v] of leaves(stringsFor(l, "account"))) expect(v, k).not.toMatch(ONLY_HERE);
+    });
+    it(`${l}: local mode still says so, so the two modes really differ`, () => {
+      expect(leaves(stringsFor(l, "local")).some(([, v]) => ONLY_HERE.test(v))).toBe(true);
+      expect(stringsFor(l, "local").dataHint).not.toBe(stringsFor(l, "account").dataHint);
+      expect(stringsFor(l, "local").offline).not.toBe(stringsFor(l, "account").offline);
+    });
+  }
+});
+
+describe("PR-42: no medical claims in UI copy", () => {
+  it("only the disclaimer mentions diagnosis, therapy, depression or screening", () => {
+    const risky = /diagnos|depress|therap|screening|skrining|terapi|depresi/i;
+    for (const l of LANGS) for (const mode of ["local", "account"] as const) {
+      for (const [k, v] of leaves(stringsFor(l, mode))) if (k !== "about") expect(v, `${l}.${k}`).not.toMatch(risky);
+    }
+  });
+});
+
+describe("emotion definitions (P1 #3)", () => {
+  const all = Object.values(EMOTIONS).flat();
+
+  it("has 40 emotion words", () => expect(all).toHaveLength(40));
+
+  it("every word has a definition in English and Indonesian", () => {
+    for (const w of all) for (const l of LANGS) {
+      expect(EMOTION_DEFS[l][w]?.trim(), `${l}: ${w}`).toBeTruthy();
+    }
+  });
+
+  it("Indonesian definitions are written, not copied from English", () => {
+    for (const w of all) expect(EMOTION_DEFS.id[w]).not.toBe(EMOTION_DEFS.en[w]);
+  });
+
+  it("has no definitions for words that are not emotions", () => {
+    for (const l of LANGS) expect(Object.keys(EMOTION_DEFS[l]).sort()).toEqual([...all].sort());
+  });
+
+  it("words still translate, custom words pass through", () => {
+    expect(word("id", "calm")).toBe("tenang");
+    expect(word("en", "calm")).toBe("calm");
+    expect(word("id", "my own word")).toBe("my own word");
+  });
+});
+
+describe("strategy suggestions (P1 #2)", () => {
+  it("never claim proof: no 'proven' / 'terbukti' anywhere in the UI text", () => {
+    for (const l of LANGS) for (const mode of ["local", "account"] as const) {
+      for (const [k, v] of leaves(stringsFor(l, mode))) expect(v, `${l}.${k}`).not.toMatch(/proven|terbukti/i);
+    }
+  });
+
+  it("has at least one suggestion for each of the red and blue quadrants, in both languages", () => {
+    for (const l of LANGS) for (const q of ["red", "blue"] as const) {
+      expect(stringsFor(l, "local").tips[q].length).toBeGreaterThanOrEqual(1);
+    }
+  });
+});

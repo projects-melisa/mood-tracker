@@ -1,0 +1,264 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fake, fn } from "./fakeLib";
+import { renderWithStore, t } from "./render";
+
+vi.mock("../../../src/lib/data", async () => (await import("./fakeLib")).dataModule());
+vi.mock("../../../src/lib/prefs", async () => (await import("./fakeLib")).prefsModule());
+vi.mock("../../../src/lib/auth", async () => (await import("./fakeLib")).authModule());
+vi.mock("../../../src/lib/sync", async () => (await import("./fakeLib")).syncModule());
+vi.mock("../../../src/lib/push", async () => (await import("./fakeLib")).pushModule());
+
+beforeEach(() => fake.reset());
+
+import { stringsFor, tpl } from "../../../src/i18n";
+import { AccountError, AuthFlowError } from "../../../src/lib/auth";
+import Account from "../../../src/views/Account";
+import { captureDownloads } from "./downloads";
+
+afterEach(() => vi.restoreAllMocks());
+
+const ta = stringsFor("en", "account");
+
+describe("Account card: not signed in", () => {
+  it("shows the email sign-in with an optional-account explanation", () => {
+    renderWithStore(<Account />);
+    expect(screen.getByRole("heading", { name: t.accountTitle })).toBeInTheDocument();
+    expect(screen.getByText(t.accountIntro)).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: t.emailLabel })).toBeInTheDocument();
+  });
+
+  it("says sign-in is unavailable when the build has no server, and offers no form", () => {
+    fake.auth.set((a) => ({ ...a, status: "unconfigured" }));
+    renderWithStore(<Account />);
+    expect(screen.getByText(t.accountUnconfigured)).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: t.emailLabel })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: t.privacyLink })).toBeInTheDocument();
+  });
+
+  it("shows a loading state while the session is being restored", () => {
+    fake.auth.set((a) => ({ ...a, status: "loading" }));
+    renderWithStore(<Account />);
+    expect(screen.getByText(t.loading)).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: t.emailLabel })).not.toBeInTheDocument();
+  });
+});
+
+describe("Account card: signed in", () => {
+  beforeEach(() => fake.signIn());
+
+  it("shows who is signed in and the sync status, with pending changes always visible", () => {
+    fake.sync.set({ state: "idle", pending: 3, lastSyncedAt: Date.now() - 5 * 60_000, errorCode: null });
+    renderWithStore(<Account />);
+    expect(screen.getByText(tpl(ta.signedInAs, { email: "ada@example.com" }))).toBeInTheDocument();
+    expect(screen.getByText(ta.syncIdle)).toBeInTheDocument();
+    expect(screen.getByText(tpl(ta.pendingSync, { count: "3 check-ins" }))).toBeInTheDocument();
+    expect(screen.getByText(/Last synced/)).toBeInTheDocument();
+  });
+
+  it("names the problem for each sync error code", () => {
+    for (const code of ["consent_required", "auth_expired", "server", "quota"] as const) {
+      fake.sync.set({ state: "error", pending: 0, lastSyncedAt: null, errorCode: code });
+      const { unmount } = renderWithStore(<Account />);
+      expect(screen.getByText(ta.syncErr[code])).toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it("shows offline and syncing states", () => {
+    fake.sync.set({ state: "offline", pending: 0, lastSyncedAt: null, errorCode: null });
+    const { unmount } = renderWithStore(<Account />);
+    expect(screen.getByText(ta.syncOffline)).toBeInTheDocument();
+    unmount();
+    fake.sync.set({ state: "syncing", pending: 0, lastSyncedAt: null, errorCode: null });
+    renderWithStore(<Account />);
+    expect(screen.getByText(ta.syncSyncing)).toBeInTheDocument();
+  });
+
+  it("Sync now asks the engine to sync", async () => {
+    fake.sync.set({ state: "idle", pending: 0, lastSyncedAt: null, errorCode: null });
+    renderWithStore(<Account />);
+    await userEvent.click(screen.getByRole("button", { name: ta.syncNow }));
+    expect(fn.syncNow).toHaveBeenCalled();
+  });
+
+  it("pauses and resumes sync (PR-28)", async () => {
+    const user = userEvent.setup();
+    fake.sync.set({ state: "idle", pending: 0, lastSyncedAt: null, errorCode: null });
+    renderWithStore(<Account />);
+    await user.click(screen.getByRole("button", { name: ta.pauseSync }));
+    expect(fn.setSyncPaused).toHaveBeenCalledWith(true);
+
+    fake.sync.set({ state: "disabled", pending: 0, lastSyncedAt: null, errorCode: null }); // what the engine reports while paused
+    expect(await screen.findByText(ta.syncPaused)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: ta.resumeSync }));
+    expect(fn.setSyncPaused).toHaveBeenLastCalledWith(false);
+  });
+
+  it("without consent, says sync is off and offers to turn it on", async () => {
+    fake.signIn({ consent: "none" });
+    const { openConsent } = renderWithStore(<Account />);
+    expect(screen.getByText(t.syncOffNoConsent)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: ta.pauseSync })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: t.turnOnSync }));
+    expect(openConsent).toHaveBeenCalled();
+  });
+
+  it("notes device data that was not uploaded yet and lets the user decide", async () => {
+    fake.signIn({ localDecision: "pending" });
+    fn.localDataCount.mockResolvedValue(7);
+    renderWithStore(<Account />);
+    expect(await screen.findByText(tpl(ta.localDataNote, { count: "7 check-ins" }))).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: ta.handleLocalData }));
+    expect(await screen.findByRole("dialog", { name: tpl(ta.uploadTitle, { count: "7 check-ins" }) })).toBeInTheDocument();
+  });
+});
+
+describe("Account card: sign out (PR-24)", () => {
+  beforeEach(() => fake.signIn());
+  const open = async () => { await userEvent.click(screen.getByRole("button", { name: t.signOut })); return screen.findByRole("dialog", { name: t.signOutTitle }); };
+
+  it("has the 'also delete data on this device' box ticked by default and signs out wiping the device", async () => {
+    renderWithStore(<Account />);
+    const d = await open();
+    const box = within(d).getByRole("checkbox", { name: t.wipeOnSignOut });
+    expect(box).toBeChecked();
+    await userEvent.click(within(d).getByRole("button", { name: t.signOut }));
+    expect(fn.signOut).toHaveBeenCalledWith({ wipeDevice: true, discardPending: false });
+  });
+
+  it("keeps the data on the device when the box is unticked", async () => {
+    renderWithStore(<Account />);
+    const d = await open();
+    await userEvent.click(within(d).getByRole("checkbox", { name: t.wipeOnSignOut }));
+    await userEvent.click(within(d).getByRole("button", { name: t.signOut }));
+    expect(fn.signOut).toHaveBeenCalledWith({ wipeDevice: false, discardPending: false });
+  });
+
+  it("when check-ins are not on the server yet, warns with the count and offers export, sign out anyway, or cancel", async () => {
+    const user = userEvent.setup();
+    const files = captureDownloads();
+    fake.sync.set({ state: "idle", pending: 4, lastSyncedAt: null, errorCode: null });
+    fn.signOut.mockRejectedValueOnce(new AccountError("pending_changes"));
+    renderWithStore(<Account />);
+    const d = await open();
+    await user.click(within(d).getByRole("button", { name: t.signOut }));
+    const warn = await screen.findByRole("alertdialog", { name: t.pendingTitle });
+    expect(warn).toHaveTextContent(tpl(t.pendingBody, { count: "4 check-ins" }));
+
+    await user.click(within(warn).getByRole("button", { name: t.exportFirst }));
+    await waitFor(() => expect(files).toHaveLength(1));
+    expect(files[0].name).toMatch(/^rasa-.*\.json$/);
+
+    await user.click(within(warn).getByRole("button", { name: t.signOutAnyway }));
+    expect(fn.signOut).toHaveBeenLastCalledWith({ wipeDevice: true, discardPending: true });
+  });
+
+  it("Cancel leaves everything as it was", async () => {
+    renderWithStore(<Account />);
+    const d = await open();
+    await userEvent.click(within(d).getByRole("button", { name: t.cancel }));
+    expect(fn.signOut).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("shows the message when sign-out fails", async () => {
+    fn.signOut.mockRejectedValueOnce(new AccountError("offline"));
+    renderWithStore(<Account />);
+    const d = await open();
+    await userEvent.click(within(d).getByRole("button", { name: t.signOut }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(t.accountErr.offline);
+  });
+});
+
+describe("Account card: withdraw consent (PR-05)", () => {
+  beforeEach(() => fake.signIn());
+
+  it("needs one tap and one confirmation, then removes the data from the server", async () => {
+    const user = userEvent.setup();
+    renderWithStore(<Account />);
+    await user.click(screen.getByRole("button", { name: ta.withdraw }));
+    const d = await screen.findByRole("alertdialog", { name: ta.withdrawTitle });
+    expect(d).toHaveTextContent(ta.withdrawBody);
+    expect(fn.forgetServerData).not.toHaveBeenCalled();
+    await user.click(within(d).getByRole("button", { name: ta.withdrawConfirm }));
+    expect(fn.forgetServerData).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the error and keeps the dialog if it fails", async () => {
+    fn.forgetServerData.mockRejectedValueOnce(new AccountError("offline"));
+    renderWithStore(<Account />);
+    await userEvent.click(screen.getByRole("button", { name: ta.withdraw }));
+    const d = await screen.findByRole("alertdialog");
+    await userEvent.click(within(d).getByRole("button", { name: ta.withdrawConfirm }));
+    expect(await within(d).findByRole("alert")).toHaveTextContent(ta.accountErr.offline);
+  });
+});
+
+describe("Account card: delete account (PR-27)", () => {
+  beforeEach(() => fake.signIn());
+  const openDialog = async () => { await userEvent.click(screen.getByRole("button", { name: ta.deleteAccount })); return screen.findByRole("alertdialog", { name: ta.deleteAccountTitle }); };
+
+  it("offers an export first, and needs the typed word instead of a browser prompt", async () => {
+    const user = userEvent.setup();
+    const files = captureDownloads();
+    const prompt = vi.spyOn(window, "prompt"), confirm = vi.spyOn(window, "confirm");
+    renderWithStore(<Account />);
+    const d = await openDialog();
+    expect(d).toHaveTextContent(ta.deleteAccountBody);
+    await user.click(within(d).getByRole("button", { name: ta.exportCopy }));
+    await waitFor(() => expect(files).toHaveLength(1));
+
+    const confirmBtn = within(d).getByRole("button", { name: ta.deleteAccount });
+    expect(confirmBtn).toBeDisabled();
+    await user.type(within(d).getByRole("textbox", { name: tpl(ta.typeToConfirm, { word: "DELETE" }) }), "DELETE");
+    await user.click(confirmBtn);
+    expect(fn.deleteAccount).toHaveBeenCalledTimes(1);
+    expect(prompt).not.toHaveBeenCalled();
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it("asks for the Indonesian word in Indonesian", async () => {
+    fake.prefs.set((p) => ({ ...p, lang: "id" }));
+    const id = stringsFor("id", "account");
+    renderWithStore(<Account />);
+    await userEvent.click(screen.getByRole("button", { name: id.deleteAccount }));
+    const d = await screen.findByRole("alertdialog", { name: id.deleteAccountTitle });
+    await userEvent.type(within(d).getByRole("textbox", { name: tpl(id.typeToConfirm, { word: "HAPUS" }) }), "hapus");
+    expect(within(d).getByRole("button", { name: id.deleteAccount })).toBeEnabled();
+  });
+
+  for (const code of ["offline", "delete_incomplete"] as const) {
+    it(`shows the message for "${code}" and lets the user retry`, async () => {
+      fn.deleteAccount.mockRejectedValueOnce(new AccountError(code));
+      renderWithStore(<Account />);
+      const d = await openDialog();
+      await userEvent.type(within(d).getByRole("textbox"), "DELETE");
+      await userEvent.click(within(d).getByRole("button", { name: ta.deleteAccount }));
+      expect(await within(d).findByRole("alert")).toHaveTextContent(ta.accountErr[code]);
+      expect(within(d).getByRole("button", { name: ta.deleteAccount })).toBeEnabled();
+    });
+  }
+});
+
+describe("Account card: change email (PR-26)", () => {
+  beforeEach(() => fake.signIn());
+
+  it("sends a confirmation to the new address", async () => {
+    const user = userEvent.setup();
+    renderWithStore(<Account />);
+    await user.type(screen.getByRole("textbox", { name: t.newEmailLabel }), "new@example.com");
+    await user.click(screen.getByRole("button", { name: t.sendConfirmation }));
+    expect(fn.requestEmailChange).toHaveBeenCalledWith("new@example.com");
+    expect(await screen.findByRole("status")).toHaveTextContent(t.emailChangeSent);
+  });
+
+  it("shows the message for a rejected address", async () => {
+    fn.requestEmailChange.mockRejectedValueOnce(new AuthFlowError("invalid_email"));
+    renderWithStore(<Account />);
+    await userEvent.type(screen.getByRole("textbox", { name: t.newEmailLabel }), "nope");
+    await userEvent.click(screen.getByRole("button", { name: t.sendConfirmation }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(t.authErr.invalid_email);
+  });
+});
