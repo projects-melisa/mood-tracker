@@ -125,6 +125,16 @@ describe("a focused control is not hidden under the install sheet below 1024px (
   });
 });
 
+describe("the install sheet keeps its reduced-motion rule", () => {
+  it("fades instead of sliding, and the rule comes after the sheet's own animation shorthand", () => {
+    const sheet = css.search(/^\.install-sheet \{/m);
+    const after = css.slice(sheet);
+    expect(rule(plain, ".install-sheet")).toMatch(/animation:\s*sheet-in/);
+    const reduce = /@media \(prefers-reduced-motion: reduce\) \{\s*\.install-sheet \{\s*animation-name:\s*fade;\s*\}\s*\}/.exec(after);
+    expect(reduce, "a reduced-motion block for .install-sheet after the rule that sets `animation`").not.toBeNull();
+  });
+});
+
 describe("the install sheet on desktop", () => {
   it("is centred on the content column: half the rail to the right of the viewport's middle", () => {
     const r = rule(desktop.body, ".install-sheet")!;

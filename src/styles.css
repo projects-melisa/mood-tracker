@@ -377,6 +377,8 @@ input[type="time"] { width: auto; }
   animation: sheet-in 0.36s cubic-bezier(0.16, 1, 0.3, 1);
 }
 @keyframes sheet-in { from { opacity: 0; transform: translate(-50%, 14px); } }
+/* After the sheet's own `animation` shorthand, which would otherwise put the sliding animation back (the block near the top comes earlier). */
+@media (prefers-reduced-motion: reduce) { .install-sheet { animation-name: fade; } }
 .install-icon { display: block; border-radius: 11px; }
 .install-text h2 { margin: 2px 0 4px; font: 600 15px/1.3 var(--font); }
 .install-text p { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--ink-2); }
