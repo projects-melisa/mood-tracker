@@ -27,10 +27,27 @@ export async function registerSW(): Promise<ServiceWorkerRegistration | null> {
 
 const supported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 
+/** Without a registered worker there is no subscription to find, and `ready` would wait for one forever. */
 async function currentSub(): Promise<PushSubscription | null> {
   if (!("serviceWorker" in navigator)) return null;
-  const reg = await navigator.serviceWorker.ready;
-  return (await reg.pushManager?.getSubscription()) ?? null;
+  const reg = await navigator.serviceWorker.getRegistration();
+  return (await reg?.pushManager?.getSubscription()) ?? null;
+}
+
+const READY_TIMEOUT_MS = 15_000;
+
+/** The registration to subscribe with: registered if needed, and active (a first visit may still be installing). */
+async function readyRegistration(): Promise<ServiceWorkerRegistration> {
+  const reg = (await navigator.serviceWorker.getRegistration()) ?? (await registerSW());
+  if (!reg) throw new PushError("server");
+  if (reg.active) return reg;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new PushError("server")), READY_TIMEOUT_MS); });
+  try {
+    return await Promise.race([navigator.serviceWorker.ready, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export async function pushState(): Promise<PushState> {
@@ -101,7 +118,7 @@ export async function enablePush(): Promise<void> {
 
   await accessToken(false); // no point subscribing the browser if the server cannot be told
   const key = await serverKey();
-  const reg = await navigator.serviceWorker.ready;
+  const reg = await readyRegistration();
   const existing = await reg.pushManager.getSubscription();
   const sub = existing ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }));
   try {

@@ -28,8 +28,8 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 
 function installBrowser() {
   subscribe = vi.fn(async () => (current = mkSub()));
-  const registration = { pushManager: { getSubscription: vi.fn(async () => current), subscribe } };
-  Object.defineProperty(navigator, "serviceWorker", { value: { ready: Promise.resolve(registration), register: vi.fn(async () => registration) }, configurable: true });
+  const registration = { active: {}, pushManager: { getSubscription: vi.fn(async () => current), subscribe } };
+  Object.defineProperty(navigator, "serviceWorker", { value: { ready: Promise.resolve(registration), register: vi.fn(async () => registration), getRegistration: vi.fn(async () => registration) }, configurable: true });
   Object.defineProperty(window, "PushManager", { value: class {}, configurable: true });
   requestPermission = vi.fn(async () => { permission = permission === "default" ? "granted" : permission; return permission; });
   const notification = function () {};
@@ -215,6 +215,41 @@ describe("enablePush", () => {
   it("a missing server key is a server error", async () => {
     fetchMock.mockImplementation(async () => json(500, { error: { code: "server_misconfigured" } }));
     await expect(enablePush()).rejects.toMatchObject({ code: "server" });
+  });
+});
+
+describe("without a registered service worker", () => {
+  const noWorker = () => {
+    Object.defineProperty(navigator, "serviceWorker", {
+      value: { register: vi.fn().mockRejectedValue(new Error("sw.js unavailable")), getRegistration: vi.fn(async () => undefined), ready: new Promise(() => {}) },
+      configurable: true,
+    });
+  };
+
+  it("pushState settles: off", async () => {
+    noWorker();
+    expect(await pushState()).toBe("off");
+  });
+  it("disablePush and testPush settle at once", async () => {
+    noWorker();
+    await expect(disablePush()).resolves.toBeUndefined();
+    await expect(testPush()).rejects.toMatchObject({ code: "server" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it("enablePush registers first, and reports server when that fails", async () => {
+    noWorker();
+    permission = "granted";
+    await expect(enablePush()).rejects.toMatchObject({ code: "server" });
+  });
+  it("enablePush gives up on a worker that never becomes active", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const registration = { active: null, pushManager: { getSubscription: async () => null, subscribe } };
+    Object.defineProperty(navigator, "serviceWorker", { value: { getRegistration: async () => registration, register: vi.fn(), ready: new Promise(() => {}) }, configurable: true });
+    permission = "granted";
+    const result = enablePush().then(() => "done", (e: PushError) => e.code);
+    await vi.advanceTimersByTimeAsync(15_001);
+    expect(await result).toBe("server");
+    vi.useRealTimers();
   });
 });
 
