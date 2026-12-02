@@ -5,10 +5,11 @@ import { useSyncExternalStore } from "react";
 import type { AccountDeleteRequest } from "../../shared/api-contract";
 import type { Lang } from "../i18n";
 import { getMeta, listEntries, markAllDirty, outboxSize, setMeta, wipeLocal } from "./db";
-import { wipeKeepingPause } from "./local";
+import { detachFromAccount, matchServerIds, unconfirmedCount, wipeKeepingPause } from "./local";
 import { cancelSyncRuns, holdSync } from "./runstate";
-import { defaultPrefs, EVENTS, KEYS, OTP_LENGTH, readPrefs, readPrefsUpdatedAt, toIso, writePrefs } from "./internal";
+import { clearPrefsStamps, defaultPrefs, EVENTS, KEYS, normalizePrefs, OTP_LENGTH, parseTime, readFieldStamps, readPrefs, readPrefsUpdatedAt, sanitizeTags, SYNCED_FIELDS, toIso, writePrefs, type FieldStamps } from "./internal";
 import { disablePush } from "./push";
+import type { Prefs } from "./prefs";
 import { getSupabase } from "./supabase";
 import { requestSync, syncNow } from "./sync";
 
@@ -68,26 +69,74 @@ function cachedConsent(userId: string): ConsentStatus {
   }
 }
 
-async function readConsent(client: SupabaseClient, userId: string): Promise<ConsentStatus> {
+type ConsentRead = { status: ConsentStatus; grantId: number | null };
+
+async function readConsent(client: SupabaseClient, userId: string): Promise<ConsentRead> {
   try {
-    const { data, error } = await client.from("consents").select("consent_version").is("withdrawn_at", null).order("id", { ascending: false }).limit(1);
-    if (error || !Array.isArray(data)) return cachedConsent(userId); // offline or a server hiccup: what was true last time
-    const version = (data[0] as { consent_version?: number } | undefined)?.consent_version;
+    const { data, error } = await client.from("consents").select("id,consent_version").is("withdrawn_at", null).order("id", { ascending: false }).limit(1);
+    if (error || !Array.isArray(data)) return { status: cachedConsent(userId), grantId: null }; // offline or a server hiccup: what was true last time
+    const row = data[0] as { id?: unknown; consent_version?: unknown } | undefined;
+    const version = row?.consent_version;
     const status: ConsentStatus = typeof version !== "number" ? "none" : version >= CONSENT_VERSION ? "given" : "outdated";
     try { localStorage.setItem(KEYS.consent, JSON.stringify({ userId, status })); } catch { /* the cache is optional */ }
-    return status;
+    return { status, grantId: typeof row?.id === "number" ? row.id : null };
   } catch {
-    return cachedConsent(userId);
+    return { status: cachedConsent(userId), grantId: null };
   }
 }
 
-async function decideLocal(userId: string, consent: ConsentStatus): Promise<LocalDecision> {
+/** Every id the account holds on the server, deleted ones included: a delete made elsewhere is something the server knows, not something only this device has. */
+async function serverEntryIds(client: SupabaseClient): Promise<Set<string>> {
+  const ids = new Set<string>();
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await client.from("entries").select("id").order("id", { ascending: true }).range(from, from + 999);
+    if (error || !Array.isArray(data)) throw new Error("server ids unreadable");
+    for (const r of data as { id?: unknown }[]) if (typeof r.id === "string") ids.add(r.id);
+    if (data.length < 1000) return ids;
+  }
+}
+
+/**
+ * A different consent grant is active than the one this device last matched its data against: the account's server data may have
+ * been forgotten and started again, here or on another device (D21). Compare, and never guess: what the server holds is confirmed,
+ * what only this device holds becomes the device's own data again and the person is asked what to do with it.
+ */
+async function matchAfterNewGrant(client: SupabaseClient, grantId: number): Promise<LocalDecision> {
+  if ((await listEntries()).length === 0) { await setMeta("grantId", grantId); return "none"; }
+  let deviceOnly: number;
+  try {
+    deviceOnly = await matchServerIds(await serverEntryIds(client));
+  } catch {
+    await setMeta("grantId", null); // not verified: sync will not remove anything until a later refresh can check
+    return "none";
+  }
+  if (deviceOnly === 0) { await setMeta("grantId", grantId); return "none"; }
+  await detachFromAccount({ keepConfirmations: true }); // matchServerIds has just told apart what the server holds
+  return "pending";
+}
+
+/** The person's pause, as stored (the in-memory flag may not be loaded yet). Unreadable counts as paused. */
+async function storedPause(): Promise<boolean> {
+  try { return (await getMeta("paused")) === true; } catch { return true; }
+}
+
+async function decideLocal(userId: string, consent: ConsentStatus, grant: { client: SupabaseClient; id: number | null } | null = null): Promise<LocalDecision> {
   const owner = (await getMeta("ownerId")) ?? null;
-  if (owner === userId) return "none";
+  if (owner === userId) {
+    if (consent === "given" && grant && grant.id !== null && ((await getMeta("grantId")) ?? null) !== grant.id) {
+      // While sync is paused there is no entry traffic at all (PR-28), and no sync that could remove anything: the match waits for the resume.
+      if (await storedPause()) return "none";
+      return matchAfterNewGrant(grant.client, grant.id);
+    }
+    return "none";
+  }
   if (owner !== null) return "foreign";
   if ((await localDataCount()) > 0) return "pending";
   // An empty device joins the account without a question, but only once consent covers what comes next.
-  if (consent === "given") await setMeta("ownerId", userId);
+  if (consent === "given") {
+    await setMeta("ownerId", userId);
+    if (grant?.id != null) await setMeta("grantId", grant.id);
+  }
   return "none";
 }
 
@@ -101,10 +150,10 @@ const readOwnerKey = (): string | null => {
 async function clearAccountPrefs() {
   const { lang, theme } = readPrefs();
   const clean = { ...defaultPrefs(), lang, theme };
-  const untouched = JSON.stringify(readPrefs()) === JSON.stringify(clean) && localStorage.getItem(KEYS.prefsUpdatedAt) === null && readOwnerKey() === null;
+  const untouched = JSON.stringify(readPrefs()) === JSON.stringify(clean) && localStorage.getItem(KEYS.prefsUpdatedAt) === null && localStorage.getItem(KEYS.prefsFields) === null && readOwnerKey() === null;
   if (!untouched) {
+    clearPrefsStamps();
     try {
-      localStorage.removeItem(KEYS.prefsUpdatedAt);
       localStorage.removeItem(KEYS.prefsOwner);
     } catch { /* storage refused: the write below reports it the same way */ }
     writePrefs(clean, null);
@@ -127,8 +176,8 @@ async function refreshState() {
   if (!client) { apply({ ...SIGNED_OUT, status: "unconfigured" }); return; }
   if (!session) { apply(SIGNED_OUT); return; }
   const userId = session.user.id, email = session.user.email ?? null;
-  const consent = await readConsent(client, userId);
-  const localDecision = await decideLocal(userId, consent);
+  const { status: consent, grantId } = await readConsent(client, userId);
+  const localDecision = await decideLocal(userId, consent, { client, id: grantId });
   if (run !== generation) return;
   await bindPrefs(userId, consent, localDecision);
   if (run !== generation) return;
@@ -154,7 +203,10 @@ function ensureStarted() {
   client.auth.onAuthStateChange((_event, next) => { session = next as Session | null; setTimeout(() => { void refreshState(); }, 0); });
   void client.auth.getSession().then(({ data }) => { session = data.session as Session | null; return refreshState(); });
   void getMeta("paused").then((v) => { paused = v === true; }).catch(() => undefined);
-  addEventListener(EVENTS.syncPaused, (e) => { paused = (e as CustomEvent<boolean>).detail === true; });
+  addEventListener(EVENTS.syncPaused, (e) => {
+    paused = (e as CustomEvent<boolean>).detail === true;
+    if (!paused) void refreshState(); // a match against the server that waited for the resume can run now
+  });
   addEventListener(EVENTS.consentCheck, () => { void refreshState(); });
   addEventListener(EVENTS.entriesChanged, () => { void recomputeLocal(); });
   addEventListener("online", () => { if (state.status === "signed-in" && state.consent === "unknown") void refreshState(); });
@@ -255,18 +307,30 @@ export async function giveConsent(opts: { locale: Lang; ageConfirmed: boolean })
   // the account starts with the defaults, and uploadLocalData() sends the device's settings if the user says yes.
   const waiting = state.localDecision === "pending";
   const prefs = waiting ? { ...defaultPrefs(), lang: device.lang, theme: device.theme } : device;
-  const changedAt = waiting ? Date.now() : (readPrefsUpdatedAt() || Date.now());
+  // The defaults sent while the question is open are a placeholder: stamped at the epoch, so they lose to any real setting.
+  // Settings the person never changed on this device are no choice at all: they must not replace an account's settings (a new
+  // consent version asks the same account again), so they carry the placeholder too.
+  const chosenAt = Math.max(readPrefsUpdatedAt(), ...Object.values(readFieldStamps()));
+  let sending = prefs;
+  let changedAt = PLACEHOLDER_SETTINGS_AT;
+  let merged: { prefs: Prefs; at: number } | null = null;
+  if (!waiting && chosenAt > 0) {
+    // Same rules as an upload: only what the person chose here goes up, the account's other settings stay as they are.
+    merged = mergeIntoAccount(device, readFieldStamps(), await readServerSettings(client));
+    if (merged) { sending = merged.prefs; changedAt = merged.at; }
+  }
   const { error } = await client.rpc("give_consent", {
     p_consent_version: CONSENT_VERSION, p_notice_version: NOTICE_VERSION, p_locale: opts.locale, p_age_confirmed: true,
     p_settings: {
-      lang: prefs.lang, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC", reminder_times: prefs.reminderTimes,
-      skip_if_logged: prefs.skipIfLogged, tags: prefs.tags, client_updated_at: toIso(changedAt),
+      lang: sending.lang, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC", reminder_times: sending.reminderTimes,
+      skip_if_logged: sending.skipIfLogged, tags: sending.tags, client_updated_at: toIso(changedAt),
     },
   });
   if (error) throw new AccountError(isNetwork(error) ? "offline" : "server");
   if (!waiting) {
-    // The server now holds exactly these settings.
-    writePrefs(prefs, changedAt);
+    // The server now holds exactly these settings (or already held everything this device chose).
+    if (merged) writePrefs(merged.prefs, merged.at);
+    else if (chosenAt === 0) writePrefs(prefs, PLACEHOLDER_SETTINGS_AT);
     await setMeta("settingsDirty", false);
   }
   await refreshState();
@@ -275,21 +339,84 @@ export async function giveConsent(opts: { locale: Lang; ageConfirmed: boolean })
 /** Live entries that belong to the device itself (no account owns them yet). */
 export async function localDataCount(): Promise<number> {
   if (((await getMeta("ownerId")) ?? null) !== null) return 0;
-  return (await listEntries()).length;
+  return unconfirmedCount(); // check-ins the server is known to hold are not the device's to upload
+}
+
+/** Settings stamped with this time were never chosen by anyone: any setting made on a device is newer. */
+const PLACEHOLDER_SETTINGS_AT = 0;
+
+type ServerSettings = { prefs: Pick<Prefs, "lang" | "tags" | "reminderTimes" | "skipIfLogged">; at: number };
+
+async function readServerSettings(client: SupabaseClient): Promise<ServerSettings | null> {
+  const { data, error } = await client.from("user_settings").select("lang,reminder_times,skip_if_logged,tags,client_updated_at").maybeSingle();
+  if (error) throw new AccountError(isNetwork(error as AuthApiError) ? "offline" : "server");
+  if (!data) return null;
+  const row = data as Record<string, unknown>;
+  const base = defaultPrefs();
+  const prefs = normalizePrefs({ lang: row.lang, tags: row.tags, reminderTimes: row.reminder_times, skipIfLogged: row.skip_if_logged }, base);
+  return { prefs: { lang: prefs.lang, tags: prefs.tags, reminderTimes: prefs.reminderTimes, skipIfLogged: prefs.skipIfLogged }, at: parseTime(row.client_updated_at) ?? PLACEHOLDER_SETTINGS_AT };
+}
+
+const sameTag = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * What the device's settings become when its data joins an account that has settings of its own (D21).
+ * Each field follows its own stamp: the device's value wins only if the person chose that field on this device (stamp > 0)
+ * after the account last changed (stamp > the account's). A field that was never chosen here never wins.
+ * Tags are only added, never removed: the account's come first, then the device's custom or relabelled ones (and only if the person
+ * touched the tag list here). A default tag the account does not have is not added back. Past 100 tags the device's surplus is dropped.
+ * Returns null when the account already has all of it.
+ */
+function mergeIntoAccount(device: Prefs, stamps: FieldStamps, server: ServerSettings | null): { prefs: Prefs; at: number } | null {
+  const chosen = SYNCED_FIELDS.filter((f) => stamps[f] > 0);
+  if (chosen.length === 0) return null;
+  if (!server || server.at <= PLACEHOLDER_SETTINGS_AT) return { prefs: device, at: Math.max(...chosen.map((f) => stamps[f])) }; // nothing real to protect: the account holds our own defaults
+  const wins = (f: (typeof SYNCED_FIELDS)[number]) => stamps[f] > 0 && stamps[f] > server.at;
+
+  const byId = new Map(server.prefs.tags.map((t) => [t.id, t]));
+  if (stamps.tags > 0) {
+    const defaults = new Map(defaultPrefs().tags.map((t) => [t.id, t]));
+    for (const t of device.tags) {
+      if (sameTag(defaults.get(t.id), t)) continue; // a default the person never changed
+      if (!byId.has(t.id) || wins("tags")) byId.set(t.id, t);
+    }
+  }
+  const tags = sanitizeTags([...byId.values()]);
+  if (byId.size > tags.length && import.meta.env.DEV) console.warn(`[rasa] ${byId.size - tags.length} tag(s) from this device did not fit the account's limit of 100 and were left out`);
+  const prefs: Prefs = {
+    ...device,
+    tags,
+    lang: wins("lang") ? device.lang : server.prefs.lang,
+    reminderTimes: wins("reminderTimes") ? device.reminderTimes : server.prefs.reminderTimes,
+    skipIfLogged: wins("skipIfLogged") ? device.skipIfLogged : server.prefs.skipIfLogged,
+  };
+  const same = sameTag(tags, server.prefs.tags) && prefs.lang === server.prefs.lang
+    && sameTag(prefs.reminderTimes, server.prefs.reminderTimes) && prefs.skipIfLogged === server.prefs.skipIfLogged;
+  if (same) return null;
+  const winning = SYNCED_FIELDS.filter(wins).map((f) => stamps[f]);
+  return { prefs, at: Math.max(server.at + 1, ...winning) };
 }
 
 export async function uploadLocalData(): Promise<{ queued: number }> {
-  requireAccountClient();
+  const client = requireAccountClient();
   if (state.consent !== "given") throw new AccountError("server");
   const owner = (await getMeta("ownerId")) ?? null;
   if (owner === state.userId) return { queued: 0 };
   if (owner !== null) throw new AccountError("server"); // another account's data is never uploaded
+  // Settings the user chose on this device go with its data. A device that never changed them has nothing to upload:
+  // the next sync takes the account's. Read the account's first, so a failure here changes nothing.
+  const device = readPrefs();
+  const stamps = readFieldStamps();
+  const merge = SYNCED_FIELDS.some((f) => stamps[f] > 0) ? mergeIntoAccount(device, stamps, await readServerSettings(client)) : null;
   // Queue first, claim second: if this is interrupted the user is asked again and queuing is safe to repeat.
   const queued = await markAllDirty();
   await setMeta("ownerId", state.userId);
-  // The device's own settings go with its data: newer than what consent stored, so they win and are pushed.
-  writePrefs(readPrefs(), Date.now());
-  await setMeta("settingsDirty", true);
+  if (merge) {
+    writePrefs(merge.prefs, merge.at);
+    await setMeta("settingsDirty", true);
+  } else {
+    await setMeta("settingsDirty", false); // the account has all of it, or nothing was chosen here; the next sync takes the account's copy
+  }
   await refreshState();
   void syncNow().catch(() => undefined);
   return { queued };
@@ -313,6 +440,7 @@ export async function forgetServerData(): Promise<void> {
     await cancelSyncRuns();
     const { error } = await client.rpc("forget_my_data");
     if (error) throw new AccountError(isNetwork(error) ? "offline" : "server");
+    await detachFromAccount(); // the entries stay and are the device's own again; consent asks what to do with them (D21)
     await disablePush().catch(() => undefined);
     await refreshState(); // consent is now "none", so syncAllowed() stays false once the hold ends
   } finally {
@@ -323,10 +451,8 @@ export async function forgetServerData(): Promise<void> {
 // ---- sign-out and account deletion ---------------------------------------------------------------
 
 function clearAccountCaches() {
-  try {
-    localStorage.removeItem(KEYS.consent);
-    localStorage.removeItem(KEYS.prefsUpdatedAt);
-  } catch { /* nothing to clear */ }
+  try { localStorage.removeItem(KEYS.consent); } catch { /* nothing to clear */ }
+  clearPrefsStamps();
 }
 
 /**

@@ -369,8 +369,11 @@ describe("errors map to states and codes, and keep the outbox", () => {
     ["an unknown error", new Error("???"), { state: "error", errorCode: "server" }],
     ["a full disk", Object.assign(new Error("full"), { name: "QuotaExceededError" }), { state: "error", errorCode: "quota" }],
     ["the server's rate limit (429)", { status: 429 }, { state: "error", errorCode: "quota" }],
-    ["the server's entry quota, by message", { message: "entry_quota_exceeded", status: 400 }, { state: "error", errorCode: "quota" }],
-    ["the server's sync rate, by message", { message: "sync_rate_limited" }, { state: "error", errorCode: "quota" }],
+    ["the server's entry quota (SQLSTATE 54000)", { message: "entry_quota", code: "54000", status: 400 }, { state: "error", errorCode: "quota" }],
+    ["the server's entry quota by its SQLSTATE alone", { code: "54000", status: 400 }, { state: "error", errorCode: "quota" }],
+    ["the server's sync rate, by message (P0001 is shared by every raise)", { message: "sync_rate_limited", code: "P0001", status: 400 }, { state: "error", errorCode: "quota" }],
+    ["the consent rate limit is a plain server error, not a quota", { message: "consent_rate_limited", code: "P0001", status: 400 }, { state: "error", errorCode: "server" }],
+    ["another P0001 raise is a plain server error", { message: "batch_too_large", code: "P0001", status: 400 }, { state: "error", errorCode: "server" }],
   ])("%s", async (_n, failure, expected) => {
     server.state.failure = failure instanceof Error ? { message: failure.message } : failure;
     if (failure instanceof Error) server.transport.pushEntries = async () => { throw failure; };

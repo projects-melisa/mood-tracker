@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getMeta, listEntries, openDb, outboxSize, putLocal, setMeta, tombstoneLocal, wipeLocal, type StoredEntry } from "../../../src/lib/db";
-import { settlePush, wipeKeepingPause } from "../../../src/lib/local";
+import { confirmedIds, settlePush, wipeKeepingPause } from "../../../src/lib/local";
 
 const T = Date.UTC(2026, 11, 2);
 const input = { ts: T, mood: 3 as const, energy: null, emotions: [], tags: [], note: "v1" };
@@ -16,6 +16,22 @@ describe("settlePush", () => {
     await settlePush([sent], [reply(sent, { note: "server says", updatedAt: sent.updatedAt + 5 })]);
     expect(await outboxSize()).toBe(0);
     expect((await listEntries())[0]).toMatchObject({ note: "server says", updatedAt: sent.updatedAt + 5 });
+  });
+
+  it("a reply that equals the row confirms it, with no pull needed (review R5-3)", async () => {
+    const e = await putLocal(input);
+    const sent = (await stored(e.id))!;
+    expect(await confirmedIds()).toEqual(new Set());
+    await settlePush([sent], [reply(sent)]);
+    expect(await confirmedIds()).toEqual(new Set([e.id]));
+    expect(await outboxSize()).toBe(0);
+  });
+
+  it("a reply that differs from the row confirms the server's version", async () => {
+    const e = await putLocal(input);
+    const sent = (await stored(e.id))!;
+    await settlePush([sent], [reply(sent, { note: "server says", updatedAt: sent.updatedAt + 5 })]);
+    expect(await confirmedIds()).toEqual(new Set([e.id]));
   });
 
   it("a row edited after it was sent keeps its edit and stays queued, and the old reply is not applied", async () => {

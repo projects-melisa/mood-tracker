@@ -431,9 +431,10 @@ describe("giveConsent", () => {
   beforeEach(async () => { await signedIn(); });
 
   it("calls give_consent with the versions, the locale, the age statement and the local prefs, and uploads no entry", async () => {
+    server.state.settings = null; // a new account has no settings row yet
     await db.putLocal(input());
     localStorage.setItem("rasa.prefs", JSON.stringify({ lang: "id", reminderTimes: ["07:00"], skipIfLogged: false }));
-    localStorage.setItem("rasa.prefs.updatedAt", String(T));
+    localStorage.setItem("rasa.prefs.fields", JSON.stringify({ lang: T, reminderTimes: T, skipIfLogged: T }));
     await auth.giveConsent({ locale: "id", ageConfirmed: true });
     const call = sb.calls.rpc.find((c) => c.fn === "give_consent")!;
     expect(call.args).toMatchObject({
@@ -543,7 +544,11 @@ describe("forgetServerData (§6.3, PR-05)", () => {
     expect(auth.getAuthState().consent).toBe("none");
     expect(auth.syncAllowed()).toBe(false);
     expect((await db.listEntries()).map((x) => x.id)).toEqual([e.id]);
-    expect(await db.getMeta("ownerId")).toBe(ME.id);
+    // The entries are the device's own again (D21): no owner, no cursor, nothing confirmed by a server that no longer has it.
+    expect(await db.getMeta("ownerId")).toBeNull();
+    expect(await db.getMeta("pullCursor")).toBeNull();
+    expect(await db.getMeta("lastFullPullAt")).toBeNull();
+    expect(await db.getMeta("grantId")).toBeNull();
   });
   it("needs the network and reports server errors", async () => {
     await signedIn();
@@ -775,9 +780,9 @@ describe("signOut: what counts as unsent (§2.7, PR-24)", () => {
   it("an account's own synced data with an empty outbox wipes without a question", async () => {
     server.state.consents.push(consentRow(1));
     await db.setMeta("ownerId", ME.id);
-    const e = await db.putLocal(input());
-    await db.ackOutbox([{ id: e.id, updatedAt: e.updatedAt }]);
+    await db.putLocal(input());
     await signedIn();
+    await sync.syncNow(); // the server now holds it and the queue is empty
     await expect(auth.signOut({ wipeDevice: true, discardPending: false })).resolves.toBeUndefined();
     expect(await databases()).not.toContain("rasa");
   });
@@ -866,6 +871,7 @@ describe("synced settings belong to an account (PR-01)", () => {
 describe("device settings while the device-data question is open (review N2, PR-01)", () => {
   const consentSent = () => JSON.stringify(sb.calls.rpc.filter((c) => c.fn === "give_consent"));
   async function pendingDeviceWithTag() {
+    server.state.settings = null; // a new account has no settings row yet
     localStorage.setItem("rasa.prefs", JSON.stringify({ lang: "id", theme: "dark", tags: [PRIVATE_TAG], reminderTimes: ["06:30"] }));
     await db.putLocal(input({ note: "someone's check-in" }));
     await signedIn();
@@ -915,6 +921,204 @@ describe("device settings while the device-data question is open (review N2, PR-
     expect(auth.getAuthState().localDecision).toBe("none");
     await auth.giveConsent({ locale: "en", ageConfirmed: true });
     expect(consentSent()).toContain("Private therapy");
+  });
+});
+
+describe("uploading the device's data to an account that already has settings (review G1)", () => {
+  const SERVER_TAG = { id: "server-tag", label: "Server tag", icon: "", group: "health" };
+  const seedAccount = (over: { at?: string; times?: string[] } = {}) => {
+    server.seedSettings({ lang: "en", tz: "UTC", reminder_times: over.times ?? ["21:00"], skip_if_logged: true, tags: [SERVER_TAG], client_updated_at: over.at ?? "2026-11-01T00:00:00.000Z" });
+    server.state.consents.push(consentRow(1));
+  };
+  const serverTagIds = () => server.state.settings!.tags.map((t) => t.id);
+  const localPrefs = () => JSON.parse(localStorage.getItem("rasa.prefs") ?? "{}") as { tags?: { id: string }[]; reminderTimes?: string[] };
+  async function upload() {
+    await db.putLocal(input({ note: "made on this device before signing in" }));
+    await signedIn();
+    expect(auth.getAuthState().localDecision).toBe("pending");
+    await auth.uploadLocalData();
+    await sync.syncNow();
+  }
+
+  it("a device that never changed its settings leaves the account's settings alone, and takes them (P10)", async () => {
+    seedAccount();
+    await upload();
+    expect(serverTagIds()).toEqual(["server-tag"]);
+    expect(server.state.settings!.reminder_times).toEqual(["21:00"]);
+    expect(localPrefs().tags?.map((t) => t.id)).toEqual(["server-tag"]);
+    expect(localPrefs().reminderTimes).toEqual(["21:00"]);
+  });
+
+  it("a tag made on the device is added to the account's tags, never replacing them", async () => {
+    seedAccount();
+    const mine = { id: "my-tag", label: "Mine", icon: "", group: "health" };
+    localStorage.setItem("rasa.prefs", JSON.stringify({ tags: [mine], reminderTimes: ["06:30"] }));
+    localStorage.setItem("rasa.prefs.fields", JSON.stringify({ tags: Date.parse("2026-12-01T00:00:00.000Z"), reminderTimes: Date.parse("2026-12-01T00:00:00.000Z") }));
+    await upload();
+    expect(serverTagIds().sort()).toEqual(["my-tag", "server-tag"]);
+    expect(localPrefs().tags?.map((t) => t.id).sort()).toEqual(["my-tag", "server-tag"]);
+    expect(server.state.settings!.reminder_times).toEqual(["06:30"]); // the device changed them later than the account did
+  });
+
+  it("times the account changed after the device did stay as the account has them, and the device's tag still arrives", async () => {
+    seedAccount({ at: "2026-11-01T00:00:00.000Z", times: ["21:00"] });
+    const mine = { id: "my-tag", label: "Mine", icon: "", group: "health" };
+    localStorage.setItem("rasa.prefs", JSON.stringify({ tags: [mine], reminderTimes: ["06:30"] }));
+    localStorage.setItem("rasa.prefs.fields", JSON.stringify({ tags: Date.parse("2026-10-15T00:00:00.000Z"), reminderTimes: Date.parse("2026-10-15T00:00:00.000Z") }));
+    await upload();
+    expect(server.state.settings!.reminder_times).toEqual(["21:00"]);
+    expect(serverTagIds().sort()).toEqual(["my-tag", "server-tag"]);
+    expect(localPrefs().reminderTimes).toEqual(["21:00"]);
+  });
+
+  it("a new account made in this flow gets the device's tags and times even when the device settings are older than the consent", async () => {
+    server.state.settings = null; // a new account has no settings row yet
+    localStorage.setItem("rasa.prefs", JSON.stringify({ tags: [PRIVATE_TAG], reminderTimes: ["06:30"] }));
+    localStorage.setItem("rasa.prefs.fields", JSON.stringify({ tags: Date.parse("2026-01-05T00:00:00.000Z"), reminderTimes: Date.parse("2026-01-05T00:00:00.000Z") }));
+    await db.putLocal(input({ note: "someone's check-in" }));
+    await signedIn();
+    await auth.giveConsent({ locale: "en", ageConfirmed: true });
+    expect(server.state.settings!.client_updated_at).toBe("1970-01-01T00:00:00.000Z"); // the defaults sent at consent are older than any device change
+    await auth.uploadLocalData();
+    await sync.syncNow();
+    expect(serverTagIds()).toEqual([PRIVATE_TAG.id]);
+    expect(server.state.settings!.reminder_times).toEqual(["06:30"]);
+  });
+});
+
+describe("settings are merged field by field (review G2, D21)", () => {
+  const SERVER_TAG = { id: "server-tag", label: "Server tag", icon: "", group: "health" };
+  const MINE = { id: "my-tag", label: "Mine", icon: "", group: "health" };
+  const T_SERVER = "2026-11-01T00:00:00.000Z";
+  const seed = (over: Partial<{ lang: "en" | "id"; times: string[]; skip: boolean; tags: unknown[] }> = {}) => {
+    server.seedSettings({ lang: over.lang ?? "en", tz: "UTC", reminder_times: over.times ?? ["21:00"], skip_if_logged: over.skip ?? false, tags: (over.tags ?? [SERVER_TAG]) as never, client_updated_at: T_SERVER });
+    server.state.consents.push(consentRow(1));
+  };
+  const settings = () => server.state.settings!;
+  const tagIds = () => settings().tags.map((t) => t.id);
+  async function upload() {
+    await db.putLocal(input({ note: "made on this device before signing in" }));
+    await signedIn();
+    expect(auth.getAuthState().localDecision).toBe("pending");
+    await auth.uploadLocalData();
+    await sync.syncNow();
+  }
+  const prefsModule = () => import("../../../src/lib/prefs");
+
+  it("a device that only changed the language leaves the account's times, skip and tags alone (P11)", async () => {
+    seed({ lang: "en" });
+    (await prefsModule()).setPrefs({ lang: "id" });
+    await upload();
+    expect(settings().lang).toBe("id");
+    expect(settings().reminder_times).toEqual(["21:00"]);
+    expect(settings().skip_if_logged).toBe(false);
+    expect(tagIds()).toEqual(["server-tag"]);
+  });
+
+  it("a language chosen on the device before the account's last change does not win", async () => {
+    seed({ lang: "en" });
+    localStorage.setItem("rasa.prefs", JSON.stringify({ lang: "id" }));
+    localStorage.setItem("rasa.prefs.fields", JSON.stringify({ lang: Date.parse("2026-10-01T00:00:00.000Z") }));
+    await upload();
+    expect(settings().lang).toBe("en");
+  });
+
+  it("a device that only added a tag adds just that tag, no times or skip, no default tags (P12)", async () => {
+    seed();
+    const { setPrefs, getPrefs } = await prefsModule();
+    setPrefs({ tags: [...getPrefs().tags, MINE] });
+    await upload();
+    expect(tagIds().sort()).toEqual(["my-tag", "server-tag"]);
+    expect(settings().reminder_times).toEqual(["21:00"]);
+    expect(settings().skip_if_logged).toBe(false);
+  });
+
+  it("a default tag the account removed does not come back", async () => {
+    seed({ tags: [SERVER_TAG] });
+    (await prefsModule()).setPrefs({ lang: "id" }); // the device still lists every default tag, but never chose them
+    await upload();
+    expect(tagIds()).toEqual(["server-tag"]);
+    const { getPrefs } = await prefsModule();
+    expect(getPrefs().tags.map((t) => t.id)).toEqual(["server-tag"]);
+  });
+
+  it("a default tag whose label the person changed on the device is carried to the account", async () => {
+    seed({ tags: [SERVER_TAG] });
+    const { setPrefs, getPrefs } = await prefsModule();
+    setPrefs({ tags: getPrefs().tags.map((t) => (t.id === "exercise" ? { ...t, label: "gym" } : t)) });
+    await upload();
+    expect(settings().tags.find((t) => t.id === "exercise")?.label).toBe("gym");
+    expect(tagIds()).not.toContain("sleep-good");
+  });
+
+  it("when the account is full, its tags come first and the device's surplus tags are left out", async () => {
+    const full = Array.from({ length: 100 }, (_, i) => ({ id: `s${i}`, label: `S${i}`, icon: "", group: "health" }));
+    seed({ tags: full });
+    const { setPrefs, getPrefs } = await prefsModule();
+    setPrefs({ tags: [...getPrefs().tags, MINE] });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    await upload();
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/^\[rasa\] 1 tag\(s\) from this device did not fit/)); // development builds say how many were left out
+    expect(settings().tags).toHaveLength(100);
+    expect(tagIds()).toEqual(full.map((t) => t.id));
+  });
+
+  it("a device with settings made before per-field stamps adds its custom tag but cannot beat the account's times", async () => {
+    seed();
+    localStorage.setItem("rasa.prefs", JSON.stringify({ tags: [MINE], reminderTimes: ["06:30"] }));
+    localStorage.setItem("rasa.prefs.updatedAt", String(Date.now()));
+    await upload();
+    expect(tagIds().sort()).toEqual(["my-tag", "server-tag"]);
+    expect(settings().reminder_times).toEqual(["21:00"]);
+  });
+});
+
+describe("consent that does not touch the account's settings (review N-fake, P4c)", () => {
+  it("giving consent again while the question is open leaves an existing settings row alone", async () => {
+    server.seedSettings({ lang: "en", tz: "UTC", reminder_times: ["21:00"], skip_if_logged: false, tags: [], client_updated_at: "2026-11-01T00:00:00.000Z" });
+    await db.putLocal(input({ note: "someone's check-in" }));
+    await signedIn();
+    await auth.giveConsent({ locale: "en", ageConfirmed: true });
+    expect(server.state.settings!.reminder_times).toEqual(["21:00"]);
+    expect(server.state.settings!.skip_if_logged).toBe(false);
+  });
+
+  it("giving consent again after a version bump with unchanged device settings does not replace the account's settings", async () => {
+    server.seedSettings({ lang: "en", tz: "UTC", reminder_times: ["21:00"], skip_if_logged: false, tags: [], client_updated_at: "2026-11-01T00:00:00.000Z" });
+    server.state.consents.push(consentRow(0)); // an older consent version is active
+    await db.setMeta("ownerId", ME.id);
+    await signedIn();
+    expect(auth.getAuthState().consent).toBe("outdated");
+    await auth.giveConsent({ locale: "en", ageConfirmed: true });
+    expect(server.state.settings!.reminder_times).toEqual(["21:00"]);
+    expect(server.state.settings!.skip_if_logged).toBe(false);
+    expect(server.state.settings!.client_updated_at).toBe("2026-11-01T00:00:00.000Z");
+  });
+
+  it("giving consent again for an account that has settings merges: the field the device chose goes up, the account's others stay", async () => {
+    server.seedSettings({ lang: "en", tz: "UTC", reminder_times: ["21:00"], skip_if_logged: false, tags: [{ id: "server-tag", label: "Server tag", icon: "", group: "health" }], client_updated_at: "2026-11-01T00:00:00.000Z" });
+    server.state.consents.push(consentRow(0));
+    await db.setMeta("ownerId", ME.id);
+    (await import("../../../src/lib/prefs")).setPrefs({ lang: "id" });
+    await signedIn();
+    expect(auth.getAuthState().consent).toBe("outdated");
+    await auth.giveConsent({ locale: "en", ageConfirmed: true });
+    const row = server.state.settings!;
+    expect(row.lang).toBe("id");
+    expect(row.reminder_times).toEqual(["21:00"]);
+    expect(row.skip_if_logged).toBe(false);
+    expect(row.tags.map((t) => t.id)).toEqual(["server-tag"]);
+    const prefs = JSON.parse(localStorage.getItem("rasa.prefs") ?? "{}") as { lang?: string; reminderTimes?: string[] };
+    expect(prefs).toMatchObject({ lang: "id", reminderTimes: ["21:00"] });
+  });
+
+  it("a device that changed its settings sends them with their own stamp", async () => {
+    server.state.settings = null;
+    (await import("../../../src/lib/prefs")).setPrefs({ reminderTimes: ["07:15"] });
+    await signedIn();
+    await auth.giveConsent({ locale: "en", ageConfirmed: true });
+    expect(server.state.settings!.reminder_times).toEqual(["07:15"]);
+    expect(Date.parse(server.state.settings!.client_updated_at)).toBeGreaterThan(Date.parse("2026-12-01"));
   });
 });
 
