@@ -121,7 +121,7 @@ npm test
 npm run build
 ```
 
-Pada commit ini ketiganya lolos: `npm test` menjalankan 56 berkas dan 1209 tes. Jumlahnya akan berubah seiring kode.
+Pada commit ini ketiganya lolos: `npm test` menjalankan 58 berkas dan 1215 tes. Jumlahnya akan berubah seiring kode.
 
 ### Tes integrasi (`npm run test:it`): hanya ke proyek dev
 
@@ -132,6 +132,25 @@ Tes ini terhubung ke proyek Supabase sungguhan (`SUPABASE_URL` di `.env.local`).
 - **Jangan pernah** menjalankannya ke proyek produksi, sebelum maupun sesudah peluncuran.
 - Satu putaran penuh memakan waktu sekitar 11 menit (hasil pengukuran pembuat tes), dan menunggu sendiri bila Auth membatasi laju. Beri timeout lebih dari 10 menit bila lewat shell yang membatasinya.
 - Pembersihan sisa: `node tests/integration/cleanup.ts` menghapus semua user `*@rasa.test` dan mencetak jumlah baris. Perintah ini butuh `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, dan `VITE_SUPABASE_PUBLISHABLE_KEY` di `.env.local`.
+
+### Tes e2e (`tests/e2e`): hanya ke proyek dev
+
+Sembilan skenario berjalan di Chrome sungguhan terhadap build `dist/`, API lokal, dan proyek Supabase dev: mode lokal, offline, masuk dan consent, jeda sinkron, tarik consent, hapus akun, data v1, pengingat (Web Push nyata), dan PWA. Tidak ada skrip npm untuk ini. Jalankan:
+
+```sh
+npm run build
+E2E_OUT=/tmp/rasa-e2e node tests/e2e/run.mjs          # semua skenario
+E2E_OUT=/tmp/rasa-e2e node tests/e2e/run.mjs 04 08    # sebagian, menurut awalan nama berkas
+E2E_HEADED=1 E2E_OUT=/tmp/rasa-e2e node tests/e2e/run.mjs   # jendela Chrome terlihat
+```
+
+- Butuh Google Chrome. Jalurnya bawaan `/Applications/Google Chrome.app/...` (macOS), bisa diganti dengan `CHROME_PATH`.
+- Butuh `.env.local` dengan `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, dan `CRON_SECRET` (skenario pengingat memanggil cron lokal).
+- Skenario pengingat menghubungi `fcm.googleapis.com` untuk langganan dan kiriman push yang nyata. Email tidak dikirim: permintaan OTP dijawab secara lokal.
+- Skrip menolak jalan bila `SUPABASE_URL` bukan proyek `ahwjgotjsmiiegetmpsy` (`ALLOWED_PROJECT_REF` di `tests/e2e/lib/env.mjs`). Bila proyek dev-mu lain, ubah konstanta itu dulu.
+- Skrip membuat user `e2e-...@rasa.test` dan menghapus semuanya di akhir, juga bila ada skenario yang gagal. Jumlah sisanya dicetak. User yang alamatnya tidak berakhiran `@rasa.test` tidak disentuh.
+- **Jangan pernah** menjalankannya ke proyek produksi setelah peluncuran, sama seperti `test:it`.
+- Batas tes ini: tampilan "terpasang" (`display-mode: standalone`) dan aturan iOS disimulasikan di Chrome desktop, dan klik notifikasi oleh sistem operasi tidak diuji. Semua yang butuh ponsel ada di [docs/DEPLOY.md bagian 7](docs/DEPLOY.md#7-verifikasi-setelah-deploy).
 
 ## Struktur folder
 
@@ -149,7 +168,7 @@ supabase/
   migrations/           Skema, RLS, fungsi, cron, kuota (20261203000100 sampai 20261203000506)
   rollback/down.sql     Membongkar semua objek Rasa. Merusak data
   templates/            Email masuk dan ganti email (kode + tautan)
-tests/                  unit/, server/, contract/, integration/, fixtures/
+tests/                  unit/, server/, contract/, integration/, e2e/, fixtures/
 vercel.json             Region, rewrite /api, header keamanan dan CSP
 docs/                   DEPLOY.md, PRIVACY.md
 ```

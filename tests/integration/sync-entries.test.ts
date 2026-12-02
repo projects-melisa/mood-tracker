@@ -435,7 +435,7 @@ describe.skipIf(!process.env.RASA_IT)("sync_entries (ARCHITECTURE §1.6, §2.4)"
           const refused = await sync([entry()], g);
           expect(refused.error?.hint).toBe("global");
           // N4: while the tripwire is on, an edit that adds bytes is refused too; one that shrinks a row passes, as do
-          // deletes and a batch of one new entry plus one delete (net rows and bytes do not rise... see below).
+          // deletes and a batch of one new entry plus one delete (neither live rows nor live bytes rise).
           const now = () => new Date().toISOString();
           const grow = await sync([{ ...keep, note: "x".repeat(2000), client_updated_at: now() }], g);
           expect(grow.error?.code).toBe("54000");
