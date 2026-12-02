@@ -23,6 +23,7 @@ export function createFakeServer(now: () => number = Date.now) {
     settings: null as RemoteSettings | null,
     consent: true,
     failure: null as Failure,
+    silent: false as boolean | "deaf",
     afterPush: null as null | (() => Promise<void> | void),
     beforePullPage: null as null | ((page: number) => void),
     consents: [] as { id: number; consent_version: number; notice_version: string; locale: string; granted_at: string; withdrawn_at: string | null }[],
@@ -139,11 +140,21 @@ export function createFakeSupabase(server: FakeServer) {
     limit(n: number) { this.lim = n; return this; }
     range(from: number, to: number) { this.window = [from, to]; return this; }
     maybeSingle() { this.single = true; return this; }
+    private signal: AbortSignal | null = null;
+    abortSignal(signal: AbortSignal) { this.signal = signal; return this; }
     then<R1 = unknown, R2 = never>(res?: ((v: unknown) => R1 | PromiseLike<R1>) | null, rej?: ((e: unknown) => R2 | PromiseLike<R2>) | null) {
       return this.run().then(res, rej);
     }
     private async run(): Promise<unknown> {
       calls.rest.push(`${this.op}:${this.table}`);
+      if (server.state.silent) {
+        // A network that accepts the request and never answers; only an abort ends it.
+        await new Promise<never>((_resolve, reject) => {
+          if (server.state.silent === "deaf") return; // does not even notice an abort
+          const abort = () => reject(Object.assign(new Error("aborted"), { name: "AbortError" }));
+          if (this.signal?.aborted) abort(); else this.signal?.addEventListener("abort", abort, { once: true });
+        });
+      }
       const failed = httpFail();
       if (failed) return failed;
       if (this.table === "entries") {

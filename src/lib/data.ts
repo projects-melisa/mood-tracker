@@ -199,14 +199,40 @@ const text = (x: unknown): string | undefined => (typeof x === "string" ? x : un
 type ServerExport = Pick<ExportV2, "settings" | "consents" | "pushDevices"> & { entries: ExportV2["entries"] };
 
 /** The person's own consent rows, withdrawn ones included (the server keeps them as proof, and the person may see them). */
-async function readConsents(client: NonNullable<ReturnType<typeof getSupabase>>): Promise<ExportV2["consents"]> {
-  return rowsOf(await ok(client.from("consents").select("consent_version,notice_version,locale,granted_at,withdrawn_at").order("id", { ascending: true }))).map((c) => ({
+async function readConsents(client: NonNullable<ReturnType<typeof getSupabase>>, signal?: AbortSignal): Promise<ExportV2["consents"]> {
+  const query = client.from("consents").select("consent_version,notice_version,locale,granted_at,withdrawn_at").order("id", { ascending: true });
+  return rowsOf(await ok(signal ? query.abortSignal(signal) : query)).map((c) => ({
     consentVersion: Number(c.consent_version),
     noticeVersion: String(c.notice_version),
     locale: c.locale === "en" ? ("en" as const) : ("id" as const),
     grantedAt: String(c.granted_at),
     withdrawnAt: text(c.withdrawn_at) ?? null,
   }));
+}
+
+/** How long the export waits for the consent history when it is read without a sync: a silent network must not hold the person's own data back. */
+export const CONSENTS_TIMEOUT_MS = 5000;
+
+async function readConsentsWithin(client: NonNullable<ReturnType<typeof getSupabase>>, ms: number): Promise<ExportV2["consents"]> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => { controller.abort(); reject(new Error("consents timeout")); }, ms);
+  });
+  try {
+    return await Promise.race([readConsents(client, controller.signal), limit]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The pause kept on this device. Unreadable counts as paused: nothing is sent when we cannot tell (PR-28). */
+async function pausedOnDevice(): Promise<boolean> {
+  try {
+    return (await getMeta("paused")) === true;
+  } catch {
+    return true;
+  }
 }
 
 async function readServer(): Promise<ServerExport> {
@@ -266,6 +292,7 @@ export async function exportJson(): Promise<ExportV2> {
   const signedIn = auth.status === "signed-in" && auth.localDecision !== "foreign";
   const base = { app: "rasa" as const, version: 2 as const, exportedAt: toIso(Date.now()), ...(signedIn ? { account: { email: auth.email ?? null } } : {}) };
   const online = typeof navigator === "undefined" || navigator.onLine !== false;
+  const paused = await pausedOnDevice(); // while paused nothing goes to the server, the export included (PR-28)
   const fromDevice = async (): Promise<ExportV2> => {
     const { lang, tags, reminderTimes, skipIfLogged } = getPrefs();
     // Signed in without an active consent (or before the device question is answered) the server still holds the person's consent
@@ -275,8 +302,8 @@ export async function exportJson(): Promise<ExportV2> {
     if (signedIn) {
       try {
         const client = getSupabase();
-        if (!client || !online) throw new Error("no server");
-        consents = await readConsents(client);
+        if (!client || !online || paused) throw new Error("no server");
+        consents = await readConsentsWithin(client, CONSENTS_TIMEOUT_MS);
       } catch {
         unavailable = true;
       }
@@ -284,7 +311,7 @@ export async function exportJson(): Promise<ExportV2> {
     return { ...base, source: "device", settings: { lang, tags, reminderTimes, skipIfLogged }, entries: await listEntries(), consents, ...(unavailable ? { consentsUnavailable: true as const } : {}), pushDevices: [] };
   };
 
-  if (!online || !syncAllowed() || auth.localDecision !== "none" || !getSupabase()) return fromDevice();
+  if (paused || !online || !syncAllowed() || auth.localDecision !== "none" || !getSupabase()) return fromDevice();
   try {
     await syncNow();
     const server = await readServer();
