@@ -527,3 +527,8 @@ html:has(.install-sheet) { scroll-padding-bottom: calc(env(safe-area-inset-botto
 @media screen and (min-width: 1280px) and (min-height: 640px) {
   .summary-layout > .no-print { position: sticky; top: 24px; }
 }
+
+/* Windows High Contrast turns every background the same colour, so the current item in the navigation needs a mark that is not colour or fill. */
+@media (forced-colors: active) {
+  .tabbar button[aria-current="page"] span { text-decoration: underline 2px; text-underline-offset: 4px; }
+}

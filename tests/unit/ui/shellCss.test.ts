@@ -152,6 +152,18 @@ describe("the install sheet on desktop", () => {
   });
 });
 
+describe("the current navigation item in Windows High Contrast", () => {
+  it("is underlined, because forced colours remove its fill and only the weight is left", () => {
+    const block = blocks.find((b) => b.query === "(forced-colors: active)");
+    expect(block, "@media (forced-colors: active)").toBeDefined();
+    expect(rule(block!.body, '.tabbar button[aria-current="page"] span')).toMatch(/text-decoration:\s*underline/);
+  });
+
+  it("leaves the normal look alone: no underline on the current item outside forced colours", () => {
+    expect(plain + desktop.body + tablet.body).not.toMatch(/aria-current[^{]*\{[^}]*text-decoration/);
+  });
+});
+
 describe("the skip link", () => {
   it("is off-screen until it has keyboard focus, then drawn like the primary button", () => {
     const base = rule(plain, ".skip-link")!;
