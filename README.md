@@ -1,8 +1,8 @@
 # Rasa
 
-Rasa adalah pencatat suasana hati untuk refleksi diri. Satu check-in butuh dua ketukan: pilih mood, pilih energi. Catatan, kata emosi, dan aktivitas boleh ditambahkan kalau kamu mau.
+Rasa adalah pencatat suasana hati untuk refleksi diri. Satu check-in cukup dua ketukan: pilih mood, lalu Simpan. Energi, kata emosi, aktivitas, dan catatan boleh ditambahkan kalau kamu mau.
 
-Rasa **bukan alat medis**. Rasa tidak mendiagnosis, memantau, atau mengobati kondisi apa pun, dan bukan pengganti tenaga profesional. Layar "Butuh bantuan sekarang?" menautkan ke Healing119 (telepon 119 ext. 8) dan findahelpline.com.
+Rasa **bukan alat medis**. Rasa tidak mendiagnosis, memantau, atau mengobati kondisi apa pun, dan bukan pengganti tenaga profesional. Layar "Butuh bantuan sekarang?" menautkan ke Healing119 (telepon 119 ext. 8), nomor darurat 112, dan findahelpline.com.
 
 Dokumen ini untuk orang yang ingin menjalankan Rasa di komputernya, lalu men-deploy-nya ke akun Vercel dan Supabase miliknya sendiri.
 
@@ -16,10 +16,10 @@ Dokumen ini untuk orang yang ingin menjalankan Rasa di komputernya, lalu men-dep
 
 - Check-in mood (1 sampai 5) dan energi (rendah, sedang, tinggi), dengan kata emosi beserta artinya, aktivitas (tag), dan catatan bebas.
 - Check-in untuk waktu yang sudah lewat. Waktu di masa depan ditolak.
-- Riwayat, lalu Insight: rata-rata 7 dan 30 hari, tren, mood per hari dalam seminggu, aktivitas yang berasosiasi dengan hari yang lebih baik atau lebih berat, kata emosi terbanyak, dan "year in pixels". Insight adalah asosiasi dalam datamu sendiri, bukan sebab-akibat.
+- Riwayat dan Wawasan: rata-rata 7 dan 30 hari, tren, mood per hari dalam seminggu, aktivitas yang berasosiasi dengan hari yang lebih baik atau lebih berat, kata emosi terbanyak, dan "year in pixels". Wawasan menunjukkan keterkaitan dalam datamu sendiri, bukan sebab-akibat.
 - Saran strategi setelah check-in yang berat, dan kartu dukungan bila dalam 14 hari terakhir ada minimal 5 check-in di 4 hari berbeda dengan rata-rata mood 2 atau lebih rendah (`src/stats.ts`, `lowStretch`). Keduanya dihitung di perangkat dan tidak dikirim ke server.
 - Ringkasan yang bisa dicetak atau disimpan sebagai PDF.
-- Pengingat lewat notifikasi push pada jam yang kamu pilih, dengan opsi melewatkan pengingat sore dan malam bila kamu sudah check-in hari itu. Isi notifikasi selalu teks umum, tidak pernah menyebut mood atau catatan.
+- Pengingat lewat notifikasi push pada jam yang kamu pilih, dengan opsi melewatkan pengingat mulai pukul 12.00 bila kamu sudah check-in hari itu. Isi notifikasi selalu teks umum, tidak pernah menyebut mood atau catatan.
 - Bahasa Indonesia dan Inggris (mengikuti bahasa perangkat, bisa diganti di Pengaturan), tema terang, gelap, atau otomatis.
 - Ekspor JSON dan CSV, impor JSON.
 - Aplikasi web yang bisa dipasang (PWA) dan tetap bisa dipakai tanpa internet setelah kunjungan pertama.
@@ -29,7 +29,7 @@ Pengingat dikirim dari server, jadi hanya jalan untuk akun yang sudah setuju men
 
 ## Cara kerja
 
-Aplikasi berjalan di browser dan menyimpan check-in di IndexedDB lebih dulu. Bila kamu masuk dan setuju, perubahan dikirim ke Supabase (Postgres di Singapura) dan ditarik kembali di perangkat lain. Tulis ke tabel `entries` hanya lewat fungsi database `sync_entries`, dan row level security membatasi setiap akun pada barisnya sendiri. Satu fungsi Vercel (`api/index.ts`, Hono) mengurus hal yang tidak boleh dilakukan browser: langganan push, hapus akun, dan pengingat. Pengingat dijadwalkan oleh `pg_cron` di Supabase, yang tiap menit memanggil `/api/cron/reminders` lewat `pg_net`.
+Aplikasi berjalan di browser dan menyimpan check-in di IndexedDB lebih dulu. Bila kamu masuk dan setuju, perubahan dikirim ke Supabase (Postgres di Singapura) dan ditarik kembali di perangkat lain. Penulisan ke tabel `entries` hanya lewat fungsi database `sync_entries`, dan row level security membatasi setiap akun pada barisnya sendiri. Satu fungsi Vercel (`api/index.ts`, Hono) mengurus hal yang tidak boleh dilakukan browser: langganan push, hapus akun, dan pengingat. Pengingat dijadwalkan oleh `pg_cron` di Supabase, yang tiap menit memanggil `/api/cron/reminders` lewat `pg_net`.
 
 ```
 Browser (PWA, React)
@@ -53,7 +53,7 @@ Diagram ini ringkasan. Kontrak antarmodul dan keputusan arsitektur ada di `artif
 - Bukan alat medis (lihat atas).
 - **Push di iPhone dan iPad** hanya untuk web app yang dipasang ke Home Screen, dan butuh iOS atau iPadOS 16.4 atau lebih baru. Di Safari biasa tidak ada push. Izin notifikasi hanya bisa diminta lewat ketukan pengguna. Rasa menampilkan petunjuk ini di Pengaturan. Sumber: dokumentasi Apple, [Sending web push notifications in web apps and browsers](https://developer.apple.com/documentation/usernotifications/sending-web-push-notifications-in-web-apps-and-browsers).
 - Di iOS, Safari dan web app Home Screen tidak berbagi penyimpanan. Karena itu masuk dengan **kode** yang diketik di aplikasi terpasang, bukan dengan tautan dari aplikasi Mail (tautan terbuka di Safari, bukan di aplikasi terpasang).
-- Safari menghapus data situs yang tidak dikunjungi selama 7 hari, kecuali untuk web app Home Screen. Tanpa akun, data bisa hilang bila browser membersihkannya. Ekspor secara berkala, atau pakai akun.
+- Safari menghapus data situs setelah 7 hari pemakaian Safari tanpa interaksi dengan situs itu, kecuali untuk web app Home Screen. Tanpa akun, data bisa hilang bila browser membersihkannya. Ekspor secara berkala, atau pakai akun.
 - Check-in yang dihapus meninggalkan penanda kosong selama 30 hari agar penghapusan tersinkron. Perangkat yang offline lebih lama dari itu bisa menghidupkan lagi check-in yang sudah dihapus saat tersambung.
 - Satu akun dibatasi 20.000 check-in dan 20 MiB isi. Kalau batas tercapai, check-in baru ditolak, tetapi mengedit dan menghapus tetap bisa.
 - Rasa belum diuji di perangkat iOS atau Android fisik. Lihat daftar uji manual di [docs/DEPLOY.md](docs/DEPLOY.md#7-verifikasi-setelah-deploy).
@@ -120,16 +120,16 @@ npm test
 npm run build
 ```
 
-Pada commit ini ketiganya lolos: `npm test` menjalankan 56 berkas dan 1201 tes. Jumlahnya akan berubah seiring kode.
+Pada commit ini ketiganya lolos: `npm test` menjalankan 56 berkas dan 1209 tes. Jumlahnya akan berubah seiring kode.
 
 ### Tes integrasi (`npm run test:it`): hanya ke proyek dev
 
-Tes ini bicara ke proyek Supabase sungguhan (`SUPABASE_URL` di `.env.local`). Ia membuat user uji `*@rasa.test` lewat Admin API, menghapus akun, dan menggeser jam retensi ke masa depan. Karena itu:
+Tes ini terhubung ke proyek Supabase sungguhan (`SUPABASE_URL` di `.env.local`). Tes ini membuat user uji `*@rasa.test` lewat Admin API, menghapus akun, dan menggeser jam retensi ke masa depan. Karena itu:
 
 - Jalankan hanya dengan target eksplisit: `RASA_IT_TARGET=dev npm run test:it`. Tanpa itu tes menolak jalan (`Refusing to run: set RASA_IT_TARGET=dev on the command line`).
 - Tes menolak jalan juga bila proyek punya user yang alamatnya tidak berakhiran `@rasa.test`.
 - **Jangan pernah** menjalankannya ke proyek produksi, sebelum maupun sesudah peluncuran.
-- Satu putaran penuh makan sekitar 11 menit (hasil pengukuran pembuat tes), dan menunggu sendiri bila Auth membatasi laju. Beri timeout lebih dari 10 menit bila lewat shell yang membatasinya.
+- Satu putaran penuh memakan waktu sekitar 11 menit (hasil pengukuran pembuat tes), dan menunggu sendiri bila Auth membatasi laju. Beri timeout lebih dari 10 menit bila lewat shell yang membatasinya.
 - Pembersihan sisa: `node tests/integration/cleanup.ts` menghapus semua user `*@rasa.test` dan mencetak jumlah baris. Perintah ini butuh `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, dan `VITE_SUPABASE_PUBLISHABLE_KEY` di `.env.local`.
 
 ## Struktur folder

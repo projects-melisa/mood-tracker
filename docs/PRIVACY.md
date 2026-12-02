@@ -227,7 +227,7 @@ Di kedua berkas `src/views/privacy/privacy-notice.en.md` dan `privacy-notice.id.
 | `[EMAIL_PROVIDER_COUNTRY]` | Negara penyedia SMTP | K-05 | **Terbuka** |
 | `[EFFECTIVE_DATE]` | Tanggal berlaku pemberitahuan | | **Terbuka** |
 
-Aplikasi tidak boleh dirilis publik selama salah satunya masih ada: `npm run check:release` gagal sampai semuanya terisi (cara kerjanya ada di [DEPLOY.md, langkah 3.4](DEPLOY.md#34-periksa-build-dan-gerbang-rilis-sebelum-deploy)). Keputusan lain yang masih terbuka menurut audit privasi: plan Vercel (K-04), pasar UE dan wakil UE (K-08, K-09 ⚖️), registrasi PSE di Indonesia (K-11 ⚖️), dan pejabat PDP atau DPO (K-02, PR-41 ⚖️).
+Aplikasi tidak boleh dirilis publik selama salah satunya masih ada: `npm run check:release` gagal sampai semuanya terisi (cara kerjanya ada di [DEPLOY.md, langkah 3.4](DEPLOY.md#34-periksa-build-dan-gerbang-rilis-sebelum-deploy)). Keputusan lain yang masih terbuka menurut audit privasi: paket Vercel (K-04), pasar UE dan wakil UE (K-08, K-09 ⚖️), registrasi PSE di Indonesia (K-11 ⚖️), dan pejabat PDP atau DPO (K-02, PR-41 ⚖️).
 
 ### Peran
 
@@ -252,7 +252,7 @@ Peta ini juga berfungsi sebagai catatan aktivitas pemrosesan (GDPR Pasal 30). Ja
 | Data di perangkat: IndexedDB, antrean, token sesi, cache service worker | Kesehatan, di perangkat pengguna | Perangkat pengguna | Bekerja offline | Sampai pengguna keluar dan memilih menghapus, atau menghapus akun |
 | Surat permintaan hak subjek data | Umum, mungkin kesehatan | Kotak surat operator | Menjawab permintaan | Tentukan sendiri ⚖️ (usulan audit: paling lama 12 bulan sesudah selesai) |
 
-**Retensi otomatis harian.** Job `rasa-purge` memanggil `purge_old()` tiap hari 03:17 UTC. Selain baris di tabel, ia menghapus **akun yang tidak aktif 24 bulan** (aktivitas = masuk terakhir, penyegaran sesi, atau penulisan data sendiri) dan **pendaftaran yang tidak pernah dikonfirmasi setelah 7 hari**. Kode di `supabase/migrations/20261203000501_push_reminders_purge.sql`, `private.purge_old_at`.
+**Retensi otomatis harian.** Job `rasa-purge` memanggil `purge_old()` tiap hari 03:17 UTC. Selain baris di tabel, job ini menghapus **akun yang tidak aktif 24 bulan** (aktivitas = masuk terakhir, penyegaran sesi, atau penulisan data sendiri) dan **pendaftaran yang tidak pernah dikonfirmasi setelah 7 hari**. Kode di `supabase/migrations/20261203000501_push_reminders_purge.sql`, `private.purge_old_at`.
 
 **Peringatan bulan ke-23 tidak ada.** Rencana awal memuat email peringatan sebelum akun tidak aktif dihapus. Itu belum dibangun (butuh SMTP kustom dan kode tambahan). Pemberitahuan di aplikasi karena itu hanya berjanji bahwa akun dihapus otomatis setelah 24 bulan tanpa masuk atau sinkron. **Jangan mengembalikan kalimat "kami mengirim email"** sebelum peringatannya benar-benar bekerja, dan ubah teks pemberitahuan serta tesnya bersamaan.
 
@@ -265,11 +265,11 @@ Peta ini juga berfungsi sebagai catatan aktivitas pemrosesan (GDPR Pasal 30). Ja
 | Pihak | Peran | Lokasi | Perjanjian (DPA) | Yang harus kamu lakukan |
 |---|---|---|---|---|
 | Supabase | Database, Auth, backup | Database di Singapura. Log, telemetri, dukungan, dan penagihan bisa diproses di luar region; log disimpan di UE | DPA berlaku dengan menerima ketentuan layanan, dan memuat Klausul Kontrak Standar UE ([Data residency FAQ](https://supabase.com/legal/privacy-resources/data-residency-and-transfers-faq), [DPA](https://supabase.com/legal/customer-resources/data-processing-addendum)) | Unduh dan simpan salinan DPA versi berlaku. Langganan notifikasi perubahan sub-prosesor ([daftar](https://supabase.com/legal/subprocessors)) |
-| Vercel | Hosting aplikasi dan fungsi pengingat/akun | Fungsi di Singapura (`regions: ["sin1"]` di `vercel.json`). Berkas aplikasi disajikan dari jaringan global. Vercel, Inc. berkedudukan di AS | DPA Vercel menyebut paket **Pro dan Enterprise**; Hobby ditujukan untuk pemakaian non-komersial ([DPA](https://vercel.com/legal/dpa)) | Putuskan paket (K-04) dengan memperhatikan itu ⚖️. Jangan aktifkan Web Analytics, Speed Insights, Log Drains, atau Observability Plus tanpa merevisi pemberitahuan |
+| Vercel | Hosting aplikasi dan fungsi pengingat/akun | Fungsi di Singapura (`regions: ["sin1"]` di `vercel.json`). Berkas aplikasi disajikan dari jaringan global. Vercel, Inc. berkedudukan di AS | DPA Vercel berlaku untuk paket **Pro dan Enterprise** ([DPA](https://vercel.com/legal/dpa)); syarat layanan membatasi Hobby untuk pemakaian pribadi atau non-komersial ([Terms](https://vercel.com/legal/terms)) | Putuskan paket (K-04) dengan memperhatikan itu ⚖️. Jangan aktifkan Web Analytics, Speed Insights, Log Drains, atau Observability Plus tanpa merevisi pemberitahuan |
 | Penyedia SMTP | Mengirim email masuk (kode dan tautan) | Tergantung penyedia | Wajib punya DPA | Pilih penyedia (K-05), isi `[EMAIL_PROVIDER]` dan `[EMAIL_PROVIDER_COUNTRY]` |
 | Layanan push browser | Mengantar notifikasi | Dipilih browser pengguna | Di luar kendalimu | Isi notifikasi selalu teks umum dan terenkripsi |
 
-Data pengguna bisa berpindah ke Singapura (database), UE (log Supabase), dan AS (Vercel, penyedia SMTP, dukungan Supabase, layanan push). Menurut analisis privasi, Singapura tidak punya keputusan kecukupan UE dan lembaga PDP Indonesia belum menetapkan negara "setara", jadi pemberitahuan bersandar pada perlindungan kontraktual (SCC di DPA; UU PDP Pasal 56 ayat (3)) dan persetujuan pengguna (Pasal 56 ayat (4)). ⚖️ Minta pengacara memastikan ini sebelum rilis publik.
+Data pengguna bisa berpindah ke Singapura (database), UE (log Supabase), dan AS (Vercel, penyedia SMTP, dukungan Supabase, layanan push). Menurut analisis privasi, Singapura tidak punya keputusan kecukupan UE dan lembaga PDP Indonesia belum menetapkan negara "setara", jadi pemberitahuan bersandar pada pelindungan kontraktual (SCC di DPA; UU PDP Pasal 56 ayat (3)) dan persetujuan pengguna (Pasal 56 ayat (4)). ⚖️ Minta pengacara memastikan ini sebelum rilis publik.
 
 Tidak ada analitik, pelacak, atau skrip pihak ketiga di aplikasi. Font di-host sendiri. Peninjauan kode dan `npm run check:csp` menjaga itu.
 
@@ -296,7 +296,7 @@ Target internal: **3 x 24 jam** untuk setiap permintaan akses, perbaikan, pembat
 select public.account_footprint('<uuid user>'::uuid, '<email user>');
 ```
 
-Fungsi ini (migrasi `0506`) mengembalikan jumlah baris per tabel untuk user itu, termasuk baris log audit yang cocok lewat id atau email. **Harus tampak:** semua angka 0. Kalau user sudah terhapus, berikan emailnya lewat argumen kedua supaya baris log audit berdasarkan email tetap terhitung. Prosedur ini saya tulis dari membaca kode dan belum dijalankan terhadap proyek sungguhan.
+Fungsi ini (migrasi `0506`) mengembalikan jumlah baris per tabel untuk user itu, termasuk baris log audit yang cocok lewat id atau email. **Harus tampak:** semua angka 0. Kalau user sudah terhapus, berikan emailnya lewat argumen kedua supaya baris log audit berdasarkan email tetap terhitung. Prosedur ini ditulis dari membaca kode dan belum dijalankan terhadap proyek sungguhan.
 
 ### Insiden kebocoran data
 
@@ -313,7 +313,7 @@ Daftar ini dari audit privasi implementasi (`reviews/privacy.md` §5 milik misi 
 - [ ] **Pengendali dan kontak (K-01, K-02).** Isi `[CONTROLLER]`, `[CONTROLLER_ADDRESS]`, `[PRIVACY_EMAIL]` di kedua pemberitahuan.
 - [ ] **Tanggal berlaku.** Isi `[EFFECTIVE_DATE]`.
 - [ ] **Versi.** Bila isi pemberitahuan berubah setelah ada pengguna sungguhan, naikkan `NOTICE_VERSION` (`src/lib/auth.ts`). Bila yang berubah adalah tujuan atau jenis data, naikkan juga `CONSENT_VERSION` di kode dan di SQL (`private.min_consent_version()`) supaya pengguna diminta setuju lagi.
-- [ ] **Cek rilis.** `npm run check:release` lulus (ia memeriksa keenam placeholder dan setiap kata huruf besar dalam kurung siku di pemberitahuan).
+- [ ] **Cek rilis.** `npm run check:release` lulus (skrip ini memeriksa keenam placeholder dan setiap kata huruf besar dalam kurung siku di pemberitahuan).
 - [ ] **DPA Supabase.** Simpan salinan. Langganan notifikasi sub-prosesor.
 - [ ] **Vercel (K-04).** Pilih paket dengan memperhatikan DPA-nya. Pastikan region fungsi tetap `sin1`. Jangan aktifkan Web Analytics, Speed Insights, Log Drains, Observability Plus.
 - [ ] **SMTP (K-05).** Siapkan SMTP kustom dengan DPA dan template netral (tier Free menolak template kustom). Catat nama dan negaranya di pemberitahuan.

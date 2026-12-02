@@ -45,7 +45,7 @@ openssl rand -base64 32            # untuk CRON_SECRET, 44 karakter (minimal 32)
 - [ ] `CRON_SECRET` dicatat. Nilai yang sama dipakai di Vercel dan di Vault Supabase ([langkah 5](#5-pengingat-pg_cron-ke-vercel)).
 - [ ] `VAPID_SUBJECT` dipilih: `mailto:alamat-kamu@example.com` atau URL https yang kamu kendalikan. Pakai alamat operasional atau alamat privasi, **bukan email pribadi**: nilai ini dikirim ke layanan push (Google, Apple, Mozilla, Microsoft).
 
-Dari dashboard Supabase kamu juga butuh (Project Settings, bagian API dan API Keys): URL proyek, **publishable key** (`sb_publishable_...`), dan **secret key** (`sb_secret_...`). Produksi memakai secret key bentuk `sb_secret_`, bukan kunci `service_role` lama (JWT). Kunci lama memberi hak yang sama dan masih bisa dipakai API, tetapi sulit dicabut tanpa mengganti rahasia JWT. Lihat [dokumentasi API keys](https://supabase.com/docs/guides/api/api-keys).
+Dari dashboard Supabase kamu juga butuh (Project Settings, bagian API dan API Keys): URL proyek, **publishable key** (`sb_publishable_...`), dan **secret key** (`sb_secret_...`). Produksi memakai secret key bentuk `sb_secret_`, bukan kunci `service_role` lama (JWT). Kunci lama memberi hak yang sama dan masih bisa dipakai API, tetapi Supabase akan menghentikan kunci `anon` dan `service_role` pada awal 2027. Lihat [dokumentasi API keys](https://supabase.com/docs/guides/api/api-keys).
 
 Daftar lengkap variabel dan mana yang rahasia ada di [`.env.example`](../.env.example).
 
@@ -92,7 +92,7 @@ supabase db push
 
 Bila `db push` gagal pada ekstensi, aktifkan `pg_cron`, `pg_net`, dan `supabase_vault` di dashboard (Database, Extensions) lalu ulangi. Periksa di dashboard: lokasi menu bisa berubah.
 
-**Waktu menerapkan.** Kalau proyekmu sudah punya pengguna sungguhan dan kamu menerapkan migrasi baru, lakukan saat sepi. `0503` menghitung ulang `private.entry_quota` dan mengunci tabel itu, sehingga panggilan `sync_entries` menunggu sampai migrasi selesai. Tidak ada data hilang, hanya tertunda. `0504` tambahan murni dan cepat. Jangan sunting migrasi yang sudah diterapkan. Perubahan baru selalu lewat berkas migrasi baru.
+**Waktu menerapkan.** Kalau proyekmu sudah punya pengguna sungguhan dan kamu menerapkan migrasi baru, lakukan saat sepi. `0503` menghitung ulang `private.entry_quota` dan mengunci tabel itu, sehingga panggilan `sync_entries` menunggu sampai migrasi selesai. Tidak ada data hilang, hanya tertunda. `0504` hanya menambah objek baru dan cepat. Jangan sunting migrasi yang sudah diterapkan. Perubahan baru selalu lewat berkas migrasi baru.
 
 ### 2.3 Kunci tanda tangan JWT harus asimetris
 
@@ -105,7 +105,7 @@ API Rasa memverifikasi token pengguna secara lokal terhadap `JWKS` proyek dan **
   curl https://<project-ref>.supabase.co/auth/v1/.well-known/jwks.json
   ```
 
-  Pada pengembangan, tes integrasi dengan token sungguhan lolos dengan kunci `ES256`. Saya tidak menjalankan perintah `curl` ini ke proyekmu, jadi hasilnya perlu kamu lihat sendiri.
+  Pada pengembangan, tes integrasi dengan token sungguhan lolos dengan kunci `ES256`. Pembuat dokumen ini tidak menjalankan perintah `curl` ini ke proyekmu, jadi hasilnya perlu kamu lihat sendiri.
 
 ## 3. Vercel
 
@@ -140,7 +140,7 @@ Akibat dari memasang hanya di Production: Preview deployment tidak punya `VITE_*
 
 - [ ] `connect-src` di `vercel.json` memuat host proyek produksimu.
 
-Header lain di `vercel.json` (HSTS, `X-Content-Type-Options`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, `Cross-Origin-Opener-Policy`, `Permissions-Policy`) tidak perlu diubah. `script-src 'self'` tanpa `unsafe-inline`: skrip pihak ketiga, termasuk widget CAPTCHA, akan diblokir (lihat [4.5](#45-captcha)).
+Header lain di `vercel.json` (HSTS, `X-Content-Type-Options`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, `Cross-Origin-Opener-Policy`, `Permissions-Policy`) tidak perlu diubah. `script-src` hanya `'self'`, jadi skrip dari domain lain, termasuk widget CAPTCHA, diblokir (lihat [4.5](#45-captcha)).
 
 ### 3.4 Periksa build dan gerbang rilis sebelum deploy
 
@@ -155,7 +155,7 @@ npm run check:release
 
 **`npm run check:csp` harus mencetak `check-csp: ok`.** Jika `VITE_SUPABASE_URL` tidak diisi, skrip hanya memberi peringatan `skipped the connect-src host check` dan tetap menulis `ok`, jadi isi variabelnya. Pesan seperti `connect-src does not contain https://...` berarti langkah 3.3 belum benar.
 
-**`npm run check:release` wajib lulus sebelum peluncuran.** Ia memindai `dist/` dan `src/views/privacy/*.md` mencari placeholder pemberitahuan privasi yang belum diisi, dan harus mencetak `check-release: ok`. Pada kode saat ini ia **gagal** dengan daftar seperti ini, karena placeholder memang hanya bisa diisi oleh kamu:
+**`npm run check:release` wajib lulus sebelum peluncuran.** Skrip ini memindai `dist/` dan `src/views/privacy/*.md` mencari placeholder pemberitahuan privasi yang belum diisi, dan harus mencetak `check-release: ok`. Pada kode saat ini ia **gagal** dengan daftar seperti ini, karena placeholder memang hanya bisa diisi oleh kamu:
 
 ```
 check-release: 18 problem(s)
@@ -198,11 +198,11 @@ Commit pemberitahuan yang sudah terisi **sebelum** deploy. Vercel membangun dari
 
 ### 3.6 Paket Vercel
 
-Pemberitahuan privasi menyebut perjanjian pemrosesan data (DPA) dengan Vercel. DPA Vercel menyebut paket Pro dan Enterprise ([vercel.com/legal/dpa](https://vercel.com/legal/dpa)), dan paket Hobby untuk pemakaian non-komersial. Untuk rilis publik, putuskan paket dengan memperhatikan itu. Rinciannya di [PRIVACY.md](PRIVACY.md#bagian-operator).
+Pemberitahuan privasi menyebut perjanjian pemrosesan data (DPA) dengan Vercel. DPA Vercel berlaku untuk paket Pro dan Enterprise ([vercel.com/legal/dpa](https://vercel.com/legal/dpa)), dan syarat layanan Vercel membatasi paket Hobby untuk pemakaian pribadi atau non-komersial ([Terms of Service](https://vercel.com/legal/terms)). Untuk rilis publik, putuskan paket dengan memperhatikan itu. Rinciannya di [PRIVACY.md](PRIVACY.md#bagian-operator).
 
 ## 4. Supabase: login dan email
 
-Semua langkah di sini mempengaruhi proyek produksi, dan sebagian tidak bisa dilakukan lewat CLI.
+Semua langkah di sini memengaruhi proyek produksi, dan sebagian tidak bisa dilakukan lewat CLI.
 
 ### 4.1 SMTP kustom
 
@@ -263,11 +263,11 @@ Catatan hook: login password dimatikan oleh fungsi `private.custom_access_token_
 
 Tidak ada kunci `config.toml` untuk ini. Janji privasi dan retensi mengandaikan log audit Auth tidak menumpuk di database (dan job `purge_old` menghapus baris yang lebih tua dari 30 hari).
 
-- [ ] Di dashboard, pengaturan Authentication untuk proyek produksi, matikan opsi **Write audit logs to the database**. Pembuat backend tidak bisa memastikan lokasi menunya. Periksa di dashboard, dan baca [dokumentasi Auth audit logs](https://supabase.com/docs/guides/auth/audit-logs). Pada proyek dev, login sungguhan menghasilkan 0 baris di `auth.audit_log_entries`, jadi mungkin sudah mati, tetapi konfirmasi di dashboard.
+- [ ] Di dashboard proyek produksi, Authentication, bagian Configuration, **Audit Logs**: matikan **Write audit logs to the database** (lokasi menurut [dokumentasi Auth audit logs](https://supabase.com/docs/guides/auth/audit-logs), 2026-12-03; periksa di dashboard). Pada proyek dev, login sungguhan menghasilkan 0 baris di `auth.audit_log_entries`, jadi mungkin sudah mati, tetapi konfirmasi di dashboard.
 
 ## 5. Pengingat: pg_cron ke Vercel
 
-Job `rasa-reminders` (tiap menit) dan `rasa-purge` (tiap hari 03:17 UTC, kamu bisa melihat jadwal di `cron.job`) sudah dibuat oleh migrasi `0400`. Keduanya **tidak melakukan apa-apa** sampai dua rahasia Vault ada: `rasa_app_url` dan `rasa_cron_secret`. Fungsi `private.invoke_reminders()` mengembalikan `null` bila salah satunya tidak ada. Artinya pengingat tidak terkirim, tanpa galat apa pun.
+Job `rasa-reminders` (tiap menit) dan `rasa-purge` (tiap hari 03:17 UTC) sudah dibuat oleh migrasi `0400` (jadwal keduanya ada di `cron.job`). Keduanya **tidak melakukan apa-apa** sampai dua rahasia Vault ada: `rasa_app_url` dan `rasa_cron_secret`. Fungsi `private.invoke_reminders()` mengembalikan `null` bila salah satunya tidak ada. Artinya pengingat tidak terkirim, tanpa galat apa pun.
 
 Jalankan di SQL Editor dashboard Supabase (proyek produksi). Nilai pertama adalah alamat produksi **tanpa garis miring di akhir** (kode menambahkan `/api/cron/reminders`). Nilai kedua **sama persis** dengan `CRON_SECRET` di Vercel.
 
@@ -313,7 +313,7 @@ Tes integrasi membuat user `*@rasa.test`. Mereka harus nol sebelum peluncuran.
 
 ### 6.2 Jangan menjalankan `test:it` lagi ke proyek ini
 
-Setelah peluncuran, `RASA_IT_TARGET=dev npm run test:it` **tidak boleh** dijalankan ke proyek produksi. Ia membuat dan menghapus akun, dan memanggil `purge_old` dengan jam di masa depan. Gunakan proyek Supabase kedua untuk pengembangan dan tes, dengan `.env.local` yang menunjuk ke sana. `node tests/integration/cleanup.ts` adalah satu-satunya skrip tes yang aman dijalankan di produksi.
+Setelah peluncuran, `RASA_IT_TARGET=dev npm run test:it` **tidak boleh** dijalankan ke proyek produksi. Tes itu membuat dan menghapus akun, dan memanggil `purge_old` dengan jam di masa depan. Gunakan proyek Supabase kedua untuk pengembangan dan tes, dengan `.env.local` yang menunjuk ke sana. `node tests/integration/cleanup.ts` adalah satu-satunya skrip tes yang aman dijalankan di produksi.
 
 Mengenai `public.purge_old(p_now)` (varian dengan jam): sejak `0503`, bila `p_now` lebih dari satu menit di depan jam server dan ada akun yang bukan `@rasa.test`, fungsi menolak dengan `purge_future_refused` dan tidak menghapus apa pun. Hanya pemegang secret key yang bisa memanggilnya. Tidak ada tindakan yang perlu kamu lakukan, tetapi jangan membagikan secret key.
 
@@ -344,7 +344,7 @@ Kalau migrasi `0505` belum diterapkan, kolom `override` belum ada. Terapkan dulu
 ### 6.4 Batas biaya dan penggunaan
 
 - [ ] **Spend cap** Supabase aktif bila organisasimu di paket berbayar. Spend cap menentukan apakah organisasi boleh melewati kuota paketnya ([Control your costs](https://supabase.com/docs/guides/platform/cost-control)). Periksa di dashboard: tempat pengaturannya dan apakah paketmu punya.
-- [ ] Rencana pemantauan ukuran database ada (lihat 8.2). Pada tier Free, database 500 MB. Bila penuh, Supabase menjadikan database read-only untuk **semua** pengguna ([Database size](https://supabase.com/docs/guides/platform/database-size)).
+- [ ] Rencana pemantauan ukuran database ada (lihat 8.2). Pada tier Free, kuota ukuran database 500 MB (kuota penagihan). Mode read-only dipicu oleh disk, bukan kuota itu: disk proyek Free tetap 2 GB, dan saat terpakai 95%, Supabase menjadikan database read-only untuk **semua** pengguna ([Database size](https://supabase.com/docs/guides/platform/database-size)).
 - [ ] Batas kirim email (`email_sent`) sudah kamu tetapkan dengan sadar (langkah 4.2).
 
 ### 6.5 Gerbang rilis: `check:release`
@@ -414,7 +414,7 @@ Syarat: iOS atau iPadOS **16.4 atau lebih baru**, dan Rasa dipasang ke Home Scre
 - [ ] Di Safari buka alamat produksi, Share, **Add to Home Screen**, lalu buka Rasa **dari ikon Home Screen**.
 - [ ] Masuk di dalam aplikasi terpasang dengan **mengetik kode** dari email. Safari dan aplikasi terpasang tidak berbagi penyimpanan, jadi tautan dari aplikasi Mail akan membuka Safari dan tidak masuk ke aplikasi terpasang.
 - [ ] Pengaturan, aktifkan pengingat dengan mengetuk tombolnya (izin hanya bisa diminta lewat ketukan). Kirim uji: notifikasi muncul.
-- [ ] Kunci layar: notifikasi tampil dengan teks umum. Kirim uji kedua kali dalam satu menit ditolak ("Too many tests").
+- [ ] Kunci layar: notifikasi tampil dengan teks umum. Kirim uji kedua kali dalam satu menit ditolak ("Terlalu sering mencoba…" / "Too many tests…").
 - [ ] Hapus aplikasi dari Home Screen dan pasang lagi: periksa bahwa kamu bisa masuk dan data tersinkron kembali.
 
 ### 7.5 Android (perlu perangkat fisik, belum diuji)
@@ -450,7 +450,7 @@ select public.global_quota_usage();
 select user_id, n, bytes, d from private.entry_quota order by bytes desc limit 10;
 ```
 
-- [ ] Beri dirimu peringatan di **70%**: bila `used` ÷ `limit` mencapai 0,7, selidiki. Satu orang dengan notulen panjang mengisi sendiri sampai 20 MiB, jadi sekitar 15 sampai 20 akun penuh sudah bisa mengisi 500 MB.
+- [ ] Beri dirimu peringatan di **70%**: bila `used` ÷ `limit` mencapai 0,7, selidiki. Satu orang dengan catatan panjang bisa mengisi sendiri sampai 20 MiB, jadi sekitar 15 akun penuh sudah mencapai batas global 300 MiB.
 - [ ] Pantau juga ukuran database di dashboard (Reports, Database; periksa di dashboard) dan penggunaan email Auth.
 - [ ] Untuk peringatan otomatis, tulis sendiri pemeriksaan terjadwal. Pembuat dokumen ini tidak menemukan fitur peringatan ukuran database bawaan Supabase yang bisa dipastikan, jadi tidak ada yang diasumsikan di sini.
 
@@ -460,9 +460,9 @@ Selalu lewat berkas migrasi baru di `supabase/migrations/`, lalu `supabase db pu
 
 ### 8.4 Retensi otomatis
 
-`purge_old()` jalan tiap hari 03:17 UTC dan menghapus: penanda penghapusan lebih dari 30 hari; `reminder_log` lebih dari 7 hari; langganan push yang tidak berhasil terkirim 90 hari; baris `auth.audit_log_entries` lebih dari 30 hari; riwayat `cron.job_run_details` lebih dari 7 hari; pendaftaran yang tidak pernah dikonfirmasi lebih dari 7 hari; dan akun yang tidak aktif 24 bulan. Aktivitas dihitung dari masuk terakhir, penyegaran sesi, atau penulisan data sendiri.
+`purge_old()` jalan tiap hari 03:17 UTC dan menghapus: penanda penghapusan lebih dari 30 hari; `reminder_log` lebih dari 7 hari; langganan push yang selama 90 hari tidak pernah berhasil menerima kiriman; baris `auth.audit_log_entries` lebih dari 30 hari; riwayat `cron.job_run_details` lebih dari 7 hari; pendaftaran yang tidak pernah dikonfirmasi lebih dari 7 hari; dan akun yang tidak aktif 24 bulan. Aktivitas dihitung dari masuk terakhir, penyegaran sesi, atau penulisan data sendiri.
 
-Dua konsekuensi yang perlu kamu tahu:
+Tiga konsekuensi yang perlu kamu tahu:
 
 - **Perangkat offline lebih dari 30 hari** bisa menghidupkan lagi check-in yang sudah dihapus saat tersambung, karena penanda penghapusannya sudah dibersihkan.
 - **Tidak ada email peringatan bulan ke-23.** Kode menghapus akun otomatis pada 24 bulan tanpa email, dan pemberitahuan privasi di aplikasi sudah menulis itu ("kami menghapusnya otomatis"). Kalau kamu ingin memberi peringatan, itu pekerjaan kode tambahan dan butuh SMTP kustom (langkah 4.1). Setelah dibangun, pemberitahuan dan tesnya diubah bersamaan.
