@@ -32,6 +32,7 @@ afterEach(async () => {
   // The service keeps module-level state (in-flight run, timers, backoff): leave it idle for the next test.
   stops.splice(0).forEach((stop) => stop());
   h.allowed = false;
+  await setSyncPaused(false);
   await syncNow();
   vi.useRealTimers();
   vi.restoreAllMocks();
