@@ -37,6 +37,7 @@ afterEach(async () => {
   await syncNow();
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   Reflect.deleteProperty(navigator, "locks");
 });
 /** The current published status. */
@@ -137,6 +138,35 @@ describe("pause is shared between tabs (PR-28, review N1)", () => {
     await pauseInAnotherTab(false);
     h.allowed = true;
     expect(await syncNow()).toMatchObject({ state: "idle", paused: false });
+  });
+
+  it("a resume written by another tab is learned when the tab comes back to the foreground (no BroadcastChannel needed)", async () => {
+    vi.stubGlobal("BroadcastChannel", undefined);
+    started(startSync());
+    await setSyncPaused(true);
+    expect(status().paused).toBe(true);
+    await pauseInAnotherTab(false);
+    h.allowed = false; // while paused the account module blocks every run, so only a direct read of the stored choice can learn the resume
+    const heard = vi.fn();
+    const on = (e: Event) => heard((e as CustomEvent).detail);
+    addEventListener("rasa:sync-paused", on);
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.waitFor(() => expect(heard).toHaveBeenCalledWith(false));
+    await vi.waitFor(() => expect(status().paused).toBe(false));
+    removeEventListener("rasa:sync-paused", on);
+  });
+
+  it("a stored pause that cannot be read counts as paused: nothing is sent (PR-28)", async () => {
+    const real = IDBObjectStore.prototype.get;
+    vi.spyOn(IDBObjectStore.prototype, "get").mockImplementation(function (this: IDBObjectStore, key: IDBValidKey | IDBKeyRange) {
+      if (this.name === "meta" && key === "paused") throw new Error("storage unreadable");
+      return real.call(this, key);
+    });
+    await putLocal(input({ note: "waiting" }));
+    const result = await syncNow();
+    expect(result.state).toBe("disabled");
+    expect(sb.calls.rpc.filter((c) => c.fn === "sync_entries")).toHaveLength(0);
   });
 
   it("this tab's own pause is not undone by its slow write (no flicker back to running)", async () => {

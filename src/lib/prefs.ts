@@ -5,13 +5,11 @@ import { useCallback, useSyncExternalStore } from "react";
 import type { Lang } from "../i18n";
 import type { Tag } from "../moods";
 import { setMeta } from "./db";
-import { EVENTS, KEYS, normalizePrefs, readPrefs, readPrefsUpdatedAt, writePrefs } from "./internal";
+import { EVENTS, KEYS, normalizePrefs, readPrefs, readPrefsUpdatedAt, SYNCED_FIELDS, writePrefs, type SyncedField } from "./internal";
 import { requestSync } from "./sync";
 
 export type Theme = "auto" | "light" | "dark";
 export type Prefs = { lang: Lang; theme: Theme; tags: Tag[]; reminderTimes: string[]; skipIfLogged: boolean };
-
-const SYNCED = ["lang", "tags", "reminderTimes", "skipIfLogged"] as const;
 
 // Prefs are re-read only when the stored string changes, so getPrefs() keeps its identity between changes.
 let memo: { raw: string | null; value: Prefs } | null = null;
@@ -34,10 +32,10 @@ export function setPrefs(patch: Partial<Prefs>): void {
   const next = normalizePrefs({ ...prev, ...patch }, prev);
   const changed = (Object.keys(next) as (keyof Prefs)[]).filter((k) => JSON.stringify(next[k]) !== JSON.stringify(prev[k]));
   if (changed.length === 0) return;
-  const synced = changed.some((k) => (SYNCED as readonly string[]).includes(k));
-  const persisted = writePrefs(next, synced ? Math.max(Date.now(), readPrefsUpdatedAt() + 1) : null);
+  const synced = changed.filter((k): k is SyncedField => (SYNCED_FIELDS as readonly string[]).includes(k));
+  const persisted = writePrefs(next, synced.length > 0 ? Math.max(Date.now(), readPrefsUpdatedAt() + 1) : null, synced);
   memoryOnly = persisted ? null : next;
-  if (!synced) return;
+  if (synced.length === 0) return;
   // A failed flag write (IndexedDB unavailable) only means the change is not queued for sync.
   void setMeta("settingsDirty", true).catch(() => undefined);
   requestSync();

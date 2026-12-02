@@ -4,6 +4,7 @@ import {
   ackOutbox, applyRemote, dayKey, DB_NAME, DB_VERSION, getMeta, listEntries, markAllDirty, newId, openDb, outboxSize,
   putLocal, readOutbox, setMeta, toUuid, tombstoneLocal, wipeLocal, type EntryInput, type StoredEntry,
 } from "../../../src/lib/db";
+import { confirmedIds } from "../../../src/lib/local";
 
 const T0 = Date.UTC(2026, 10, 20, 3, 0); // 2026-11-20T10:00 in Asia/Jakarta
 const input = (over: Partial<EntryInput> = {}): EntryInput => ({ ts: T0, mood: 4, energy: 2, emotions: ["calm"], tags: ["work"], note: "hi", ...over });
@@ -243,6 +244,14 @@ describe("applyRemote", () => {
     expect(await applyRemote(rows)).toEqual({ changed: 0 });
     expect(await listEntries()).toHaveLength(2);
     expect(await outboxSize()).toBe(0);
+  });
+
+  it("a pulled row confirms the server holds it, whether it is new or identical to what is stored (review R5-3)", async () => {
+    const fresh = stored();
+    const same = stored({ ts: T0 + 1 });
+    await rawPut("entries", same); // already on the device, never confirmed
+    await applyRemote([fresh, same]);
+    expect(await confirmedIds()).toEqual(new Set([fresh.id, same.id]));
   });
 
   it("a pulled row older than a queued local edit is ignored (local wins and will be sent)", async () => {

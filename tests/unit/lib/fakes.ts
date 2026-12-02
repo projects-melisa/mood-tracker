@@ -149,11 +149,13 @@ export function createFakeSupabase(server: FakeServer) {
         const gt = (this.filters.find((f) => f.col === "updated_at" && f.op === "gt")?.val as string | undefined) ?? null;
         const after: PullAfter | null = this.keyset ?? (gt === null ? null : { updatedAt: gt, id: null });
         try {
+          const liveOnly = this.filters.some((f) => f.col === "deleted_at" && f.op === "is"); // like PostgREST: `deleted_at is null`
+          const keep = <T extends { deleted_at: string | null }>(rows: T[]) => (liveOnly ? rows.filter((r) => r.deleted_at === null) : rows);
           if (this.window) {
-            const all = await server.transport.pullEntries(after, Infinity);
+            const all = keep(await server.transport.pullEntries(after, Infinity));
             return ok(all.slice(this.window[0], this.window[1] + 1));
           }
-          return ok(await server.transport.pullEntries(after, this.lim));
+          return ok(keep(await server.transport.pullEntries(after, this.lim)));
         } catch (e) { return { data: null, error: e, status: (e as { status?: number }).status ?? 500 }; }
       }
       if (this.table === "user_settings") {
@@ -192,7 +194,9 @@ export function createFakeSupabase(server: FakeServer) {
         server.state.consents.forEach((c) => { c.withdrawn_at ??= new Date().toISOString(); });
         server.state.consents.push({ id: server.state.consents.length + 1, consent_version: args.p_consent_version as number, notice_version: args.p_notice_version as string, locale: args.p_locale as string, granted_at: new Date().toISOString(), withdrawn_at: null });
         const s = args.p_settings as Omit<RemoteSettings, "updated_at">;
-        server.state.settings = { ...s, updated_at: new Date().toISOString() };
+        // As in supabase/migrations (t05): an existing settings row is replaced only by a stamp that is not older.
+        const stored = server.state.settings;
+        if (!stored || Date.parse(stored.client_updated_at) <= Date.parse(s.client_updated_at)) server.state.settings = { ...s, updated_at: new Date().toISOString() };
         return ok(null);
       }
       if (fn === "forget_my_data") {
