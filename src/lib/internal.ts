@@ -189,3 +189,22 @@ export function isServerQuota(e: unknown): boolean {
     || (typeof x.code === "string" && SERVER_QUOTA.codes.includes(x.code))
     || SERVER_QUOTA.messages.some((re) => re.test(message));
 }
+
+export type AuthLinkResult = "signed-in" | "email-changed" | "error";
+let authLinkResult: AuthLinkResult | null = null;
+
+/**
+ * Called once by main.tsx when a sign-in link was completed. The result is kept AND announced: a link that fails
+ * without a network round trip can finish before the UI has attached its listener.
+ */
+export function announceAuthLink(result: AuthLinkResult): void {
+  authLinkResult = result;
+  dispatchEvent(new CustomEvent(EVENTS.authLink, { detail: result }));
+}
+
+/** The result of the sign-in link, once; null if there was none or it was already taken. */
+export function takeAuthLinkResult(): AuthLinkResult | null {
+  const result = authLinkResult;
+  authLinkResult = null;
+  return result;
+}

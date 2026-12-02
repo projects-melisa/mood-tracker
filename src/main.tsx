@@ -4,7 +4,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import { completeLinkSignIn } from "./lib/auth";
-import { EVENTS } from "./lib/internal";
+import { announceAuthLink } from "./lib/internal";
 import { registerSW } from "./lib/push";
 import { startSync } from "./lib/sync";
 import "./styles.css";
@@ -24,8 +24,9 @@ void registerSW();
 
 createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);
 
-// A sign-in link opens the app with a one-time token in the address; the result reaches the UI as an event.
+// A sign-in link opens the app with a one-time token in the address. The result is kept for takeAuthLinkResult() and
+// announced as an event, because it can be ready before the UI listens.
 void completeLinkSignIn().then((result) => {
-  if (result !== "none") dispatchEvent(new CustomEvent(EVENTS.authLink, { detail: result }));
+  if (result !== "none") announceAuthLink(result);
 });
 startSync();
