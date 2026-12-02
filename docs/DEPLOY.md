@@ -404,7 +404,7 @@ Gunakan jendela privat dan email milikmu sendiri.
 
 - [ ] Halaman terbuka tanpa galat CSP di konsol browser.
 - [ ] Layar masuk: masukkan email. Email datang dengan kode 8 digit **dan** tautan. Subjek tidak menyebut mood.
-- [ ] Mengetik kode 8 digit berhasil masuk. Kode yang salah ditolak. Kode yang sudah dipakai ditolak. (Kode yang salah dan kode yang kedaluwarsa memunculkan pesan yang sama, "kode sudah kedaluwarsa": itu perilaku sekarang karena Supabase memakai `otp_expired` untuk keduanya.)
+- [ ] Mengetik kode 8 digit berhasil masuk. Kode yang salah ditolak. Kode yang sudah dipakai ditolak. Kode yang salah dan kode yang kedaluwarsa memunculkan satu pesan yang sama ("Kode itu salah atau sudah kedaluwarsa. Periksa lagi, atau minta kode baru."), karena Supabase memakai `otp_expired` untuk keduanya.
 - [ ] Tautan di email, dibuka di browser, juga berhasil masuk.
 - [ ] Layar persetujuan muncul **sebelum** apa pun disinkron. Dua kotak harus dicentang untuk menyetujui. "Simpan di perangkat ini saja" tidak mengirim check-in ke server.
 - [ ] Setelah setuju, simpan satu check-in. Buka Rasa di browser lain atau perangkat lain, masuk dengan akun yang sama: check-in muncul.
@@ -439,7 +439,7 @@ Syarat: iOS atau iPadOS **16.4 atau lebih baru**, dan Rasa dipasang ke Home Scre
 - [ ] Chrome Android: buka alamat produksi, masuk, aktifkan pengingat, kirim uji. Apakah push di Chrome Android memerlukan aplikasi terpasang tidak terverifikasi dari dokumentasi resmi dalam riset proyek ini. Uji dua keadaan (di tab biasa dan setelah "Install app").
 - [ ] Notifikasi datang dari cron pada jam yang diatur, juga saat aplikasi tertutup dan layar mati. Catat bila hemat daya (Doze) menundanya.
 - [ ] Mengetuk notifikasi saat aplikasi tertutup membuka Rasa pada layar check-in (`/?checkin=1`).
-- [ ] Ikon badge di bilah status (tes e2e menemukan `public/icons/badge-96.png` tidak punya piksel transparan, sehingga Android kemungkinan menampilkan kotak polos, bukan smiley). Lihat ikonnya dan laporkan ke tim kode bila memang kotak.
+- [ ] Ikon badge di bilah status tampil sebagai smiley putih, bukan kotak polos. Tes e2e menemukan `public/icons/badge-96.png` dulu tanpa piksel transparan; sekarang berkas itu smiley putih di latar transparan dan ada tes unitnya (`tests/unit/lib/badge-icon.test.ts`). Bentuk di bilah status hanya terlihat di ponsel, jadi tetap lihat sendiri.
 - [ ] Tekan lama ikon aplikasi: dua pintasan ("Check in now", "Insights") muncul dan membuka layar yang benar. iOS tidak mendukung pintasan manifest.
 - [ ] Ganti zona waktu perangkat (mis. ke Asia/Jakarta) dan periksa pengingat tetap datang pada jam setempat yang diatur.
 
