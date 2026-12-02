@@ -13,7 +13,8 @@
     "test:watch": "vitest",
     "dev:api": "node --watch scripts/dev-api.ts",
     "test:it": "RASA_IT=1 vitest run --project integration",
-    "check:csp": "node scripts/check-csp.mjs"
+    "check:csp": "node scripts/check-csp.mjs",
+    "check:release": "node scripts/check-release.mjs"
   },
   "dependencies": {
     "@fontsource-variable/fraunces": "^5.3.0",
