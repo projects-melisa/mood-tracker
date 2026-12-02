@@ -14,6 +14,30 @@ const wideTall = at("screen and (min-width: 1280px) and (min-height: 640px)");
 const plain = topLevel(css);
 const px = (declarations: string, property: string) => Number(new RegExp(`${property}:\\s*(\\d+)px`).exec(declarations)![1]);
 
+describe("the layout blocks exist and are for screens only", () => {
+  it("has a block for 768, 1024, 1024 on a tall window, 1280, and 1280 on a tall window", () => {
+    for (const b of [tablet, desktop, desktopTall, wide, wideTall]) expect(b).toBeDefined();
+  });
+
+  it("never writes a height query on its own: every min-height sits behind `screen and (min-width: …)`", () => {
+    const heights = blocks.map((b) => b.query).filter((q) => /min-height/.test(q));
+    expect(heights.length).toBeGreaterThan(0);
+    for (const q of heights) expect(q).toMatch(/^screen and \(min-width: \d+px\) and \(min-height: \d+px\)$/);
+  });
+
+  it("keeps the column wrappers invisible below the wide breakpoint: display: contents, nothing else", () => {
+    expect(rule(plain, ".col, .summary-layout")?.replace(/\s+/g, "")).toBe("display:contents;");
+    expect(plain).not.toMatch(/\.col\b[^{]*\{[^}]*(flex|grid|gap|padding|position)/);
+    expect(plain).not.toMatch(/\.summary-layout\b[^{]*\{[^}]*(flex|grid|gap|padding|position)/);
+  });
+
+  it("puts none of the column rules in the unconditional part, which is also what print and phones get", () => {
+    expect(plain).not.toMatch(/grid-template-columns:[^;}]*(?:[57]fr|300px)/);
+    const withoutTheInvisibleRule = plain.replace(/\.col, \.summary-layout\s*\{[^}]*\}/, "");
+    expect(withoutTheInvisibleRule).not.toMatch(/\.(?:col|summary-layout)\b/);
+  });
+});
+
 describe("Today", () => {
   it("is one column below 1280 and two (7fr check-in, 5fr list) from 1280", () => {
     expect(tablet.body + desktop.body).not.toMatch(/data-screen="today"/);
@@ -125,5 +149,13 @@ describe("Consent", () => {
     expect(r).toMatch(/max-width:\s*680px/);
     expect(r).toMatch(/margin-inline:\s*auto/);
     expect(tablet.body).toMatch(/\.consent-list > div\s*\{[^}]*grid-template-columns:\s*10rem\s+minmax\(0,\s*1fr\)/);
+  });
+});
+
+describe("the wide pages", () => {
+  it("lifts the page to 1280px for the five two-column screens only, not for Privacy or Consent, which stay reading columns", () => {
+    const r = /((?:main\[data-screen="[a-z]+"\],?\s*)+)\{[^}]*max-width:\s*1280px/.exec(wide.body)!;
+    const screens = [...r[1].matchAll(/data-screen="([a-z]+)"/g)].map((m) => m[1]).sort();
+    expect(screens).toEqual(["history", "insights", "settings", "summary", "today"]);
   });
 });
