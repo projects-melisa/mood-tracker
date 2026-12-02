@@ -55,6 +55,9 @@ describe("Today", () => {
     expect(r).toMatch(/top:\s*24px/);
     expect(r).toMatch(/max-height:\s*calc\(100dvh\s*-\s*48px\)/);
     expect(r).toMatch(/overflow-y:\s*auto/);
+    // A scrolling area nobody can see scrolls is a trap: the bar is drawn, thin, in a colour of the palette.
+    expect(r).toMatch(/scrollbar-width:\s*thin/);
+    expect(r).toMatch(/scrollbar-color:\s*var\(--field\)\s+transparent/);
     // Only while the details are open, and only in two columns: closed, the list is as tall as it is.
     expect(rule(wide.body, 'main[data-screen="today"] > .card')).not.toMatch(/sticky/);
   });
