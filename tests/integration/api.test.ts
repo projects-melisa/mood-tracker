@@ -11,11 +11,13 @@ const AUTH = "A".repeat(22);
 
 describe.skipIf(!process.env.RASA_IT)("API against the real project", () => {
   const sent: string[] = [];
+  const payloads: string[] = [];
   let failWith: ((endpoint: string) => unknown) | null = null;
   const deps: ApiDeps = {
     supabase: admin,
-    sendNotification: async (sub) => {
+    sendNotification: async (sub, payload) => {
       sent.push(sub.endpoint);
+      payloads.push(payload);
       const f = failWith?.(sub.endpoint);
       if (f) throw f;
       return { statusCode: 201 };
@@ -74,7 +76,68 @@ describe.skipIf(!process.env.RASA_IT)("API against the real project", () => {
     expect(sent).toEqual([endpoint]);
     expect((await call("POST", "/api/push/test", u.accessToken, { endpoint })).status).toBe(429);
     const other = await newUser();
+    await giveConsent(other);
     expect((await call("POST", "/api/push/test", other.accessToken, { endpoint })).status).toBe(404);
+  });
+
+  it("test push: unsubscribing and registering again does not reset the 60 s limit (Codex #3)", async () => {
+    const w = await newUser();
+    await giveConsent(w);
+    const endpoint = fcm();
+    const body = { subscription: { endpoint, keys: { p256dh: P256DH, auth: AUTH } } };
+    expect((await call("POST", "/api/push/subscribe", w.accessToken, body)).status).toBe(200);
+    expect((await call("POST", "/api/push/test", w.accessToken, { endpoint })).status).toBe(200);
+    expect((await call("POST", "/api/push/unsubscribe", w.accessToken, { endpoint })).status).toBe(200);
+    expect((await call("POST", "/api/push/subscribe", w.accessToken, body)).status).toBe(200);
+    expect((await call("POST", "/api/push/test", w.accessToken, { endpoint })).status).toBe(429);
+  });
+
+  it("test push: written in the language of the user's settings, and refused without consent", async () => {
+    const w = await newUser();
+    await giveConsent(w, { lang: "id" });
+    const endpoint = fcm();
+    await call("POST", "/api/push/subscribe", w.accessToken, { subscription: { endpoint, keys: { p256dh: P256DH, auth: AUTH } } });
+    payloads.length = 0;
+    expect((await call("POST", "/api/push/test", w.accessToken, { endpoint })).status).toBe(200);
+    expect(JSON.parse(payloads[0]).title).toBe("Lagi merasa apa?");
+    const stranger = await newUser();
+    expect((await call("POST", "/api/push/test", stranger.accessToken, { endpoint })).status).toBe(403);
+  });
+
+  it("subscribe: an endpoint held by another user moves only with identical keys, else 422 endpoint_not_allowed (appsec F5)", async () => {
+    const owner = await newUser();
+    const taker = await newUser();
+    await giveConsent(owner);
+    await giveConsent(taker);
+    const endpoint = fcm();
+    expect((await call("POST", "/api/push/subscribe", owner.accessToken, { subscription: { endpoint, keys: { p256dh: P256DH, auth: AUTH } } })).status).toBe(200);
+    const refused = await call("POST", "/api/push/subscribe", taker.accessToken, { subscription: { endpoint, keys: { p256dh: "B".repeat(87), auth: "B".repeat(22) } } });
+    expect(refused.status).toBe(422);
+    expect(((await refused.json()) as ApiError).error.code).toBe("endpoint_not_allowed");
+    expect((await admin.from("push_subscriptions").select("user_id").eq("endpoint", endpoint).single()).data?.user_id).toBe(owner.id);
+    expect((await call("POST", "/api/push/subscribe", taker.accessToken, { subscription: { endpoint, keys: { p256dh: P256DH, auth: AUTH } } })).status).toBe(200);
+    expect((await admin.from("push_subscriptions").select("user_id").eq("endpoint", endpoint).single()).data?.user_id).toBe(taker.id);
+  });
+
+  it("subscribe racing forget_my_data never leaves a device behind (Codex #1)", async () => {
+    const w = await newUser();
+    for (let i = 0; i < 6; i++) {
+      await giveConsent(w);
+      const [sub] = await Promise.all([
+        call("POST", "/api/push/subscribe", w.accessToken, { subscription: { endpoint: fcm(), keys: { p256dh: P256DH, auth: AUTH } } }),
+        w.client.rpc("forget_my_data"),
+      ]);
+      expect([200, 403]).toContain(sub.status);
+      expect((await footprint(w.id)).push_subscriptions).toBe(0);
+    }
+  }, 120_000);
+
+  it("a token with an unsupported algorithm or garbage in place of a JWT is a plain 401", async () => {
+    const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
+    for (const token of [`${b64({ alg: "none", kid: "x" })}.${b64({ sub: u.id })}.`, "garbage", "a.b.c", `${b64({ alg: "ES256", kid: "no-such-key" })}.${b64({ sub: u.id })}.AAAA`]) {
+      const res = await call("POST", "/api/push/unsubscribe", token, { endpoint: fcm() });
+      expect(res.status, token.slice(0, 20)).toBe(401);
+    }
   });
 
   const cron = () => app.request("/api/cron/reminders", { method: "POST", headers: { Authorization: `Bearer ${ENV.CRON_SECRET}` } });

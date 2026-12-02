@@ -20,8 +20,15 @@ export const goodSub = (endpoint = FCM) => ({ subscription: { endpoint, keys: { 
 export class FakeSupabase {
   tables: Record<string, Row[]> = { user_settings: [], push_subscriptions: [] };
   tokens = new Map<string, { sub?: string; role?: string; session_id?: string }>();
+  /** Overrides for an rpc; anything not listed runs the built-in stand-in for the database function of that name. */
   rpcs: Record<string, (args: Row) => Result> = {};
   rpcCalls: { fn: string; args: Row }[] = [];
+  /** Every select, so tests can check how many users one lookup names. */
+  selects: { table: string; inValues: unknown[] | null }[] = [];
+  /** The Data API cuts every response at max_rows (1000 on Supabase). */
+  maxRows = 1000;
+  /** Per-user time of the last test push: state that must outlive the subscription rows. */
+  testState = new Map<string, number>();
   /** Errors to return for the next operation matching "<op>:<table>". */
   failures = new Map<string, DbError>();
   private seq = 0;
@@ -50,10 +57,53 @@ export class FakeSupabase {
   }
   rpc(fn: string, args: Row = {}) {
     this.rpcCalls.push({ fn, args });
-    const handler = this.rpcs[fn];
+    const failure = this.failures.get(`rpc:${fn}`);
+    if (failure) {
+      this.failures.delete(`rpc:${fn}`);
+      return Promise.resolve<Result>({ data: null, error: failure });
+    }
+    const handler = this.rpcs[fn] ?? this.builtin[fn];
     const result: Result = handler ? handler(args) : { data: null, error: null };
     return Promise.resolve(result);
   }
+
+  private consentActive(user: unknown) {
+    return this.tables.user_settings.some((r) => r.user_id === user);
+  }
+
+  /** The same rules as the SQL functions in supabase/migrations/*0501*, over the in-memory tables. */
+  private builtin: Record<string, (args: Row) => Result> = {
+    consent_active: (a) => ({ data: this.consentActive(a.p_user), error: null }),
+    register_push_subscription: (a) => {
+      if (!this.consentActive(a.p_user)) return { data: null, error: { code: "42501", message: "consent_required" } };
+      const subs = this.tables.push_subscriptions;
+      const existing = subs.find((r) => r.endpoint === a.p_endpoint);
+      if (existing && existing.user_id !== a.p_user && !(existing.p256dh === a.p_p256dh && existing.auth === a.p_auth)) {
+        return { data: null, error: { code: "22023", message: "endpoint_not_allowed" } };
+      }
+      if (subs.filter((r) => r.user_id === a.p_user && r.endpoint !== a.p_endpoint).length >= 10) {
+        return { data: null, error: { code: "P0001", message: "subscription_limit" } };
+      }
+      if (existing) {
+        Object.assign(existing, { user_id: a.p_user, p256dh: a.p_p256dh, auth: a.p_auth, failure_count: 0 });
+        return { data: existing.id, error: null };
+      }
+      const row = { id: this.nextId(), user_id: a.p_user, endpoint: a.p_endpoint, p256dh: a.p_p256dh, auth: a.p_auth, failure_count: 0 };
+      subs.push(row);
+      return { data: row.id, error: null };
+    },
+    claim_push_test: (a) => {
+      if (!this.consentActive(a.p_user)) return { data: { result: "consent_required" }, error: null };
+      const row = this.tables.push_subscriptions.find((r) => r.user_id === a.p_user && r.endpoint === a.p_endpoint);
+      if (!row) return { data: { result: "not_found" }, error: null };
+      const now = Date.parse(String(a.p_now));
+      const last = this.testState.get(String(a.p_user));
+      if (last !== undefined && now - last < 60_000) return { data: { result: "rate_limited" }, error: null };
+      this.testState.set(String(a.p_user), now);
+      const settings = this.tables.user_settings.find((r) => r.user_id === a.p_user);
+      return { data: { result: "ok", id: row.id, endpoint: row.endpoint, p256dh: row.p256dh, auth: row.auth, lang: (settings?.lang as string | undefined) ?? "en" }, error: null };
+    },
+  };
   nextId() {
     return `sub-${++this.seq}`;
   }
@@ -104,7 +154,8 @@ class Query implements PromiseLike<Result> {
     const rows = (this.db.tables[this.table] ??= []);
     let out: Row[] = [];
     if (this.op === "select") {
-      out = rows.filter((r) => this.matches(r));
+      this.db.selects.push({ table: this.table, inValues: (this.filters.find((f) => f.op === "in")?.val as unknown[] | undefined) ?? null });
+      out = rows.filter((r) => this.matches(r)).slice(0, this.db.maxRows);
     } else if (this.op === "insert") {
       const row = { id: this.db.nextId(), ...this.payload };
       rows.push(row);

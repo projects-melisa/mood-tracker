@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AccountDeleteRequest, ApiError, CronSummary, OkResponse, PushKeyResponse, PushPayload, SubscribeResponse } from "../../shared/api-contract.ts";
+import { CRON_CLAIM_LIMIT, CRON_LOOKUP_BATCH, CRON_SEND_BUDGET_MS } from "../../api/index.ts";
 import { ENV, FCM, OTHER, SESSION, USER, goodSub, setup } from "./helpers.ts";
 
 const code = async (res: Response) => ((await res.json()) as ApiError).error.code;
@@ -39,7 +40,7 @@ describe("routing and plumbing", () => {
     const { call, db } = setup();
     vi.spyOn(console, "error").mockImplementation(() => {});
     db.signIn("t");
-    db.auth.getClaims = async () => { throw new Error("boom secret-detail"); };
+    db.failures.set("delete:push_subscriptions", { message: "boom secret-detail" });
     const res = await call("POST", "/api/push/unsubscribe", { token: "t", body: { endpoint: FCM } });
     expect(res.status).toBe(500);
     const text = await res.text();
@@ -113,6 +114,50 @@ describe("authentication", () => {
     expect(res.status).toBe(401);
   });
 
+  const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
+  const jwt = (header: Record<string, unknown>) => `${b64(header)}.${b64({ sub: USER })}.c2ln`;
+
+  it("401, not 500, when verification throws (appsec F8)", async () => {
+    const { call, db } = setup();
+    db.auth.getClaims = async () => { throw new Error("importKey failed"); };
+    const res = await call("POST", "/api/push/unsubscribe", { token: jwt({ alg: "ES256", kid: "k" }), body: { endpoint: FCM } });
+    expect(res.status).toBe(401);
+    expect(await code(res)).toBe("unauthorized");
+  });
+
+  it("401 for an unsupported algorithm, without asking Supabase to verify it", async () => {
+    const { call, db } = setup();
+    let verified = 0;
+    db.auth.getClaims = async () => { verified++; return { data: null, error: { message: "x" } }; };
+    for (const alg of ["none", "HS256", "RS512", 5, undefined]) {
+      const res = await call("POST", "/api/push/unsubscribe", { token: jwt({ alg, kid: "k" }), body: { endpoint: FCM } });
+      expect(res.status, String(alg)).toBe(401);
+    }
+    expect(verified).toBe(0);
+  });
+
+  it("limits tokens with unseen key ids to 10 a minute, but keeps accepting a verified key", async () => {
+    const { call, db, state } = setup();
+    const good = jwt({ alg: "ES256", kid: "real" });
+    db.signIn(good);
+    let upstream = 0;
+    const verify = db.auth.getClaims;
+    db.auth.getClaims = async (t: string) => { upstream++; return verify(t); };
+    expect((await call("POST", "/api/push/unsubscribe", { token: good, body: { endpoint: FCM } })).status).toBe(200);
+    upstream = 0;
+    for (let i = 0; i < 40; i++) {
+      const res = await call("POST", "/api/push/unsubscribe", { token: jwt({ alg: "ES256", kid: `random-${i}` }), body: { endpoint: FCM } });
+      expect(res.status).toBe(401);
+    }
+    expect(upstream).toBeLessThanOrEqual(10);
+    expect((await call("POST", "/api/push/unsubscribe", { token: good, body: { endpoint: FCM } })).status).toBe(200);
+    // The window slides: a minute later unseen ids are tried again.
+    state.clock = new Date(state.clock.getTime() + 61_000);
+    upstream = 0;
+    await call("POST", "/api/push/unsubscribe", { token: jwt({ alg: "ES256", kid: "later" }), body: { endpoint: FCM } });
+    expect(upstream).toBe(1);
+  });
+
   it("reports server_misconfigured when Supabase is not configured", async () => {
     const { call } = setup({ supabase: null });
     const res = await call("POST", "/api/push/unsubscribe", { token: "x", body: { endpoint: FCM } });
@@ -163,11 +208,56 @@ describe("POST /api/push/subscribe", () => {
     expect(db.tables.push_subscriptions[0].user_id).toBe(USER);
   });
 
+  it("422 endpoint_not_allowed when the endpoint belongs to another user and the keys differ (appsec F5)", async () => {
+    const { call, db } = setup();
+    db.signIn("t");
+    db.consent();
+    db.addSub({ user_id: OTHER, endpoint: FCM, p256dh: "B".repeat(87), auth: "B".repeat(22) });
+    const res = await call("POST", "/api/push/subscribe", { token: "t", body: goodSub() });
+    expect(res.status).toBe(422);
+    expect(await code(res)).toBe("endpoint_not_allowed");
+    expect(db.tables.push_subscriptions).toHaveLength(1);
+    expect(db.tables.push_subscriptions[0]).toMatchObject({ user_id: OTHER, p256dh: "B".repeat(87) });
+  });
+
+  it("registers through one database operation and never writes the table itself (Codex #1)", async () => {
+    const { call, db } = setup();
+    db.signIn("t");
+    db.consent();
+    const writes: string[] = [];
+    const from = db.from.bind(db);
+    db.from = (table: string) => {
+      const q = from(table) as unknown as Record<string, (...a: unknown[]) => unknown>;
+      for (const op of ["insert", "upsert", "update", "delete"]) {
+        const original = q[op].bind(q);
+        q[op] = (...a: unknown[]) => { writes.push(`${op}:${table}`); return original(...a); };
+      }
+      return q as unknown as ReturnType<typeof from>;
+    };
+    expect((await call("POST", "/api/push/subscribe", { token: "t", body: goodSub() })).status).toBe(200);
+    expect(writes).toEqual([]);
+    expect(db.rpcCalls.map((c) => c.fn)).toEqual(["consent_active", "register_push_subscription"]);
+  });
+
+  it("403 when consent is withdrawn after the first check: the database operation decides", async () => {
+    const { call, db } = setup();
+    db.signIn("t");
+    db.consent();
+    db.rpcs.consent_active = () => {
+      db.tables.user_settings = [];
+      return { data: true, error: null };
+    };
+    const res = await call("POST", "/api/push/subscribe", { token: "t", body: goodSub() });
+    expect(res.status).toBe(403);
+    expect(await code(res)).toBe("consent_required");
+    expect(db.tables.push_subscriptions).toHaveLength(0);
+  });
+
   it("409 subscription_limit when the database refuses the 11th subscription", async () => {
     const { call, db } = setup();
     db.signIn("t");
     db.consent();
-    db.failures.set("upsert:push_subscriptions", { code: "P0001", message: "subscription_limit" });
+    db.failures.set("rpc:register_push_subscription", { code: "P0001", message: "subscription_limit" });
     const res = await call("POST", "/api/push/subscribe", { token: "t", body: goodSub() });
     expect(res.status).toBe(409);
     expect(await code(res)).toBe("subscription_limit");
@@ -278,6 +368,7 @@ describe("POST /api/push/test", () => {
   it("sends a test push to the caller's own subscription", async () => {
     const { call, db, sent } = setup();
     db.signIn("t");
+    db.consent();
     db.addSub({ endpoint: FCM });
     const res = await call("POST", "/api/push/test", { token: "t", body: { endpoint: FCM } });
     expect(res.status).toBe(200);
@@ -290,6 +381,7 @@ describe("POST /api/push/test", () => {
   it("404 not_found for an endpoint that belongs to someone else (IDOR), without sending", async () => {
     const { call, db, sent } = setup();
     db.signIn("t");
+    db.consent();
     db.addSub({ endpoint: FCM, user_id: OTHER });
     const res = await call("POST", "/api/push/test", { token: "t", body: { endpoint: FCM } });
     expect(res.status).toBe(404);
@@ -300,7 +392,9 @@ describe("POST /api/push/test", () => {
   it("429 rate_limited when the last test was under 60 seconds ago", async () => {
     const { call, db, sent, state } = setup();
     db.signIn("t");
-    db.addSub({ endpoint: FCM, last_test_at: new Date(state.clock.getTime() - 30_000).toISOString() });
+    db.consent();
+    db.addSub({ endpoint: FCM });
+    db.testState.set(USER, state.clock.getTime() - 30_000);
     const res = await call("POST", "/api/push/test", { token: "t", body: { endpoint: FCM } });
     expect(res.status).toBe(429);
     expect(await code(res)).toBe("rate_limited");
@@ -310,7 +404,9 @@ describe("POST /api/push/test", () => {
   it("allows a test again once 60 seconds have passed", async () => {
     const { call, db, state } = setup();
     db.signIn("t");
-    db.addSub({ endpoint: FCM, last_test_at: new Date(state.clock.getTime() - 61_000).toISOString() });
+    db.consent();
+    db.addSub({ endpoint: FCM });
+    db.testState.set(USER, state.clock.getTime() - 61_000);
     const res = await call("POST", "/api/push/test", { token: "t", body: { endpoint: FCM } });
     expect(res.status).toBe(200);
   });
@@ -318,6 +414,7 @@ describe("POST /api/push/test", () => {
   it("rate-limits two back-to-back tests", async () => {
     const { call, db } = setup();
     db.signIn("t");
+    db.consent();
     db.addSub({ endpoint: FCM });
     expect((await call("POST", "/api/push/test", { token: "t", body: { endpoint: FCM } })).status).toBe(200);
     expect((await call("POST", "/api/push/test", { token: "t", body: { endpoint: FCM } })).status).toBe(429);
@@ -327,6 +424,7 @@ describe("POST /api/push/test", () => {
     const { call, db, state } = setup();
     vi.spyOn(console, "error").mockImplementation(() => {});
     db.signIn("t");
+    db.consent();
     db.addSub({ endpoint: FCM });
     state.pushError = () => Object.assign(new Error("gone"), { statusCode: 410 });
     const res = await call("POST", "/api/push/test", { token: "t", body: { endpoint: FCM } });
@@ -339,6 +437,7 @@ describe("POST /api/push/test", () => {
     const { call, db, state } = setup();
     vi.spyOn(console, "error").mockImplementation(() => {});
     db.signIn("t");
+    db.consent();
     db.addSub({ endpoint: FCM });
     state.pushError = () => Object.assign(new Error("server error"), { statusCode: 500 });
     const res = await call("POST", "/api/push/test", { token: "t", body: { endpoint: FCM } });
@@ -346,10 +445,39 @@ describe("POST /api/push/test", () => {
     expect(db.tables.push_subscriptions).toHaveLength(1);
   });
 
+  it("403 consent_required without active consent, and nothing is sent", async () => {
+    const { call, db, sent } = setup();
+    db.signIn("t");
+    db.addSub({ endpoint: FCM });
+    const res = await call("POST", "/api/push/test", { token: "t", body: { endpoint: FCM } });
+    expect(res.status).toBe(403);
+    expect(await code(res)).toBe("consent_required");
+    expect(sent).toHaveLength(0);
+  });
+
+  it("writes the test push in the language of the user's settings (t08 F5)", async () => {
+    const { call, db, sent } = setup();
+    db.signIn("t");
+    db.tables.user_settings.push({ user_id: USER, lang: "id" });
+    db.addSub({ endpoint: FCM });
+    await call("POST", "/api/push/test", { token: "t", body: { endpoint: FCM } });
+    expect(JSON.parse(sent[0].payload).title).toBe("Lagi merasa apa?");
+  });
+
+  it("falls back to English when no language is stored", async () => {
+    const { call, db, sent } = setup();
+    db.signIn("t");
+    db.consent();
+    db.addSub({ endpoint: FCM });
+    await call("POST", "/api/push/test", { token: "t", body: { endpoint: FCM } });
+    expect(JSON.parse(sent[0].payload).title).toBe("How are you feeling?");
+  });
+
   it("never sends to a stored endpoint outside the allowlist", async () => {
     const { call, db, sent } = setup();
     vi.spyOn(console, "warn").mockImplementation(() => {});
     db.signIn("t");
+    db.consent();
     db.addSub({ endpoint: "https://169.254.169.254/latest" });
     const res = await call("POST", "/api/push/test", { token: "t", body: { endpoint: "https://169.254.169.254/latest" } });
     expect(res.status).toBe(404);
@@ -359,6 +487,7 @@ describe("POST /api/push/test", () => {
   it("uses a 10 s timeout, a 1 h TTL, and VAPID details from the environment", async () => {
     const { call, db, sent } = setup();
     db.signIn("t");
+    db.consent();
     db.addSub({ endpoint: FCM });
     await call("POST", "/api/push/test", { token: "t", body: { endpoint: FCM } });
     expect(sent[0].options).toMatchObject({
@@ -484,7 +613,7 @@ describe("POST /api/cron/reminders", () => {
     db.addSub({ endpoint: "https://web.push.apple.com/other", user_id: OTHER });
     const res = await call("POST", "/api/cron/reminders", { headers: bearer });
     expect(await res.json()).toEqual({ claimed: 1, sent: 2, removed: 0, failed: 0 });
-    expect(db.rpcCalls[0]).toEqual({ fn: "claim_due_reminders", args: { p_now: state.clock.toISOString() } });
+    expect(db.rpcCalls[0]).toEqual({ fn: "claim_due_reminders", args: { p_now: state.clock.toISOString(), p_limit: CRON_CLAIM_LIMIT } });
     expect(sent.map((s) => s.endpoint).sort()).toEqual([FCM, "https://updates.push.services.mozilla.com/x"].sort());
     expect(JSON.parse(sent[0].payload)).toMatchObject({ title: "Lagi merasa apa?", tag: "checkin" });
   });
@@ -587,6 +716,66 @@ describe("POST /api/cron/reminders", () => {
     const res = await call("POST", "/api/cron/reminders", { headers: bearer, body: { pad: "x".repeat(1100) } });
     expect(res.status).toBe(413);
   });
+  describe("capacity (appsec F11.6, Codex #2)", () => {
+    const many = (n: number, devicesEach: number, db: ReturnType<typeof setup>["db"]) => {
+      const rows = Array.from({ length: n }, (_, i) => ({ user_id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`, lang: "en" }));
+      claim(db, rows);
+      for (const r of rows) for (let d = 0; d < devicesEach; d++) db.addSub({ user_id: r.user_id, endpoint: `https://fcm.googleapis.com/fcm/send/${r.user_id}-${d}` });
+      return rows;
+    };
+
+    it("500 claimed users with 3 devices each: every device gets its push although one query would stop at 1000 rows", async () => {
+      const { call, db, sent } = setup();
+      many(500, 3, db);
+      const res = await call("POST", "/api/cron/reminders", { headers: bearer });
+      expect(await res.json()).toEqual({ claimed: 500, sent: 1500, removed: 0, failed: 0 });
+      expect(new Set(sent.map((x) => x.endpoint)).size).toBe(1500);
+    });
+
+    it("looks subscriptions up in batches of at most 100 users", async () => {
+      const { call, db } = setup();
+      many(500, 1, db);
+      await call("POST", "/api/cron/reminders", { headers: bearer });
+      const lookups = db.selects.filter((q) => q.table === "push_subscriptions");
+      expect(lookups).toHaveLength(Math.ceil(500 / CRON_LOOKUP_BATCH));
+      for (const q of lookups) expect(q.inValues!.length).toBeLessThanOrEqual(100);
+    });
+
+    it("asks the database for at most CRON_CLAIM_LIMIT claims per run, sized to fit maxDuration", async () => {
+      const { call, db } = setup();
+      claim(db, []);
+      await call("POST", "/api/cron/reminders", { headers: bearer });
+      expect(db.rpcCalls[0].args.p_limit).toBe(CRON_CLAIM_LIMIT);
+      expect(CRON_CLAIM_LIMIT).toBeLessThanOrEqual(300);
+      expect(CRON_SEND_BUDGET_MS).toBeLessThan(60_000);
+    });
+
+    it("stops starting sends once the send budget is spent, so a slow push service cannot overrun maxDuration", async () => {
+      const { call, db, state, sent } = setup();
+      many(300, 1, db);
+      const startedAt: number[] = [];
+      state.pushError = () => {
+        startedAt.push(state.clock.getTime());
+        state.clock = new Date(state.clock.getTime() + 1000); // every send takes one second
+        return null;
+      };
+      const t0 = state.clock.getTime();
+      const body = (await (await call("POST", "/api/cron/reminders", { headers: bearer })).json()) as CronSummary;
+      expect(body.claimed).toBe(300);
+      expect(body.sent).toBe(sent.length);
+      expect(body.sent + body.failed).toBe(300);
+      expect(body.failed).toBeGreaterThan(0);
+      expect(Math.max(...startedAt) - t0).toBeLessThanOrEqual(CRON_SEND_BUDGET_MS + 1000);
+    });
+
+    it("500 server_misconfigured when CRON_SECRET is shorter than 32 characters", async () => {
+      const short = "short-secret";
+      const { call } = setup({ env: { ...ENV, CRON_SECRET: short } });
+      const res = await call("POST", "/api/cron/reminders", { headers: { Authorization: `Bearer ${short}` } });
+      expect(res.status).toBe(500);
+      expect(await code(res)).toBe("server_misconfigured");
+    });
+  });
 });
 
 describe("push payload (PR-15)", () => {
@@ -620,6 +809,7 @@ describe("push payload (PR-15)", () => {
   it("the test push has the same shape with tag test", async () => {
     const { call, db, sent } = setup();
     db.signIn("t");
+    db.consent();
     db.addSub({ endpoint: FCM });
     await call("POST", "/api/push/test", { token: "t", body: { endpoint: FCM } });
     const payload = JSON.parse(sent[0].payload) as PushPayload;

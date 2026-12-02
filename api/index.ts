@@ -57,9 +57,40 @@ function payloadFor(lang: string, tag: PushPayload["tag"], random: () => number)
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const P256DH = /^[A-Za-z0-9_-]{80,100}={0,2}$/;
 const AUTH_SECRET = /^[A-Za-z0-9_-]{16,32}={0,2}$/;
-const TEST_PUSH_INTERVAL_MS = 60_000;
 const MAX_CONSECUTIVE_FAILURES = 5;
 const SEND_CONCURRENCY = 20;
+
+// Cron capacity (vercel.json: maxDuration 60 s, one run per minute). Worst case a send takes its 10 s timeout, so 20 at a
+// time is 2 sends/s: only ~90 sends fit in the 45 s send budget. Typical sends take ~0.3 s (~60/s, 2,700 per budget).
+// One run claims at most CRON_CLAIM_LIMIT reminders; the rest stay unclaimed (claim_due_reminders excludes only slots it
+// logged) and the next minute's run takes them, inside the 10 minute window. 200 per run is ~2,000 per slot window.
+// If the push services are slow enough to exhaust the budget, the remaining claimed reminders are dropped and counted as
+// failed rather than overrunning maxDuration: at-most-once by design (ARCHITECTURE §5.2).
+export const CRON_CLAIM_LIMIT = 200;
+export const CRON_SEND_BUDGET_MS = 45_000;
+// Subscription lookups per query. A user holds at most 10 devices, so 50 users is at most 500 rows: far below the
+// PostgREST max_rows of 1000 that would silently truncate a longer list.
+export const CRON_LOOKUP_BATCH = 50;
+const MIN_CRON_SECRET_LENGTH = 32;
+
+// Only these signing algorithms are accepted for access tokens; the project signs with ES256 (JWKS). A token that names
+// anything else is refused before any verification, so it cannot make supabase-js call the Auth server for it.
+const JWT_ALGS = new Set(["ES256", "RS256"]);
+// Tokens whose key id has never verified here are "probes". Each costs an upstream JWKS/user lookup, so they are capped.
+const PROBE_LIMIT = 10;
+const PROBE_WINDOW_MS = 60_000;
+const MAX_KNOWN_KIDS = 20;
+
+function jwtHeader(token: string): { alg: unknown; kid: string } | null {
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  try {
+    const h = JSON.parse(atob(parts[0].replace(/-/g, "+").replace(/_/g, "/")));
+    return isObject(h) ? { alg: h.alg, kid: typeof h.kid === "string" ? h.kid.slice(0, 64) : "" } : null;
+  } catch {
+    return null;
+  }
+}
 
 type Caller = { sub: string; sessionId: string | null };
 type SubRow = { id: string; user_id: string; endpoint: string; p256dh: string; auth: string; failure_count: number };
@@ -94,21 +125,47 @@ export function createApp(deps: ApiDeps): Hono {
 
   const smallBody = bodyLimit({ maxSize: 1024, onError: (c) => err(c, "payload_too_large") });
 
+  // Key ids that have verified a token on this instance, and the times of recent unverified-key attempts.
+  const knownKids = new Set<string>();
+  const probes: number[] = [];
+
+  // Any verification failure is a 401, never a 500 (appsec F8). Tokens with a key id this instance has not seen verify
+  // are limited to PROBE_LIMIT per minute, so unknown ids cannot be used to make the Auth server do work.
   async function authenticate(c: Context): Promise<Caller | Response> {
     const token = /^Bearer\s+(\S+)$/i.exec(c.req.header("Authorization") ?? "")?.[1];
     if (!token) return err(c, "unauthorized");
     if (!deps.supabase) return err(c, "server_misconfigured");
-    const { data, error } = await deps.supabase.auth.getClaims(token);
-    const claims = data?.claims;
-    if (error || !claims || claims.role !== "authenticated" || typeof claims.sub !== "string" || !UUID.test(claims.sub)) return err(c, "unauthorized");
+
+    const header = jwtHeader(token);
+    if (header) {
+      if (typeof header.alg !== "string" || !JWT_ALGS.has(header.alg)) return err(c, "unauthorized");
+      if (!knownKids.has(header.kid)) {
+        const now = deps.now().getTime();
+        while (probes.length > 0 && now - probes[0] > PROBE_WINDOW_MS) probes.shift();
+        if (probes.length >= PROBE_LIMIT) return err(c, "unauthorized");
+        probes.push(now);
+      }
+    }
+
+    let claims: Record<string, unknown> | undefined;
+    try {
+      const { data, error } = await deps.supabase.auth.getClaims(token);
+      if (error) return err(c, "unauthorized");
+      claims = data?.claims as Record<string, unknown> | undefined;
+    } catch {
+      return err(c, "unauthorized");
+    }
+    if (!claims || claims.role !== "authenticated" || typeof claims.sub !== "string" || !UUID.test(claims.sub)) return err(c, "unauthorized");
+    if (header && knownKids.size < MAX_KNOWN_KIDS) knownKids.add(header.kid);
     return { sub: claims.sub, sessionId: typeof claims.session_id === "string" ? claims.session_id : null };
   }
 
-  // Consent is the presence of the user's settings row, which only give_consent() creates and forget_my_data() removes.
-  async function hasConsent(db: SupabaseClient, sub: string): Promise<boolean> {
-    const { data, error } = await db.from("user_settings").select("user_id").eq("user_id", sub).maybeSingle();
+  // One definition of consent for everything: an active consent at the current version, decided by the database
+  // (public.consent_active, the same rule RLS, sync_entries and the reminder claim use).
+  async function consentActive(db: SupabaseClient, sub: string): Promise<boolean> {
+    const { data, error } = await db.rpc("consent_active", { p_user: sub });
     if (error) throw new Error("consent_lookup_failed");
-    return data !== null;
+    return data === true;
   }
 
   async function send(sub: PushTarget, payload: PushPayload): Promise<{ ok: true } | { ok: false; status: number | null }> {
@@ -143,7 +200,7 @@ export function createApp(deps: ApiDeps): Hono {
     const caller = await authenticate(c);
     if (caller instanceof Response) return caller;
     const db = deps.supabase!;
-    if (!(await hasConsent(db, caller.sub))) return err(c, "consent_required");
+    if (!(await consentActive(db, caller.sub))) return err(c, "consent_required");
 
     const body = await readJson(c);
     const s = isObject(body) && isObject(body.subscription) ? body.subscription : null;
@@ -152,15 +209,18 @@ export function createApp(deps: ApiDeps): Hono {
       || !P256DH.test(keys.p256dh) || !AUTH_SECRET.test(keys.auth)) return err(c, "bad_request");
     if (!isAllowedPushEndpoint(s.endpoint)) return err(c, "endpoint_not_allowed");
 
-    // The database trigger enforces the per-user limit; an endpoint already registered is moved to the caller.
-    const { data, error } = await db.from("push_subscriptions")
-      .upsert({ user_id: caller.sub, endpoint: s.endpoint, p256dh: keys.p256dh, auth: keys.auth, failure_count: 0 }, { onConflict: "endpoint" })
-      .select("id").single();
+    // One database operation: user lock, consent re-check and upsert in a single transaction, so a registration cannot
+    // re-create a device after forget_my_data. It also enforces the 10 device limit and refuses to take an endpoint
+    // held by another user unless the browser keys are identical.
+    const { data, error } = await db.rpc("register_push_subscription", { p_user: caller.sub, p_endpoint: s.endpoint, p_p256dh: keys.p256dh, p_auth: keys.auth });
     if (error) {
-      if (error.message?.includes("subscription_limit")) return err(c, "subscription_limit");
+      const message = error.message ?? "";
+      if (message.includes("consent_required")) return err(c, "consent_required");
+      if (message.includes("endpoint_not_allowed")) return err(c, "endpoint_not_allowed");
+      if (message.includes("subscription_limit")) return err(c, "subscription_limit");
       throw new Error("subscribe_failed");
     }
-    return c.json({ id: data.id as string } satisfies SubscribeResponse);
+    return c.json({ id: data as string } satisfies SubscribeResponse);
   });
 
   app.post("/push/unsubscribe", async (c) => {
@@ -177,27 +237,22 @@ export function createApp(deps: ApiDeps): Hono {
     const caller = await authenticate(c);
     if (caller instanceof Response) return caller;
     const db = deps.supabase!;
+    if (!(await consentActive(db, caller.sub))) return err(c, "consent_required");
     const body = await readJson(c);
     if (!isObject(body) || typeof body.endpoint !== "string") return err(c, "bad_request");
 
-    const { data: row, error } = await db.from("push_subscriptions")
-      .select("id, endpoint, p256dh, auth, last_test_at").eq("endpoint", body.endpoint).eq("user_id", caller.sub).maybeSingle();
-    if (error) throw new Error("test_lookup_failed");
-    if (!row || !isAllowedPushEndpoint(row.endpoint as string)) return err(c, "not_found");
+    // Lookup, consent re-check and the per-user 60 s limit in one locked operation. The limit belongs to the user, not
+    // the subscription row, so unsubscribing and registering again does not reset it.
+    const { data, error } = await db.rpc("claim_push_test", { p_user: caller.sub, p_endpoint: body.endpoint, p_now: deps.now().toISOString() });
+    if (error || !isObject(data)) throw new Error("test_claim_failed");
+    if (data.result === "consent_required") return err(c, "consent_required");
+    if (data.result === "rate_limited") return err(c, "rate_limited");
+    if (data.result !== "ok" || typeof data.endpoint !== "string" || !isAllowedPushEndpoint(data.endpoint)) return err(c, "not_found");
 
-    const now = deps.now();
-    const prev = (row.last_test_at as string | null) ?? null;
-    if (prev !== null && now.getTime() - new Date(prev).getTime() < TEST_PUSH_INTERVAL_MS) return err(c, "rate_limited");
-    // Claim the slot with a compare-and-set so two concurrent tests cannot both pass the rate limit.
-    const claim = db.from("push_subscriptions").update({ last_test_at: now.toISOString() }).eq("id", row.id as string);
-    const { data: claimed, error: claimError } = await (prev === null ? claim.is("last_test_at", null) : claim.eq("last_test_at", prev)).select("id");
-    if (claimError) throw new Error("test_claim_failed");
-    if (!claimed || claimed.length === 0) return err(c, "rate_limited");
-
-    const result = await send({ endpoint: row.endpoint as string, keys: { p256dh: row.p256dh as string, auth: row.auth as string } },
-      payloadFor("en", "test", deps.random));
+    const result = await send({ endpoint: data.endpoint, keys: { p256dh: String(data.p256dh), auth: String(data.auth) } },
+      payloadFor(typeof data.lang === "string" ? data.lang : "en", "test", deps.random));
     if (result.ok) return c.json({ ok: true } satisfies OkResponse);
-    if (gone(result.status)) await db.from("push_subscriptions").delete().eq("id", row.id as string);
+    if (gone(result.status)) await db.from("push_subscriptions").delete().eq("id", String(data.id));
     return err(c, "push_failed");
   });
 
@@ -218,46 +273,58 @@ export function createApp(deps: ApiDeps): Hono {
   });
 
   app.post("/cron/reminders", smallBody, async (c) => {
-    if (!env.CRON_SECRET || !deps.supabase) return err(c, "server_misconfigured");
+    if (!env.CRON_SECRET || env.CRON_SECRET.length < MIN_CRON_SECRET_LENGTH || !deps.supabase) return err(c, "server_misconfigured");
     const given = /^Bearer (.+)$/.exec(c.req.header("Authorization") ?? "")?.[1] ?? "";
     if (!(await timingSafeEqual(given, env.CRON_SECRET))) return err(c, "unauthorized");
     const db = deps.supabase;
+    const started = deps.now().getTime();
 
     // Claiming happens before sending: a slow or overlapping run can never send twice (at-most-once, by design).
-    const { data: claims, error } = await db.rpc("claim_due_reminders", { p_now: deps.now().toISOString() });
+    const { data: claims, error } = await db.rpc("claim_due_reminders", { p_now: deps.now().toISOString(), p_limit: CRON_CLAIM_LIMIT });
     if (error) throw new Error("claim_failed");
     const summary: CronSummary = { claimed: claims.length, sent: 0, removed: 0, failed: 0 };
     if (claims.length === 0) return c.json(summary);
 
     const langByUser = new Map<string, string>(claims.map((r: { user_id: string; lang: string }) => [r.user_id, r.lang]));
-    const { data: subs, error: subsError } = await db.from("push_subscriptions")
-      .select("id, user_id, endpoint, p256dh, auth, failure_count").in("user_id", [...langByUser.keys()]);
-    if (subsError) throw new Error("subscriptions_lookup_failed");
+    const userIds = [...langByUser.keys()];
 
-    const queue = [...(subs as SubRow[])];
-    const worker = async () => {
-      for (let sub = queue.shift(); sub; sub = queue.shift()) {
-        const result = await send({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-          payloadFor(langByUser.get(sub.user_id) ?? "en", "checkin", deps.random));
-        if (result.ok) {
-          summary.sent++;
-          await db.from("push_subscriptions").update({ last_success_at: deps.now().toISOString(), failure_count: 0 }).eq("id", sub.id);
-        } else if (gone(result.status)) {
+    const deliver = async (sub: SubRow) => {
+      if (deps.now().getTime() - started > CRON_SEND_BUDGET_MS) {
+        summary.failed++;
+        return;
+      }
+      const result = await send({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+        payloadFor(langByUser.get(sub.user_id) ?? "en", "checkin", deps.random));
+      if (result.ok) {
+        summary.sent++;
+        await db.from("push_subscriptions").update({ last_success_at: deps.now().toISOString(), failure_count: 0 }).eq("id", sub.id);
+      } else if (gone(result.status)) {
+        summary.removed++;
+        await db.from("push_subscriptions").delete().eq("id", sub.id);
+      } else {
+        summary.failed++;
+        const failures = sub.failure_count + 1;
+        if (failures >= MAX_CONSECUTIVE_FAILURES) {
           summary.removed++;
           await db.from("push_subscriptions").delete().eq("id", sub.id);
         } else {
-          summary.failed++;
-          const failures = sub.failure_count + 1;
-          if (failures >= MAX_CONSECUTIVE_FAILURES) {
-            summary.removed++;
-            await db.from("push_subscriptions").delete().eq("id", sub.id);
-          } else {
-            await db.from("push_subscriptions").update({ failure_count: failures }).eq("id", sub.id);
-          }
+          await db.from("push_subscriptions").update({ failure_count: failures }).eq("id", sub.id);
         }
       }
     };
-    await Promise.all(Array.from({ length: Math.min(SEND_CONCURRENCY, queue.length) }, worker));
+
+    // Subscriptions are read a batch of users at a time: one query for every claimed user would be cut off at the API's
+    // max_rows and silently skip devices.
+    for (let i = 0; i < userIds.length; i += CRON_LOOKUP_BATCH) {
+      const { data: subs, error: subsError } = await db.from("push_subscriptions")
+        .select("id, user_id, endpoint, p256dh, auth, failure_count").in("user_id", userIds.slice(i, i + CRON_LOOKUP_BATCH));
+      if (subsError) throw new Error("subscriptions_lookup_failed");
+      const queue = [...(subs as SubRow[])];
+      const worker = async () => {
+        for (let sub = queue.shift(); sub; sub = queue.shift()) await deliver(sub);
+      };
+      await Promise.all(Array.from({ length: Math.min(SEND_CONCURRENCY, queue.length) }, worker));
+    }
     return c.json(summary);
   });
 
