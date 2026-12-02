@@ -35,7 +35,7 @@ colors:
   dark-accent-ink: "#14181f"
   dark-danger: "#ff8a7a"
   dark-up: "#5fb884"
-  dark-mood-3: "#8d8a84"
+  dark-mood-3: "#8e94a3"
 typography:
   display:
     fontFamily: "Fraunces Variable, Georgia, serif"
@@ -209,7 +209,7 @@ A cool mist-and-navy base with five mood hues and four emotion-quadrant hues. Al
 ### Tertiary: mood colours (data only)
 - **Dusk Violet** (`#8a74d6`, `--m1`): "buruk sekali" (1), face 😣.
 - **Cornflower** (`#5b8fd6`, `--m2`): "kurang baik" (2), face 😕.
-- **Stone** (`#a3a8b4`, `--m3`): "biasa" (3), face 😐. A cool neutral in light, so the mark belongs to the same family as the Mist ground (it was a warm taupe, `#a8a196`); dark stays `#8d8a84`. Both reach 3:1 on a card and a raised panel; `contrast.test.ts` enforces it.
+- **Stone** (`#a3a8b4`, `--m3`): "biasa" (3), face 😐. A cool neutral in light, so the mark belongs to the same family as the Mist ground (it was a warm taupe, `#a8a196`). Dark is `#8e94a3`, also cool (it was a warm grey, `#8d8a84`, which read as brown beside the blue-black surfaces). Both reach 3:1 on a card and a raised panel; `contrast.test.ts` enforces it.
 - **Soft Green** (`#5fb884`, `--m4`): "baik" (4), face 🙂.
 - **Marigold** (`#efad35`, `--m5`): "sangat baik" (5), face 😄.
 - **Emotion quadrants** (`--q-red #e0644f`, `--q-yellow #e9b33a`, `--q-blue #5b8fd6`, `--q-green #5fb884`): the four circumplex quadrants. Used for emotion-word chips when selected, and for the four tinted cells in Insights. Selected quadrant chips carry fixed dark text (`#1f2a44`, `#10261a`, `#14181f`) chosen to reach 4.5:1 on each hue.
@@ -266,7 +266,7 @@ The shell and the screens inside it change with width. One DOM order serves ever
 
 **Below 768px (phones, 320 and 390 included).** A single scrolling column. `.rail` is `display: contents`, so the top bar and the tab bar behave as if it were not there. `main.page` is a flex column with a `14px` gap, `max-width: 620px`, centred, `16px` side padding (588px of content at most), `20px` top padding plus the top safe-area inset, and a bottom padding of `96px` plus the bottom safe-area inset so the last card clears the fixed tab bar (`240px` while the install sheet is up). A sticky `.statusbar` (z-index 9) holds the live region for "offline" and the "waiting to sync" pill. The top bar is one right-aligned help pill (`max-width: 620px`). The tab bar is `position: fixed` at the bottom, four equal columns, side padding `max(8px, calc(50vw - 310px))`. Pixel diffs against the pre-shell build at 320 and 390 are zero in both themes.
 
-**768 to 1023px (tablet portrait).** Same structure, wider page: `main.page` `max-width: 784px` with `32px` side padding (720px of content), the top bar and the tab bar follow that column, notices are at most `720px`. The status bar stays sticky and the tab bar stays at the bottom.
+**768 to 1023px (tablet portrait).** Same structure, wider page: `main.page` `max-width: 784px` with `32px` side padding (720px of content), the screen heading (and its buttons) has no side inset so it starts at the card edge, the top bar and the tab bar follow that column, notices are at most `720px`. The status bar stays sticky and the tab bar stays at the bottom.
 
 **1024px and up.** A side rail replaces the tab bar. `.app` becomes a grid of `--rail-w` (`232px`) and `minmax(0, 1fr)`, at most `1512px` wide and centred, so wider windows get empty margins in `--bg` rather than stretched cards (the middle of the content column is always `50% + --rail-w / 2`). `.rail` is a sticky, full-height (`100dvh`) column with `overflow-y: auto`, `28px 16px 24px` padding, a `1px --line` right border and an opaque `--bg` fill, holding, top to bottom: the brand (28px icon and "Rasa" in Fraunces 600 22px, not a heading or a link), the help pill at full rail width (`40px` tall, may wrap to two lines) and the navigation. Navigation items are `44px` tall, icon (20px) left of a 15px label, `12px` radius; inactive `--ink-2` 500, hover a half-strength `--raised`, current `--raised` with `--ink` 600 and `aria-current="page"`. The status bar and notices are static rows across the whole grid (a sticky bar at the top would cover the brand and the help pill). `main.page` is `max-width: 800px` with `--gutter` (`40px`) side padding and `32px` top, `64px` bottom padding (`200px` while the install sheet is up). `--rail-w` and `--gutter` are declared inside the media query, never in the first `:root` block.
 
@@ -292,7 +292,7 @@ From `1280px` the content column of the five two-column screens is `max-width: 1
 
 - **Hari ini.** While a check-in is open, the list of today's check-ins sticks at `24px` and is capped at `100dvh - 48px` with `overflow-y: auto`, so it follows the long form instead of floating in empty space, and a long list or note is scrolled inside it rather than left out of reach. The list asks for a thin scrollbar and draws edge shadows that show only where there is more to scroll to (a `local` background layer covers each shadow once the end is reached), because a system that hides scrollbars until you scroll would otherwise show nothing at rest. Closed, nothing sticks. From `1024px` the Save and Cancel bar sticks to the bottom of the open check-in: opaque `--surface`, a `1px --line` rule above, `12px` padding. It carries the card's bottom spacing, so the card ends where it always did. Mood then Save never needs a scroll.
 - **Riwayat.** The calendar sticks at `24px` only when the window is at least `720px` tall; the list scrolls with the page. There is no scroll area inside the screen.
-- **Wawasan.** The heading row and the three-number strip span both columns. Below them are two `div.col` stacks, flex columns from `768px` and `display: contents` below it: the trend and the weekday card on the left, the associations and the feelings card on the right. Stacks, not rows, so a tall card in one never opens a gap in the other (the old row grid left up to 200px empty under the shorter card); the cost is an uneven bottom edge. The order is the phone's order, so nothing moves in the DOM. The trend card is never made two columns wide (its chart scales with its width). An opened value table lengthens only the left stack. With no check-ins the single message card spans both.
+- **Wawasan.** The heading row and the three-number strip span both columns. Below them are two `div.col` stacks, flex columns from `768px` and `display: contents` below it: the trend and the weekday card on the left, the associations and the feelings card on the right. Stacks, not rows, so a tall card in one never opens a gap in the other (the old row grid left up to 200px empty under the shorter card); the left stack is the shorter one, so its last card (the weekday bars) grows to the height of the right stack, and the bars use that height (the track keeps `110px` as a minimum), so both stacks end on the same line. The order is the phone's order, so nothing moves in the DOM. The trend card is never made two columns wide (its chart scales with its width). An opened value table lengthens only the left stack (the weekday card then keeps its natural height). With no check-ins the single message card spans both.
 - **Pengaturan.** The two stacks are `div.col` wrappers, `display: contents` below 1280px, so a phone reads the same cards in the same order. The split sits after Tema, not after Pengingat: without an account the first four cards are about as tall as Aktivitas and Datamu together (about 47px apart at 1280px; split after Pengingat they were 578px apart). They are wrappers and not CSS columns because column layout moves a card to the other column whenever one grows (an opened sign-in form, an error).
 - **Ringkasan.** `div.summary-layout` is `display: contents` below 1280px and in print. From 1280px the controls column sticks at `24px` when the window is at least `640px` tall. The printed sheet is unchanged.
 
@@ -359,7 +359,7 @@ Soft and rounded, in a short ladder: `18px` for cards, dialogs and the install s
 
 ### Segmented control and toggles
 - **Seg:** a raised track (`12px` radius, `3px` padding) of 2 to 3 options; the chosen one rises to `--surface` with weight 600 and a small shadow. Built from hidden radios (energy) or `aria-pressed` buttons (theme, summary range).
-- **Checkbox rows:** a 24px native checkbox with `accent-color: var(--accent)`, copy in `--ink-2` 14px. On Consent, from 768px, two rows in a row are `8px` apart (a one-line label is only as tall as its box, so they touched).
+- **Checkbox rows:** a 24px native checkbox with `accent-color: var(--accent)`, copy in `--ink-2` 14px. On Consent, from 768px, two rows in a row are `8px` apart (a one-line label is only as tall as its box, so they touched). A row's hint (Ringkasan, "Sertakan catatanku") sits `2px` under its label.
 
 ### Inputs / Fields
 - **Style:** `1px --field` border, `--bg` fill, 12px radius, `10px 12px` padding; labels are 14px 600 legends above. Time inputs size to content. Textareas resize vertically.
@@ -367,7 +367,7 @@ Soft and rounded, in a short ladder: `18px` for cards, dialogs and the install s
 - **Error:** `--danger` 14px text below the field in a live region; invalid fields carry `aria-invalid` and `aria-describedby`.
 
 ### Entry row
-- A `40px` rounded face tile tinted by mood (25% over the card), then the mood word and time (right-aligned, tabular), emotion words in `--ink-2` 13.5px, the note (pre-wrap, wraps anywhere), and edit and delete icon buttons. Rows separate by a `1px --line` top border. History groups rows under a 13px day heading with a bottom hairline.
+- A `40px` rounded face tile tinted by mood (25% over the card), then the mood word and time (right-aligned, tabular), emotion words in `--ink-2` 13.5px, the note (pre-wrap, wraps anywhere), and edit and delete icon buttons. From 1280px the row is a grid (face, text, buttons) and the note takes the text and button columns on its own line, so it is not squeezed beside the buttons; the DOM is the same. Rows separate by a `1px --line` top border. History groups rows under a 13px day heading with a bottom hairline.
 
 ### Month calendar (History)
 - A 7-column grid, Monday first, `4px` gaps, `52px` minimum day height (`56px` from 768px). From 1024px it sits beside the list and, on a window at least 720px tall, stays in view while the list scrolls. Header: month name (live) with previous and next icon buttons (disabled at the first check-in's month and at the current month).
@@ -377,7 +377,7 @@ Soft and rounded, in a short ladder: `18px` for cards, dialogs and the install s
 ### Stat strip and charts (Insights)
 - **Stat strip:** one card, three columns divided by `1px --line` rules: a Fraunces figure (28px) above a 12.5px term. In the DOM the `dt` comes first (reverse column layout).
 - **Trend:** an SVG line with hairline gridlines at the five levels, round line joins, mood-coloured points with a data edge, and an HTML axis (Sangat baik, Biasa, Buruk sekali) so the words keep body size. The line breaks where days are missing. A `details` element offers the same values as a table.
-- **Weekday bars:** seven columns, tracks `110px` tall and at most `34px` wide, bars filled with the mood colour of the average, a `0.4s` height transition (none under reduced motion).
+- **Weekday bars:** seven columns, tracks at least `110px` tall (on Wawasan from 768px the track fills the card, which grows to the height of the right stack) and at most `34px` wide, bars filled with the mood colour of the average, a `0.4s` height transition (none under reduced motion).
 - **Impact lists:** two-column rows, name left, signed delta right in `--up` or `--danger`, with a one-line correlation caveat.
 - **Quadrant grid:** a 2 by 2 of tinted cells (18 to 22% of the quadrant colour) with a Fraunces percentage.
 
@@ -387,7 +387,7 @@ Soft and rounded, in a short ladder: `18px` for cards, dialogs and the install s
 - **Behaviour:** `go(tab)` swaps the view, rewrites the URL with `?tab=`, scrolls to top, and moves focus to the new screen's `h1` (given `tabindex=-1`). The navigation comes before the screen in the DOM at every width, so Shift+Tab from the heading lands on it. Privacy and Ringkasan are not tabs: they are pages entered from Pengaturan and Wawasan, with a Back button (`go(previous)`).
 
 ### Dialog (Help, confirm, local data)
-- A modal on a `rgb(10 14 24 / 0.55)` backdrop, centred, `min(440px, 100%)` wide, `100dvh - 32px` tall at most, scrolling inside; 18px radius, 20px padding, 12px gap; Fraunces 21px title, 14.5px `--ink-2` body, actions right-aligned. The background is `inert`, Tab is trapped, Escape closes the top dialog, focus returns to the opener, `data-autofocus` picks the first focus. Destructive confirms use `alertdialog`, the solid danger button and an optional type-the-word field.
+- A modal on a `rgb(10 14 24 / 0.55)` backdrop, centred, `min(440px, 100%)` wide, `100dvh - 32px` tall at most, scrolling inside; 18px radius, 20px padding, 12px gap; Fraunces 21px title, 14.5px `--ink-2` body, actions right-aligned. The background is `inert`, Tab is trapped, Escape closes the top dialog, focus returns to the opener, `data-autofocus` picks the first focus. Destructive confirms use `alertdialog`, the solid danger button and an optional type-the-word field; their form is a flex column with the same 12px gap, so the field and the buttons never touch.
 - **Help content:** two `help-service` panels (raised, 14px radius): Healing119 (primary "call" button with `tel:119,8`, a web link) and 112 (solid danger button), a findahelpline.com link and a not-a-medical-device note.
 
 ### Install sheet
