@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 import type { Tag } from "../moods";
 import { syncAllowed } from "./auth";
 import { ackOutbox, applyRemote, getMeta, listEntries, outboxSize, readOutbox, setMeta, type StoredEntry } from "./db";
+import { settlePush } from "./local";
 import { EVENTS, fromRemote, normalizePrefs, parseTime, readPrefs, readPrefsUpdatedAt, sanitizeEntry, toIso, writePrefs } from "./internal";
 import { getSupabase } from "./supabase";
 
@@ -21,9 +22,11 @@ export type RemoteSettings = {
   lang: "en" | "id"; tz: string; reminder_times: string[];
   skip_if_logged: boolean; tags: Tag[]; client_updated_at: string; updated_at?: string;
 };
+/** Keyset position: rows strictly after (updatedAt, id), or strictly after updatedAt when id is null. */
+export type PullAfter = { updatedAt: string; id: string | null };
 export type SyncTransport = {
   pushEntries(rows: RemoteEntry[]): Promise<RemoteEntry[]>;
-  pullEntries(since: string | null, limit: number): Promise<RemoteEntry[]>;
+  pullEntries(after: PullAfter | null, limit: number): Promise<RemoteEntry[]>;
   pushSettings(s: RemoteSettings): Promise<void>;
   pullSettings(): Promise<RemoteSettings | null>;
 };
@@ -70,13 +73,9 @@ export function createSyncEngine(transport: SyncTransport, now: () => number = D
 
       const reply = await transport.pushEntries(sendable.map(toRemote));
 
-      // Entries edited while the request was in flight keep their newer local version and stay queued.
-      const queuedNow = new Map((await readOutbox(Infinity)).map((r) => [r.id, r.updatedAt]));
-      const settled = sendable.filter((r) => queuedNow.get(r.id) === r.updatedAt);
-      await ackOutbox(settled.map((r) => ({ id: r.id, updatedAt: r.updatedAt })));
-      const settledIds = new Set(settled.map((r) => r.id));
-      const serverRows = reply.filter((r) => settledIds.has(r.id)).map(fromRemote).filter((r): r is StoredEntry => r !== null);
-      await applyRemote(serverRows, { force: true }); // for the ids just sent, the server's version is the truth
+      // One transaction: rows edited while the request was in flight keep their newer local version and stay queued;
+      // the others leave the queue and take the server's version.
+      await settlePush(sendable, reply.map(fromRemote).filter((r): r is StoredEntry => r !== null));
     }
   }
 
@@ -85,32 +84,35 @@ export function createSyncEngine(transport: SyncTransport, now: () => number = D
     const cursorMs = parseTime(cursor);
     const lastFull = (await getMeta("lastFullPullAt")) ?? null;
     const full = lastFull === null || cursorMs === null || now() - lastFull > FULL_RESYNC_MS;
-    let since: string | null = full ? null : toIso(cursorMs! - LOOKBACK_MS);
+    let after: PullAfter | null = full ? null : { updatedAt: toIso(cursorMs! - LOOKBACK_MS), id: null };
     let newest = full ? null : cursor;
-    const liveOnServer = new Set<string>();
+    const onServer = new Set<string>(); // every id the server returned, valid or not, deleted or not
 
     for (;;) {
-      const page = await transport.pullEntries(since, PAGE);
+      const page = await transport.pullEntries(after, PAGE);
       const rows: StoredEntry[] = [];
       for (const r of page) {
+        if (typeof r.id === "string") onServer.add(r.id);
         const row = fromRemote(r);
-        if (!row) continue;
-        rows.push(row);
-        if (row.deletedAt == null) liveOnServer.add(row.id);
+        if (row) rows.push(row);
       }
       await applyRemote(rows);
-      const last = page.at(-1)?.updated_at;
+      const lastRow = page.at(-1);
+      const last = lastRow?.updated_at;
       if (last && (newest === null || last > newest)) newest = last;
-      if (page.length < PAGE || !last) break;
-      since = last;
+      if (page.length < PAGE || !lastRow || !last) break;
+      // A page that does not move forward would loop forever, and would leave the read incomplete.
+      if (after && (last < after.updatedAt || (after.id !== null && last === after.updatedAt && lastRow.id <= after.id))) throw new Error("pull_stalled");
+      after = { updatedAt: last, id: lastRow.id };
     }
     if (newest !== null) await setMeta("pullCursor", newest);
     if (!full) return;
 
-    // Only after the whole pull succeeded: local rows the server no longer has, and that are not waiting to be sent, are gone.
+    // Only after a complete read (a short last page, no error): local rows the server does not have, and that are not waiting
+    // to be sent, are gone.
     const local = await listEntries();
     const queued = new Set((await readOutbox(Infinity)).map((r) => r.id));
-    const stale = local.filter((e) => !liveOnServer.has(e.id) && !queued.has(e.id));
+    const stale = local.filter((e) => !onServer.has(e.id) && !queued.has(e.id));
     if (stale.length > 0) await applyRemote(stale.map((e) => ({ ...e, deletedAt: e.updatedAt })));
     await setMeta("lastFullPullAt", now());
   }
@@ -191,10 +193,11 @@ function supabaseTransport(client: SupabaseClient): SyncTransport {
     async pushEntries(batch) {
       return rows(await call(() => client.rpc("sync_entries", { p_rows: batch })));
     },
-    async pullEntries(since, limit) {
+    async pullEntries(after, limit) {
       return rows(await call(() => {
         let q = client.from("entries").select(ENTRY_COLUMNS);
-        if (since !== null) q = q.gt("updated_at", since);
+        if (after !== null && after.id === null) q = q.gt("updated_at", after.updatedAt);
+        else if (after !== null) q = q.or(`updated_at.gt.${after.updatedAt},and(updated_at.eq.${after.updatedAt},id.gt.${after.id})`);
         return q.order("updated_at", { ascending: true }).order("id", { ascending: true }).limit(limit);
       }));
     },

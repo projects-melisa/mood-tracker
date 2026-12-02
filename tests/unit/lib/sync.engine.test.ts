@@ -165,7 +165,7 @@ describe("pull: cursor, lookback, paging", () => {
 
     server.state.pulls.length = 0;
     await engine().syncNow();
-    expect(server.state.pulls[0].since).toBe(new Date(Date.parse(cursor) - 120_000).toISOString());
+    expect(server.state.pulls[0].after).toEqual({ updatedAt: new Date(Date.parse(cursor) - 120_000).toISOString(), id: null });
   });
 
   it("reads a row that committed late, inside the 2-minute lookback, and applying re-read rows changes nothing", async () => {
@@ -182,16 +182,16 @@ describe("pull: cursor, lookback, paging", () => {
     expect(changed).toHaveBeenCalledTimes(1); // only the late row is new; the early one was re-read unchanged
   });
 
-  it("pages through more than 500 rows, continuing after the last updated_at of each page", async () => {
+  it("pages through more than 500 rows, continuing after the last (updated_at, id) of each page", async () => {
     for (let i = 0; i < 1100; i++) server.edit(newId(), { note: `n${i}`, ts: new Date(t(-200000 + i)).toISOString() }, t(0));
     await engine().syncNow();
     expect((await listEntries()).length).toBe(1100);
     const pulls = server.state.pulls;
     expect(pulls.map((p) => p.limit)).toEqual([500, 500, 500]);
-    const sorted = [...server.rows.values()].map((r) => r.updated_at).sort();
-    expect(pulls[1].since).toBe(sorted[499]);
-    expect(pulls[2].since).toBe(sorted[999]);
-    expect(await getMeta("pullCursor")).toBe(sorted[1099]);
+    const sorted = [...server.rows.values()].sort((a, b) => (a.updated_at < b.updated_at ? -1 : 1));
+    expect(pulls[1].after).toEqual({ updatedAt: sorted[499].updated_at, id: sorted[499].id });
+    expect(pulls[2].after).toEqual({ updatedAt: sorted[999].updated_at, id: sorted[999].id });
+    expect(await getMeta("pullCursor")).toBe(sorted[1099].updated_at);
   });
 
   it("a pulled tombstone removes the local entry and its outbox row", async () => {

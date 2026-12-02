@@ -1,7 +1,7 @@
 // Test doubles for src/lib: an in-memory server that follows the SQL rules of ARCHITECTURE.md §1.6/§2.4
 // (LWW on client_updated_at, delete wins, client clock clamped to now()+5 min), and a Supabase client on top of it.
 import { vi } from "vitest";
-import type { RemoteEntry, RemoteSettings, SyncTransport } from "../../../src/lib/sync";
+import type { PullAfter, RemoteEntry, RemoteSettings, SyncTransport } from "../../../src/lib/sync";
 
 export type ServerRow = RemoteEntry & { updated_at: string };
 export type Failure = { status?: number; code?: string; message?: string } | null;
@@ -18,7 +18,7 @@ export function createFakeServer(now: () => number = Date.now) {
   const commit = () => { const t = iso(clock); clock += 1000; return t; };
   const state = {
     pushes: [] as RemoteEntry[][],
-    pulls: [] as { since: string | null; limit: number }[],
+    pulls: [] as { after: PullAfter | null; limit: number }[],
     settingsPushes: [] as RemoteSettings[],
     settings: null as RemoteSettings | null,
     consent: true,
@@ -53,12 +53,12 @@ export function createFakeServer(now: () => number = Date.now) {
       await state.afterPush?.();
       return batch.map((r) => structuredClone(rows.get(r.id)!));
     },
-    async pullEntries(since, limit) {
-      state.pulls.push({ since, limit });
+    async pullEntries(after, limit) {
+      state.pulls.push({ after, limit });
       fail();
       state.beforePullPage?.(state.pulls.length);
       return [...rows.values()]
-        .filter((r) => since === null || r.updated_at > since)
+        .filter((r) => after === null || r.updated_at > after.updatedAt || (after.id !== null && r.updated_at === after.updatedAt && r.id > after.id))
         .sort((a, b) => (a.updated_at < b.updated_at ? -1 : a.updated_at > b.updated_at ? 1 : a.id < b.id ? -1 : 1))
         .slice(0, limit)
         .map((r) => structuredClone(r));
@@ -115,6 +115,7 @@ export function createFakeSupabase(server: FakeServer) {
   class Query implements PromiseLike<unknown> {
     private op: "select" | "update" = "select";
     private filters: { col: string; op: "gt" | "lt" | "is"; val: string | null }[] = [];
+    private keyset: PullAfter | null = null;
     private ascending = true;
     private window: [number, number] | null = null;
     private lim = 1000;
@@ -126,6 +127,12 @@ export function createFakeSupabase(server: FakeServer) {
     gt(col: string, val: string) { this.filters.push({ col, op: "gt", val }); return this; }
     lt(col: string, val: string) { this.filters.push({ col, op: "lt", val }); return this; }
     is(col: string, val: null) { this.filters.push({ col, op: "is", val }); return this; }
+    or(expr: string) {
+      const m = /^updated_at\.gt\.([^,]+),and\(updated_at\.eq\.([^,]+),id\.gt\.([^)]+)\)$/.exec(expr);
+      if (!m || m[1] !== m[2]) throw new Error(`fake: unsupported or() ${expr}`);
+      this.keyset = { updatedAt: m[1], id: m[3] };
+      return this;
+    }
     order(_col?: string, opts?: { ascending?: boolean }) { this.ascending = opts?.ascending ?? true; return this; }
     limit(n: number) { this.lim = n; return this; }
     range(from: number, to: number) { this.window = [from, to]; return this; }
@@ -138,13 +145,14 @@ export function createFakeSupabase(server: FakeServer) {
       const failed = httpFail();
       if (failed) return failed;
       if (this.table === "entries") {
-        const since = (this.filters.find((f) => f.col === "updated_at" && f.op === "gt")?.val as string | undefined) ?? null;
+        const gt = (this.filters.find((f) => f.col === "updated_at" && f.op === "gt")?.val as string | undefined) ?? null;
+        const after: PullAfter | null = this.keyset ?? (gt === null ? null : { updatedAt: gt, id: null });
         try {
           if (this.window) {
-            const all = await server.transport.pullEntries(since, Infinity);
+            const all = await server.transport.pullEntries(after, Infinity);
             return ok(all.slice(this.window[0], this.window[1] + 1));
           }
-          return ok(await server.transport.pullEntries(since, this.lim));
+          return ok(await server.transport.pullEntries(after, this.lim));
         } catch (e) { return { data: null, error: e, status: (e as { status?: number }).status ?? 500 }; }
       }
       if (this.table === "user_settings") {
