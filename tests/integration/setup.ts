@@ -53,20 +53,27 @@ export async function createUser(opts: { confirmed?: boolean } = {}) {
   return { id: data.user.id, email };
 }
 
+/** The Auth server allows 30 verifications per 5 minutes per IP; wait out a 429 instead of failing the suite. */
+export async function verifyOtpPatiently(client: SupabaseClient, params: Parameters<SupabaseClient["auth"]["verifyOtp"]>[0]) {
+  for (let attempt = 0; ; attempt++) {
+    const result = await client.auth.verifyOtp(params);
+    const limited = result.error && (result.error.status === 429 || /rate limit/i.test(result.error.message));
+    if (!limited || attempt >= 16) return result;
+    await sleep(20_000);
+  }
+}
+
 /** Signs in through the same path as the app: an admin-generated one-time code, then verifyOtp (no email is sent). */
 export async function signIn(user: { id: string; email: string }): Promise<TestUser> {
-  for (let attempt = 0; ; attempt++) {
-    const { data: link, error: linkError } = await admin.auth.admin.generateLink({ type: "magiclink", email: user.email });
-    if (linkError) throw linkError;
-    const client = anonClient();
-    const { data, error } = await client.auth.verifyOtp({ email: user.email, token: link.properties.email_otp, type: "email" });
-    if (error && attempt < 4 && (error.status === 429 || /rate limit/i.test(error.message))) { await sleep(15_000); continue; }
-    if (error) throw error;
-    const session = data.session as Session;
-    const sessionId = String(jwtClaims(session.access_token).session_id);
-    created.set(user.id, sessionId);
-    return { id: user.id, email: user.email, client, accessToken: session.access_token, sessionId };
-  }
+  const { data: link, error: linkError } = await admin.auth.admin.generateLink({ type: "magiclink", email: user.email });
+  if (linkError) throw linkError;
+  const client = anonClient();
+  const { data, error } = await verifyOtpPatiently(client, { email: user.email, token: link.properties.email_otp, type: "email" });
+  if (error) throw error;
+  const session = data.session as Session;
+  const sessionId = String(jwtClaims(session.access_token).session_id);
+  created.set(user.id, sessionId);
+  return { id: user.id, email: user.email, client, accessToken: session.access_token, sessionId };
 }
 
 export async function newUser() {

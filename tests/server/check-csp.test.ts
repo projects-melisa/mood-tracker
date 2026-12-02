@@ -53,7 +53,7 @@ describe("check-csp", () => {
   });
 
   it.each([
-    ["sb_secret_abcdef", "sb_secret_"],
+    ["sb_secret_abcdefghijklmnopqrstuvwxyz0123", "sb_secret_[A-Za-z0-9_-]{20,}"],
     ["service_role", "service_role"],
     ["VAPID_PRIVATE_KEY", "VAPID_PRIVATE"],
     ["CRON_SECRET", "CRON_SECRET"],
@@ -61,6 +61,11 @@ describe("check-csp", () => {
     const r = check(project({ "dist/assets/app-abc.js": `const k="${content}";` }));
     expect(r.code).toBe(1);
     expect(r.out).toContain(reported);
+  });
+
+  it("does not flag supabase-js's key-format check, which contains the bare literal sb_secret_", () => {
+    const snippet = "Gs=e=>e.startsWith(`sb_publishable_`)||e.startsWith(`sb_secret_`)";
+    expect(check(project({ "dist/assets/app-abc.js": snippet })).code).toBe(0);
   });
 
   it.each(["dist/index.html", "public/index.css"])("fails on Google font hosts in %s (PR-14)", (file) => {

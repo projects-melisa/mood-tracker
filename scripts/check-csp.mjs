@@ -22,7 +22,8 @@ function scan(dirs, needles, why) {
     for (const file of walk(join(root, dir))) {
       const text = readFileSync(file, "latin1");
       for (const needle of needles) {
-        if (text.toLowerCase().includes(needle.toLowerCase())) fail(`${relative(root, file)} contains "${needle}" (${why})`);
+        const hit = needle instanceof RegExp ? needle.test(text) : text.toLowerCase().includes(needle.toLowerCase());
+        if (hit) fail(`${relative(root, file)} contains "${needle instanceof RegExp ? needle.source : needle}" (${why})`);
       }
     }
   }
@@ -56,7 +57,8 @@ if (supabaseUrl) {
 
 // 2. Built bundle
 if (!existsSync(join(root, "dist"))) fail("dist/ not found; run `npm run build` first");
-scan(["dist"], ["sb_secret_", "service_role", "VAPID_PRIVATE", "CRON_SECRET"], "secret in the public bundle, PR-20");
+// supabase-js ships a key-format check containing the bare literal `sb_secret_`, so match a real key's shape instead.
+scan(["dist"], [/sb_secret_[A-Za-z0-9_-]{20,}/, "service_role", "VAPID_PRIVATE", "CRON_SECRET"], "secret in the public bundle, PR-20");
 scan(["dist", "public"], ["googleapis", "gstatic"], "Google hosts, PR-14");
 
 // 3. No analytics or third-party trackers
