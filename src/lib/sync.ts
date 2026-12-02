@@ -69,7 +69,8 @@ export function createSyncEngine(transport: SyncTransport, now: () => number = D
 
   async function push() {
     const tried = new Set<string>(); // id@version: a row the server did not answer for is not resent within this run
-    let held: unknown = null; // the entry-quota error of a batch whose new entries had to wait
+    let held: unknown = null; // the entry-quota error of a batch of which some entries had to wait
+    let lastQuota: unknown = null;
     for (let batches = 0; batches < MAX_PUSH_BATCHES; batches++) {
       const queued = await readOutbox(PUSH_BATCH);
       const batch = queued.filter((r) => !tried.has(`${r.id}@${r.updatedAt}`));
@@ -81,24 +82,32 @@ export function createSyncEngine(transport: SyncTransport, now: () => number = D
       if (unsendable.length > 0) await ackOutbox(unsendable.map((r) => ({ id: r.id, updatedAt: r.updatedAt })));
       if (sendable.length === 0) continue;
 
+      // At the limit the server refuses a batch that adds live entries or grows them (entry count or bytes), never a tombstone (D24).
+      // So a refused batch is tried again smaller, at most twice more, so a person at the limit can still free room:
+      // 1. the batch as it is, 2. only deletes and edits of what the server holds, 3. only the deletes.
+      // What was left out stays in the queue and the quota error is reported at the end of the run.
+      const steps = [sendable];
+      for (const smaller of [
+        sendable.filter((r) => r.deletedAt != null || r.syncedAt != null),
+        sendable.filter((r) => r.deletedAt != null),
+      ]) if (smaller.length > 0 && smaller.length < steps[steps.length - 1].length) steps.push(smaller);
       let sent = sendable;
-      let reply: RemoteEntry[];
-      try {
-        reply = await transport.pushEntries(sent.map(toRemote));
-      } catch (e) {
-        // At the limit the server refuses a batch that adds live entries, never one that only deletes or edits (D24): send those
-        // again alone, so a person at the limit can still free room. The new entries stay in the queue.
-        if (!isEntryQuota(e)) throw e;
-        const relief = sendable.filter((r) => r.deletedAt != null || r.syncedAt != null); // a delete, or an edit of what the server holds
-        if (relief.length === 0 || relief.length === sendable.length) throw e;
-        sent = relief;
-        reply = await transport.pushEntries(sent.map(toRemote));
-        held = e;
+      let reply: RemoteEntry[] | null = null;
+      for (const [i, step] of steps.entries()) {
+        try {
+          reply = await transport.pushEntries(step.map(toRemote));
+          sent = step;
+          if (i > 0) held = held ?? lastQuota;
+          break;
+        } catch (e) {
+          if (!isEntryQuota(e) || i === steps.length - 1) throw e;
+          lastQuota = e;
+        }
       }
 
       // One transaction: rows edited while the request was in flight keep their newer local version and stay queued;
       // the others leave the queue and take the server's version.
-      await settlePush(sent, reply.map(fromRemote).filter((r): r is StoredEntry => r !== null));
+      await settlePush(sent, (reply ?? []).map(fromRemote).filter((r): r is StoredEntry => r !== null));
     }
     if (held) throw held; // what could not go is still waiting: say so
   }

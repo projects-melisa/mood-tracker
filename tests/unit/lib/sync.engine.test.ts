@@ -498,6 +498,58 @@ describe("the account is at its entry limit (D24)", () => {
     expect(server.rows.get(fresh.id)!.note).toBe("new");
   });
 
+  describe("at the byte limit an edit that grows the note is refused too (review R2-2)", () => {
+    /** The server of t05 at its byte limit: any live row that is new or larger than the server's copy is refused; tombstones never. */
+    const byteLimited = (sent: string[][] = []) => ({
+      ...server.transport,
+      pushEntries: async (batch: Parameters<typeof server.transport.pushEntries>[0]) => {
+        sent.push(batch.map((r) => r.id));
+        const grows = (r: (typeof batch)[number]) => r.deleted_at === null && (!server.rows.has(r.id) || (r.note ?? "").length > (server.rows.get(r.id)!.note ?? "").length);
+        if (batch.some(grows)) throw quota("bytes");
+        return server.transport.pushEntries(batch);
+      },
+    });
+
+    it("the deletes go out alone, the growing edit stays queued with its text, the status says quota", async () => {
+      const old = await oneOnServer();
+      const other = await putLocal(input({ note: "other", ts: t(-4500) }));
+      await engine().syncNow();
+      await putLocal({ ...input({ note: "a much longer note than before", ts: t(-5000) }), id: old.id });
+      await tombstoneLocal(other.id);
+      const sent: string[][] = [];
+      const status = await createSyncEngine(byteLimited(sent), () => clockNow).syncNow();
+      expect(status).toMatchObject({ state: "error", errorCode: "quota", pending: 1 });
+      expect(server.rows.get(other.id)!.deleted_at).not.toBeNull(); // the space was freed
+      expect(server.rows.get(old.id)!.note).toBe("old");
+      expect((await readOutbox(10)).map((r) => r.id)).toEqual([old.id]);
+      expect(await noteOf(old.id)).toBe("a much longer note than before");
+      expect(sent).toEqual([expect.arrayContaining([old.id, other.id]), [other.id]]); // the batch, then the delete alone (deletes and edits were already all it held)
+    });
+
+    it("with a new entry as well, a batch costs at most three requests, never a loop", async () => {
+      const old = await oneOnServer();
+      const other = await putLocal(input({ note: "other", ts: t(-4500) }));
+      await engine().syncNow();
+      await putLocal({ ...input({ note: "a much longer note than before", ts: t(-5000) }), id: old.id });
+      await putLocal(input({ note: "brand new", ts: t(-4000) }));
+      await tombstoneLocal(other.id);
+      const sent: string[][] = [];
+      const status = await createSyncEngine(byteLimited(sent), () => clockNow).syncNow();
+      expect(status).toMatchObject({ errorCode: "quota", pending: 2 });
+      expect(sent).toHaveLength(3);
+      expect(sent[2]).toEqual([other.id]);
+    });
+
+    it("when nothing but growing edits is waiting there is nothing to free: the quota error as before", async () => {
+      const old = await oneOnServer();
+      await putLocal({ ...input({ note: "a much longer note than before", ts: t(-5000) }), id: old.id });
+      const sent: string[][] = [];
+      const status = await createSyncEngine(byteLimited(sent), () => clockNow).syncNow();
+      expect(status).toMatchObject({ errorCode: "quota", pending: 1 });
+      expect(sent).toHaveLength(1); // nothing smaller to try
+    });
+  });
+
   it("a rate limit is not an entry quota: nothing is resent", async () => {
     const old = await oneOnServer();
     await putLocal(input({ note: "new", ts: t(-4000) }));
