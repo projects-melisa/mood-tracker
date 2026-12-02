@@ -197,7 +197,13 @@ export type SentCall = { endpoint: string; payload: string; options: Record<stri
 export function setup(overrides: Partial<ApiDeps> = {}) {
   const db = new FakeSupabase();
   const sent: SentCall[] = [];
-  const state = { clock: new Date("2026-12-02T10:00:00.000Z"), pushError: null as null | ((endpoint: string) => unknown) };
+  const state = {
+    clock: new Date("2026-12-02T10:00:00.000Z"),
+    pushError: null as null | ((endpoint: string) => unknown),
+    /** Key ids the project publishes in its JWKS, and how many times the API fetched them. */
+    jwksKids: ["real"],
+    jwksFetches: 0,
+  };
   const sendNotification: ApiDeps["sendNotification"] = async (sub, payload, options) => {
     sent.push({ endpoint: sub.endpoint, payload, options: options as Record<string, unknown> });
     const failure = state.pushError?.(sub.endpoint);
@@ -209,6 +215,10 @@ export function setup(overrides: Partial<ApiDeps> = {}) {
     sendNotification,
     now: () => state.clock,
     random: () => 0,
+    fetchJwks: async () => {
+      state.jwksFetches++;
+      return { keys: state.jwksKids.map((kid) => ({ kid, kty: "EC", alg: "ES256" })) } as unknown as Awaited<ReturnType<ApiDeps["fetchJwks"]>>;
+    },
     env: ENV,
     ...overrides,
   });

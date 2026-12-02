@@ -150,6 +150,18 @@ describe.skipIf(!process.env.RASA_IT)("claim_due_reminders (ARCHITECTURE §5.2),
       expect(await claim("2026-03-09T06:56:00Z")).toHaveLength(1); // 02:56 EDT
     });
 
+    // t08 F4: the window is measured in instants. 01:55 EST on 8 March 2026 is 06:55Z; a run at 07:03Z (03:03 EDT) is 8
+    // minutes late, but the wall clock has moved an hour, which used to make the slot look 68 minutes old.
+    it("a run a few minutes late on the night clocks go forward still finds the slot before the change", async () => {
+      await settings({ tz: "America/New_York", reminder_times: ["01:55"] });
+      expect(await claim("2026-03-08T07:03:00Z")).toHaveLength(1);
+    });
+
+    it("but a slot more than the window old in real time is still skipped across the change", async () => {
+      await settings({ tz: "America/New_York", reminder_times: ["01:55"] });
+      expect(await claim("2026-03-08T07:06:00Z")).toEqual([]); // 11 minutes after 06:55Z
+    });
+
     it("a slot after the DST change on the same day is sent at the right instant", async () => {
       await settings({ tz: "America/New_York" });
       expect(await claim("2026-03-08T12:00:00Z")).toHaveLength(1); // 08:00 EDT

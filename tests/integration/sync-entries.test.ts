@@ -296,6 +296,87 @@ describe.skipIf(!process.env.RASA_IT)("sync_entries (ARCHITECTURE §1.6, §2.4)"
       expect((await sync([entry()], q)).error).toBeNull();
     }, 180_000);
 
+    // D22: the quota counts live rows and live bytes, and tombstones separately, on the NET effect of a batch.
+    describe("live rows only, net per batch (t08 F2)", () => {
+      let l: TestUser;
+      let ids: string[];
+      const edit = (id: string, over: Row = {}) => ({ id, ...over });
+      const tomb = (id: string, seconds: number) => ({ id, deleted_at: new Date(Date.now() - 60_000 + seconds * 1000).toISOString(), client_updated_at: new Date(Date.now() - 60_000 + seconds * 1000).toISOString() });
+      const liveRows = async () => (await admin.from("entries").select("*", { count: "exact", head: true }).eq("user_id", l.id).is("deleted_at", null)).count;
+
+      beforeAll(async () => {
+        l = await newUser();
+        await giveConsent(l);
+        const rows = Array.from({ length: 20_000 }, () => ({ user_id: l.id, ...entry() }));
+        for (let i = 0; i < rows.length; i += 2000) expect((await admin.from("entries").insert(rows.slice(i, i + 2000))).error).toBeNull();
+        ids = rows.map((r) => r.id);
+      }, 180_000);
+
+      it("at the limit, deleting five through sync_entries makes room for one new entry", async () => {
+        expect((await sync([entry()], l)).error?.message).toBe("entry_quota");
+        const deleted = await sync(ids.slice(0, 5).map((id, i) => tomb(id, i)), l);
+        expect(deleted.error).toBeNull();
+        expect(await liveRows()).toBe(19_995);
+        expect((await sync([entry()], l)).error).toBeNull();
+        expect((await sync(Array.from({ length: 4 }, () => entry()), l)).error).toBeNull();
+        expect(await liveRows()).toBe(20_000);
+      }, 120_000);
+
+      it("a batch with one new entry and one delete passes at the limit and applies the delete", async () => {
+        const r = await sync([entry(), tomb(ids[10], 10)], l);
+        expect(r.error).toBeNull();
+        expect((await admin.from("entries").select("deleted_at").eq("user_id", l.id).eq("id", ids[10]).single()).data?.deleted_at).not.toBeNull();
+        expect(await liveRows()).toBe(20_000);
+      });
+
+      it("a batch that adds more than it deletes fails whole with entry_quota (hint rows), applying nothing", async () => {
+        const fresh = [entry(), entry()];
+        const r = await sync([...fresh, tomb(ids[11], 11)], l);
+        expect(r.error?.code).toBe("54000");
+        expect(r.error?.message).toBe("entry_quota");
+        expect(r.error?.hint).toBe("rows");
+        expect((await admin.from("entries").select("deleted_at").eq("user_id", l.id).eq("id", ids[11]).single()).data?.deleted_at).toBeNull();
+        expect((await admin.from("entries").select("id").eq("user_id", l.id).in("id", fresh.map((f) => f.id))).data).toEqual([]);
+      });
+
+      it("deletes and edits alone are never refused at the limit", async () => {
+        const r = await sync([tomb(ids[12], 12), edit(ids[13], { ...entry({ id: ids[13] }), note: "changed", client_updated_at: new Date().toISOString() })], l);
+        expect(r.error).toBeNull();
+      });
+    });
+
+    it("caps tombstones separately at 40,000, so deleted rows cannot be used to grow the table", async () => {
+      const t = await newUser();
+      await giveConsent(t);
+      const stamp = new Date(Date.now() - 3_600_000).toISOString();
+      const rows = Array.from({ length: 40_000 }, () => ({ user_id: t.id, id: uuid(), deleted_at: stamp, client_updated_at: stamp }));
+      for (let i = 0; i < rows.length; i += 2000) expect((await admin.from("entries").insert(rows.slice(i, i + 2000))).error).toBeNull();
+      const over = await sync([{ id: uuid(), deleted_at: stamp, client_updated_at: stamp }], t);
+      expect(over.error?.code).toBe("54000");
+      expect(over.error?.hint).toBe("tombstones");
+      expect((await sync([entry()], t)).error).toBeNull();
+    }, 180_000);
+
+    // A row with a 2,000 character note of 4-byte characters, one emotion and one tag counts 8,116 bytes. 2,583 of them are
+    // 20,963,628 bytes: 7,892 bytes under 20 MiB, room for a small entry but not for another heavy one.
+    it("caps live content at 20 MiB per user, counted in bytes", async () => {
+      const b = await newUser();
+      await giveConsent(b);
+      const heavy = "\u{1F600}".repeat(2000);
+      const stamp = new Date(Date.now() - 3_600_000).toISOString();
+      const rows = Array.from({ length: 2583 }, () => ({ user_id: b.id, ...entry({ note: heavy }), ts: stamp }));
+      for (let i = 0; i < rows.length; i += 300) expect((await admin.from("entries").insert(rows.slice(i, i + 300))).error).toBeNull();
+
+      const big = await sync([entry({ note: heavy })], b);
+      expect(big.error?.code).toBe("54000");
+      expect(big.error?.message).toBe("entry_quota");
+      expect(big.error?.hint).toBe("bytes");
+      expect((await sync([entry()], b)).error).toBeNull();
+
+      const swap = await sync([entry({ note: heavy }), { id: rows[0].id, deleted_at: stamp, client_updated_at: new Date().toISOString() }, { id: rows[1].id, deleted_at: stamp, client_updated_at: new Date().toISOString() }], b);
+      expect(swap.error).toBeNull();
+    }, 180_000);
+
     it("allows 60 calls in a minute and refuses the 61st with sync_rate_limited", async () => {
       const r = await newUser();
       await giveConsent(r);

@@ -9,6 +9,7 @@ import { timingSafeEqual } from "hono/utils/buffer";
 import * as webpush from "web-push";
 import type { AccountDeleteRequest, ApiError, ApiErrorCode, CronSummary, OkResponse, PushKeyResponse, PushPayload, SubscribeResponse } from "../shared/api-contract.ts";
 
+export type Jwks = NonNullable<NonNullable<Parameters<SupabaseClient["auth"]["getClaims"]>[1]>["jwks"]>;
 export type PushTarget = { endpoint: string; keys: { p256dh: string; auth: string } };
 export type ApiDeps = {
   /** null when SUPABASE_URL / SUPABASE_SECRET_KEY are missing: authenticated routes answer server_misconfigured. */
@@ -16,6 +17,8 @@ export type ApiDeps = {
   sendNotification: (sub: PushTarget, payload: string, options: Record<string, unknown>) => Promise<{ statusCode: number }>;
   now: () => Date;
   random: () => number;
+  /** The project's public signing keys (GET <project>/auth/v1/.well-known/jwks.json). */
+  fetchJwks: () => Promise<Jwks>;
   env: { VAPID_PUBLIC_KEY: string; VAPID_PRIVATE_KEY: string; VAPID_SUBJECT: string; CRON_SECRET: string };
 };
 
@@ -76,10 +79,13 @@ const MIN_CRON_SECRET_LENGTH = 32;
 // Only these signing algorithms are accepted for access tokens; the project signs with ES256 (JWKS). A token that names
 // anything else is refused before any verification, so it cannot make supabase-js call the Auth server for it.
 const JWT_ALGS = new Set(["ES256", "RS256"]);
-// Tokens whose key id has never verified here are "probes". Each costs an upstream JWKS/user lookup, so they are capped.
-const PROBE_LIMIT = 10;
-const PROBE_WINDOW_MS = 60_000;
-const MAX_KNOWN_KIDS = 20;
+// Access tokens are verified here, against the project's JWKS, which this instance keeps in memory: fetched once, then
+// refreshed at most once a minute and only when a token names a key id the cache does not have, plus after JWKS_TTL_MS
+// so a revoked key does not stay trusted. A token whose key id is still unknown after a refresh is refused locally:
+// supabase-js is never asked to fetch keys or fall back to the Auth server for it, so unknown ids cost nothing upstream
+// and cannot lock anybody out.
+export const JWKS_REFRESH_MIN_MS = 60_000;
+export const JWKS_TTL_MS = 600_000;
 
 function jwtHeader(token: string): { alg: unknown; kid: string } | null {
   const parts = token.split(".");
@@ -125,38 +131,60 @@ export function createApp(deps: ApiDeps): Hono {
 
   const smallBody = bodyLimit({ maxSize: 1024, onError: (c) => err(c, "payload_too_large") });
 
-  // Key ids that have verified a token on this instance, and the times of recent unverified-key attempts.
-  const knownKids = new Set<string>();
-  const probes: number[] = [];
+  let jwks: Jwks | null = null;
+  let jwksFetchedAt = 0;
+  let jwksInflight: Promise<void> | null = null;
 
-  // Any verification failure is a 401, never a 500 (appsec F8). Tokens with a key id this instance has not seen verify
-  // are limited to PROBE_LIMIT per minute, so unknown ids cannot be used to make the Auth server do work.
+  // One fetch at a time, shared by every request waiting for it. A failed fetch keeps whatever is cached.
+  function refreshJwks(): Promise<void> {
+    jwksInflight ??= (async () => {
+      jwksFetchedAt = deps.now().getTime();
+      try {
+        const fresh = await deps.fetchJwks();
+        if (Array.isArray(fresh?.keys) && fresh.keys.length > 0) jwks = fresh;
+      } catch { /* keep the cached keys */ } finally {
+        jwksInflight = null;
+      }
+    })();
+    return jwksInflight;
+  }
+
+  async function keyFor(kid: string): Promise<Jwks | null> {
+    const age = () => deps.now().getTime() - jwksFetchedAt;
+    if (jwks === null && jwksFetchedAt === 0) await refreshJwks();
+    else if (jwks !== null && age() > JWKS_TTL_MS) await refreshJwks();
+    if (jwks?.keys.some((k) => k.kid === kid)) return jwks;
+    if (age() >= JWKS_REFRESH_MIN_MS) {
+      await refreshJwks();
+      if (jwks?.keys.some((k) => k.kid === kid)) return jwks;
+    }
+    return null;
+  }
+
+  // Any verification failure is a 401, never a 500 (appsec F8).
   async function authenticate(c: Context): Promise<Caller | Response> {
     const token = /^Bearer\s+(\S+)$/i.exec(c.req.header("Authorization") ?? "")?.[1];
     if (!token) return err(c, "unauthorized");
     if (!deps.supabase) return err(c, "server_misconfigured");
 
-    const header = jwtHeader(token);
-    if (header) {
-      if (typeof header.alg !== "string" || !JWT_ALGS.has(header.alg)) return err(c, "unauthorized");
-      if (!knownKids.has(header.kid)) {
-        const now = deps.now().getTime();
-        while (probes.length > 0 && now - probes[0] > PROBE_WINDOW_MS) probes.shift();
-        if (probes.length >= PROBE_LIMIT) return err(c, "unauthorized");
-        probes.push(now);
-      }
+    let keys: Jwks | undefined;
+    if (token.split(".").length === 3) {
+      const header = jwtHeader(token);
+      if (!header || typeof header.alg !== "string" || !JWT_ALGS.has(header.alg) || header.kid === "") return err(c, "unauthorized");
+      const known = await keyFor(header.kid);
+      if (!known) return err(c, "unauthorized");
+      keys = known;
     }
 
     let claims: Record<string, unknown> | undefined;
     try {
-      const { data, error } = await deps.supabase.auth.getClaims(token);
+      const { data, error } = await deps.supabase.auth.getClaims(token, keys ? { jwks: keys } : undefined);
       if (error) return err(c, "unauthorized");
       claims = data?.claims as Record<string, unknown> | undefined;
     } catch {
       return err(c, "unauthorized");
     }
     if (!claims || claims.role !== "authenticated" || typeof claims.sub !== "string" || !UUID.test(claims.sub)) return err(c, "unauthorized");
-    if (header && knownKids.size < MAX_KNOWN_KIDS) knownKids.add(header.kid);
     return { sub: claims.sub, sessionId: typeof claims.session_id === "string" ? claims.session_id : null };
   }
 
@@ -341,6 +369,11 @@ function defaultDeps(): ApiDeps {
     sendNotification: (sub, payload, options) => webpush.sendNotification(sub, payload, options as webpush.RequestOptions),
     now: () => new Date(),
     random: Math.random,
+    fetchJwks: async () => {
+      const res = await fetch(`${e.SUPABASE_URL}/auth/v1/.well-known/jwks.json`, { signal: AbortSignal.timeout(5000) });
+      if (!res.ok) throw new Error("jwks_fetch_failed");
+      return (await res.json()) as Jwks;
+    },
     env: {
       VAPID_PUBLIC_KEY: e.VAPID_PUBLIC_KEY ?? "",
       VAPID_PRIVATE_KEY: e.VAPID_PRIVATE_KEY ?? "",

@@ -233,6 +233,18 @@ describe.skipIf(!process.env.RASA_IT)("consent enforced in the database (PR-01, 
       }
     }, 120_000);
 
+    it("forget_my_data also erases the per-user counters (quota, sync rate, test-push stamp)", async () => {
+      const u = await newUser();
+      await giveConsent(u);
+      await syncPatiently(u.client, [entry()]);
+      const endpoint = fcm();
+      await admin.rpc("register_push_subscription", { p_user: u.id, p_endpoint: endpoint, p_p256dh: "A".repeat(87), p_auth: "A".repeat(22) });
+      await admin.rpc("claim_push_test", { p_user: u.id, p_endpoint: endpoint, p_now: new Date().toISOString() });
+      expect(await footprint(u.id)).toMatchObject({ entry_quota: 1, sync_rate: 1, push_test_state: 1 });
+      expect((await u.client.rpc("forget_my_data")).error).toBeNull();
+      expect(await footprint(u.id)).toMatchObject({ entries: 0, entry_quota: 0, sync_rate: 0, push_test_state: 0 });
+    });
+
     it("keeps consent_active in step with the consents table", async () => {
       const u = await newUser();
       expect((await admin.rpc("consent_active", { p_user: u.id })).data).toBe(false);

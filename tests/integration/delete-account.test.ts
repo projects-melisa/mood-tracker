@@ -22,6 +22,7 @@ describe.skipIf(!process.env.RASA_IT)("delete_account (PR-27; t04 verification n
     const after = await footprint(u.id);
     expect(after).toEqual({
       entries: 0, user_settings: 0, consents: 0, push_subscriptions: 0, reminder_log: 0,
+      entry_quota: 0, sync_rate: 0, push_test_state: 0,
       auth_users: 0, auth_sessions: 0, auth_identities: 0, auth_refresh_tokens: 0, auth_audit_log: 0,
     });
     expect((await admin.auth.admin.getUserById(u.id)).data.user).toBeNull();

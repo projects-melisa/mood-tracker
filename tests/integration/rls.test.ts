@@ -85,6 +85,21 @@ describe.skipIf(!process.env.RASA_IT)("RLS: user isolation and anon (ARCHITECTUR
     });
   });
 
+  describe("function privileges (appsec N2)", () => {
+    it("no function in public is executable by anon, and signed-in users run exactly three", async () => {
+      const { data, error } = await admin.rpc("schema_audit");
+      expect(error).toBeNull();
+      const audit = data as { public_functions_executable_by_anon: string[]; public_functions_executable_by_authenticated: string[] };
+      expect(audit.public_functions_executable_by_anon).toEqual([]);
+      expect(audit.public_functions_executable_by_authenticated).toEqual(["forget_my_data", "give_consent", "sync_entries"]);
+    });
+
+    it("functions created later are not executable by PUBLIC unless a migration says so", async () => {
+      const { data } = await admin.rpc("schema_audit");
+      expect((data as { new_functions_public_execute_by_default: boolean }).new_functions_public_execute_by_default).toBe(false);
+    });
+  });
+
   describe("user_settings", () => {
     it("a user sees only their own settings", async () => {
       const { data } = await a.client.from("user_settings").select("user_id, lang");

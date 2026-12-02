@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp, type ApiDeps } from "../../api/index.ts";
 import type { ApiError, CronSummary, SubscribeResponse } from "../../shared/api-contract.ts";
-import { addPushSub, admin, assertOnlyTestUsers, cleanup, entry, fcm, footprint, giveConsent, newUser, type TestUser } from "./setup.ts";
+import { addPushSub, admin, assertOnlyTestUsers, cleanup, entry, fcm, footprint, giveConsent, newUser, url, type TestUser } from "./setup.ts";
 
 // The real Hono app against the real project: JWT verification (getClaims), the push_subscriptions constraints and
 // trigger, claim_due_reminders, and delete_account. Only the push service call is replaced.
@@ -24,6 +24,7 @@ describe.skipIf(!process.env.RASA_IT)("API against the real project", () => {
     },
     now: () => new Date(),
     random: Math.random,
+    fetchJwks: async () => (await fetch(`${url}/auth/v1/.well-known/jwks.json`)).json() as Promise<{ keys: never[] }>,
     env: ENV,
   };
   const app = createApp(deps);

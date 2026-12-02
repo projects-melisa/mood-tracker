@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { addPushSub, admin, assertOnlyTestUsers, cleanup, createUser, entry, fcm, footprint, giveConsent, newUser, purgeAt } from "./setup.ts";
+import { addPushSub, admin, assertOnlyTestUsers, cleanup, createUser, entry, fcm, footprint, giveConsent, newUser, purgeAt, uuid } from "./setup.ts";
 
 // purge_old(p_now) looks at "now" through its argument, so the tests move the clock forward instead of editing
 // dates. That deletes every aged row in the project, so purgeAt() re-runs assertOnlyTestUsers() right before every
@@ -15,6 +15,35 @@ const count = async (table: string, userId: string) =>
 describe.skipIf(!process.env.RASA_IT)("purge_old retention (PR-30..34, D15)", () => {
   beforeAll(assertOnlyTestUsers);
   afterAll(cleanup);
+
+  // D22 / appsec N3: the guard lives in the database, in the same transaction as the purge.
+  describe("a clock in the future is refused while a real account exists", () => {
+    const FUTURE = () => days(400);
+    let realId: string | null = null;
+
+    it("refuses a future p_now, accepts now and the past, and the parameterless call still works", async () => {
+      const real = await admin.auth.admin.createUser({ email: `real-${uuid()}@example.invalid`, email_confirm: true });
+      expect(real.error).toBeNull();
+      realId = real.data.user!.id;
+      try {
+        const refused = await admin.rpc("purge_old", { p_now: FUTURE() });
+        expect(refused.error?.code).toBe("P0001");
+        expect(refused.error?.message).toBe("purge_future_refused");
+        expect((await admin.auth.admin.getUserById(realId)).data.user).not.toBeNull();
+
+        expect((await admin.rpc("purge_old", { p_now: new Date(Date.now() + 30_000).toISOString() })).error).toBeNull();
+        expect((await admin.rpc("purge_old", { p_now: new Date(Date.now() - 86_400_000).toISOString() })).error).toBeNull();
+        expect((await admin.rpc("purge_old")).error).toBeNull();
+        expect((await admin.auth.admin.getUserById(realId)).data.user).not.toBeNull();
+      } finally {
+        await admin.auth.admin.deleteUser(realId);
+      }
+    });
+
+    it("with only test accounts present, a future p_now is accepted (what the retention tests rely on)", async () => {
+      expect((await purgeAt(days(400))).error).toBeNull();
+    });
+  });
 
   it("the parameterless purge_old() that cron runs works and takes no clock", async () => {
     const u = await newUser();

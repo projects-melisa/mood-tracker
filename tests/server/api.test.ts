@@ -120,7 +120,7 @@ describe("authentication", () => {
   it("401, not 500, when verification throws (appsec F8)", async () => {
     const { call, db } = setup();
     db.auth.getClaims = async () => { throw new Error("importKey failed"); };
-    const res = await call("POST", "/api/push/unsubscribe", { token: jwt({ alg: "ES256", kid: "k" }), body: { endpoint: FCM } });
+    const res = await call("POST", "/api/push/unsubscribe", { token: jwt({ alg: "ES256", kid: "real" }), body: { endpoint: FCM } });
     expect(res.status).toBe(401);
     expect(await code(res)).toBe("unauthorized");
   });
@@ -136,26 +136,95 @@ describe("authentication", () => {
     expect(verified).toBe(0);
   });
 
-  it("limits tokens with unseen key ids to 10 a minute, but keeps accepting a verified key", async () => {
-    const { call, db, state } = setup();
-    const good = jwt({ alg: "ES256", kid: "real" });
-    db.signIn(good);
-    let upstream = 0;
-    const verify = db.auth.getClaims;
-    db.auth.getClaims = async (t: string) => { upstream++; return verify(t); };
-    expect((await call("POST", "/api/push/unsubscribe", { token: good, body: { endpoint: FCM } })).status).toBe(200);
-    upstream = 0;
-    for (let i = 0; i < 40; i++) {
-      const res = await call("POST", "/api/push/unsubscribe", { token: jwt({ alg: "ES256", kid: `random-${i}` }), body: { endpoint: FCM } });
-      expect(res.status).toBe(401);
-    }
-    expect(upstream).toBeLessThanOrEqual(10);
-    expect((await call("POST", "/api/push/unsubscribe", { token: good, body: { endpoint: FCM } })).status).toBe(200);
-    // The window slides: a minute later unseen ids are tried again.
-    state.clock = new Date(state.clock.getTime() + 61_000);
-    upstream = 0;
-    await call("POST", "/api/push/unsubscribe", { token: jwt({ alg: "ES256", kid: "later" }), body: { endpoint: FCM } });
-    expect(upstream).toBe(1);
+  describe("JWKS cache instead of a request budget (t08 F1, appsec N1)", () => {
+    const post = (call: ReturnType<typeof setup>["call"], token: string) => call("POST", "/api/push/unsubscribe", { token, body: { endpoint: FCM } });
+
+    it("a cold instance flooded with random key ids still accepts a real token", async () => {
+      const { call, db } = setup();
+      const good = jwt({ alg: "ES256", kid: "real" });
+      db.signIn(good);
+      for (let i = 0; i < 50; i++) expect((await post(call, jwt({ alg: "ES256", kid: `random-${i}` }))).status).toBe(401);
+      expect((await post(call, good)).status).toBe(200);
+      expect((await post(call, good)).status).toBe(200);
+    });
+
+    it("after a key rotation the new key id works as soon as the JWKS is refreshed, flood or not", async () => {
+      const { call, db, state } = setup();
+      const old = jwt({ alg: "ES256", kid: "real" });
+      const fresh = jwt({ alg: "ES256", kid: "rotated" });
+      db.signIn(old);
+      db.signIn(fresh);
+      expect((await post(call, old)).status).toBe(200);
+      state.jwksKids = ["real", "rotated"];
+      for (let i = 0; i < 20; i++) await post(call, jwt({ alg: "ES256", kid: `random-${i}` }));
+      state.clock = new Date(state.clock.getTime() + 61_000);
+      expect((await post(call, fresh)).status).toBe(200);
+      expect((await post(call, old)).status).toBe(200);
+    });
+
+    it("fetches the JWKS at most once a minute, and only for an unknown key id", async () => {
+      const { call, db, state } = setup();
+      const good = jwt({ alg: "ES256", kid: "real" });
+      db.signIn(good);
+      for (let i = 0; i < 50; i++) await post(call, jwt({ alg: "ES256", kid: `random-${i}` }));
+      await post(call, good);
+      expect(state.jwksFetches).toBe(1);
+      state.clock = new Date(state.clock.getTime() + 30_000);
+      for (let i = 0; i < 20; i++) await post(call, jwt({ alg: "ES256", kid: `again-${i}` }));
+      expect(state.jwksFetches).toBe(1);
+      state.clock = new Date(state.clock.getTime() + 31_000);
+      await post(call, jwt({ alg: "ES256", kid: "later" }));
+      expect(state.jwksFetches).toBe(2);
+      for (let i = 0; i < 20; i++) await post(call, good);
+      expect(state.jwksFetches).toBe(2);
+    });
+
+    it("never asks Supabase to verify a token whose key id is not in the JWKS (no getUser fallback)", async () => {
+      const { call, db } = setup();
+      let verified = 0;
+      db.auth.getClaims = async () => { verified++; return { data: null, error: { message: "x" } }; };
+      for (const token of [jwt({ alg: "ES256", kid: "ghost" }), jwt({ alg: "ES256" }), jwt({ alg: "ES256", kid: "" })]) {
+        expect((await post(call, token)).status).toBe(401);
+      }
+      expect(verified).toBe(0);
+    });
+
+    it("hands the cached keys to getClaims, so verification fetches nothing itself", async () => {
+      const { call, db } = setup();
+      const good = jwt({ alg: "ES256", kid: "real" });
+      db.signIn(good);
+      let options: unknown;
+      const verify = db.auth.getClaims;
+      db.auth.getClaims = async (t: string, o?: unknown) => { options = o; return verify(t); };
+      expect((await post(call, good)).status).toBe(200);
+      expect((options as { jwks: { keys: { kid: string }[] } }).jwks.keys.map((k) => k.kid)).toEqual(["real"]);
+    });
+
+    it("refetches the JWKS after ten minutes, so a revoked key stops being trusted", async () => {
+      const { call, db, state } = setup();
+      const good = jwt({ alg: "ES256", kid: "real" });
+      db.signIn(good);
+      expect((await post(call, good)).status).toBe(200);
+      state.jwksKids = ["other"];
+      state.clock = new Date(state.clock.getTime() + 601_000);
+      expect((await post(call, good)).status).toBe(401);
+    });
+
+    it("keeps serving from the cache when a refresh fails", async () => {
+      let calls = 0;
+      const { call, db, state } = setup({
+        fetchJwks: async () => {
+          if (++calls > 1) throw new Error("jwks endpoint down");
+          return { keys: [{ kid: "real", kty: "EC", alg: "ES256" }] } as never;
+        },
+      });
+      const good = jwt({ alg: "ES256", kid: "real" });
+      db.signIn(good);
+      expect((await post(call, good)).status).toBe(200);
+      state.clock = new Date(state.clock.getTime() + 700_000);
+      expect((await post(call, good)).status).toBe(200);
+      expect(calls).toBe(2);
+    });
   });
 
   it("reports server_misconfigured when Supabase is not configured", async () => {
