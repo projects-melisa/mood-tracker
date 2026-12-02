@@ -4,7 +4,7 @@ Panduan ini membawa kamu dari repo yang baru di-clone sampai Rasa berjalan di pr
 
 Cara membaca: kotak `- [ ]` adalah langkah yang kamu centang sendiri. Blok "Harus tampak" menyebut hasil yang menandakan langkah berhasil. Hal yang tidak bisa diperiksa dari kode (tampilan dashboard, harga, batas paket) ditulis "periksa di dashboard" dan diberi tautan dokumentasi resmi, karena menu dashboard bisa berubah.
 
-> **Satu hal sebelum mulai.** Proyek Supabase yang akan jadi produksi tidak boleh dipakai untuk `npm run test:it`. Tes itu membuat dan menghapus akun dan menggeser jam retensi. Siapkan proyek Supabase kedua khusus pengembangan dan tes (lihat [langkah 6](#6-pembersihan-dan-pemeriksaan-sebelum-peluncuran)). Bila proyek produksimu sudah pernah dipakai untuk `test:it` (seperti proyek pengembangan repo ini, D15), jalankan pembersihan di [6.1](#61-tidak-ada-akun-uji-di-proyek-produksi) sebelum peluncuran dan jangan jalankan `test:it` ke sana lagi.
+> **Satu hal sebelum mulai.** Proyek Supabase yang akan jadi produksi tidak boleh dipakai untuk `npm run test:it`. Tes itu membuat dan menghapus akun dan menggeser jam retensi. Siapkan proyek Supabase kedua khusus pengembangan dan tes (lihat [langkah 6](#6-pembersihan-dan-pemeriksaan-sebelum-peluncuran)). Bila proyek produksimu sudah pernah dipakai untuk `test:it` atau tes e2e (seperti proyek pengembangan repo ini, D15), jalankan pembersihan di [6.1](#61-tidak-ada-akun-uji-di-proyek-produksi) sebelum peluncuran dan jangan jalankan `test:it` ke sana lagi.
 
 ## Isi
 
@@ -315,7 +315,7 @@ Tes integrasi membuat user `*@rasa.test`. Mereka harus nol sebelum peluncuran.
 
 ### 6.2 Jangan menjalankan `test:it` lagi ke proyek ini
 
-Setelah peluncuran, `RASA_IT_TARGET=dev npm run test:it` **tidak boleh** dijalankan ke proyek produksi. Tes itu membuat dan menghapus akun, dan memanggil `purge_old` dengan jam di masa depan. Gunakan proyek Supabase kedua untuk pengembangan dan tes, dengan `.env.local` yang menunjuk ke sana. `node tests/integration/cleanup.ts` adalah satu-satunya skrip tes yang aman dijalankan di produksi.
+Setelah peluncuran, `RASA_IT_TARGET=dev npm run test:it` dan `node tests/e2e/run.mjs` **tidak boleh** dijalankan ke proyek produksi. (Tes e2e ikut membuat user `@rasa.test`, jadi 6.1 membersihkannya juga.) Tes itu membuat dan menghapus akun, dan memanggil `purge_old` dengan jam di masa depan. Gunakan proyek Supabase kedua untuk pengembangan dan tes, dengan `.env.local` yang menunjuk ke sana. `node tests/integration/cleanup.ts` adalah satu-satunya skrip tes yang aman dijalankan di produksi.
 
 Mengenai `public.purge_old(p_now)` (varian dengan jam): sejak `0503`, bila `p_now` lebih dari satu menit di depan jam server dan ada akun yang bukan `@rasa.test`, fungsi menolak dengan `purge_future_refused` dan tidak menghapus apa pun. Hanya pemegang secret key yang bisa memanggilnya. Tidak ada tindakan yang perlu kamu lakukan, tetapi jangan membagikan secret key.
 
@@ -366,6 +366,17 @@ Sebagian kewajiban privasi hanya bisa dipenuhi oleh orang, bukan oleh kode: iden
 
 Checklist ini sengaja memisahkan apa yang bisa dicek sendiri dan apa yang butuh perangkat. Pembuat dokumen ini tidak punya iPhone atau Android fisik, dan tidak menjalankan deploy sungguhan. Semua uji perangkat di bawah belum pernah dijalankan oleh pembuatnya.
 
+Sebagian besar alurnya sudah dijalankan otomatis di Chrome desktop 158 terhadap build lokal dan proyek Supabase dev (tes e2e, 9 skenario lulus, 2026-12-03; cara menjalankannya di [README](../README.md#tes-e2e-testse2e-hanya-ke-proyek-dev)). Itu membuktikan kodenya, bukan deploy-mu dan bukan ponselmu. Karena itu 7.1 sampai 7.3 tetap kamu jalankan di produksi, dan 7.4 sampai 7.5 butuh perangkat fisik. Pembagiannya:
+
+| Butir | Sudah dibuktikan di Chrome desktop | Tetap perlu kamu cek |
+|---|---|---|
+| Manifest dan installability | Nol galat manifest dan installability (CDP), ikon 192/512/maskable, apple-touch-icon 180 dengan ukuran tepat | Prompt pasang sungguhan di Chrome Android; tampilan ikon di layar utama iOS dan Android |
+| Offline | Shell dari precache terbuka tanpa server, check-in offline tersinkron saat online | Mode pesawat di ponsel, termasuk aplikasi terpasang di iOS |
+| Web Push | Langganan FCM nyata, notifikasi uji dan dari cron tiba dan tampil | Penerimaan saat aplikasi tertutup dan layar mati (hemat daya, Doze); klik notifikasi membuka aplikasi yang tertutup |
+| Layar penuh dan iOS | Tampilan "terpasang" dan aturan iOS **disimulasikan** (pesan "tambahkan ke Layar Utama", tanpa tombol pengingat di tab Safari) | Mode layar penuh, notch, warna bilah status; Add to Home Screen sungguhan |
+| Tata letak | Tanpa geser horizontal pada lebar 360 dan 390 px | Papan ketik layar, zoom teks sistem, orientasi |
+| Zona waktu pengingat | Zona waktu mesin penguji | Zona waktu lain (mis. Asia/Jakarta) dan lintas tengah malam |
+
 ### 7.1 Endpoint (tanpa login)
 
 ```sh
@@ -393,7 +404,7 @@ Gunakan jendela privat dan email milikmu sendiri.
 
 - [ ] Halaman terbuka tanpa galat CSP di konsol browser.
 - [ ] Layar masuk: masukkan email. Email datang dengan kode 8 digit **dan** tautan. Subjek tidak menyebut mood.
-- [ ] Mengetik kode 8 digit berhasil masuk. Kode yang salah ditolak. Kode yang sudah dipakai ditolak.
+- [ ] Mengetik kode 8 digit berhasil masuk. Kode yang salah ditolak. Kode yang sudah dipakai ditolak. (Kode yang salah dan kode yang kedaluwarsa memunculkan pesan yang sama, "kode sudah kedaluwarsa": itu perilaku sekarang karena Supabase memakai `otp_expired` untuk keduanya.)
 - [ ] Tautan di email, dibuka di browser, juga berhasil masuk.
 - [ ] Layar persetujuan muncul **sebelum** apa pun disinkron. Dua kotak harus dicentang untuk menyetujui. "Simpan di perangkat ini saja" tidak mengirim check-in ke server.
 - [ ] Setelah setuju, simpan satu check-in. Buka Rasa di browser lain atau perangkat lain, masuk dengan akun yang sama: check-in muncul.
@@ -413,16 +424,24 @@ Gunakan jendela privat dan email milikmu sendiri.
 
 Syarat: iOS atau iPadOS **16.4 atau lebih baru**, dan Rasa dipasang ke Home Screen. Push di tab Safari biasa tidak tersedia ([dokumentasi Apple](https://developer.apple.com/documentation/usernotifications/sending-web-push-notifications-in-web-apps-and-browsers)).
 
-- [ ] Di Safari buka alamat produksi, Share, **Add to Home Screen**, lalu buka Rasa **dari ikon Home Screen**.
+- [ ] Di Safari buka alamat produksi, Share, **Add to Home Screen**, lalu buka Rasa **dari ikon Home Screen**. Ikon dan nama "Rasa" tampil benar, aplikasi terbuka layar penuh tanpa bilah Safari, dan isinya tidak tertutup notch atau indikator home.
+- [ ] Di tab Safari biasa (belum dipasang), Pengaturan menampilkan petunjuk "tambahkan ke Layar Utama dulu" dan tidak menampilkan tombol pengingat. (Sudah disimulasikan di desktop. Cek di iPhone sungguhan.)
 - [ ] Masuk di dalam aplikasi terpasang dengan **mengetik kode** dari email. Safari dan aplikasi terpasang tidak berbagi penyimpanan, jadi tautan dari aplikasi Mail akan membuka Safari dan tidak masuk ke aplikasi terpasang.
 - [ ] Pengaturan, aktifkan pengingat dengan mengetuk tombolnya (izin hanya bisa diminta lewat ketukan). Kirim uji: notifikasi muncul.
 - [ ] Kunci layar: notifikasi tampil dengan teks umum. Kirim uji kedua kali dalam satu menit ditolak ("Terlalu sering mencoba…" / "Too many tests…").
 - [ ] Hapus aplikasi dari Home Screen dan pasang lagi: periksa bahwa kamu bisa masuk dan data tersinkron kembali.
+- [ ] Penyimpanan Safari dan aplikasi terpasang terpisah: check-in yang kamu simpan di tab Safari tidak muncul di aplikasi terpasang. Pastikan tidak ada teks di aplikasi yang menjanjikan sebaliknya, dan data baru bisa datang lewat masuk atau impor.
+- [ ] Airplane mode: buka aplikasi terpasang tanpa jaringan, simpan check-in, sambungkan lagi, dan check-in tersinkron.
+- [ ] Safari bisa membersihkan penyimpanan situs yang jarang dipakai. Aplikasi meminta penyimpanan permanen (`navigator.storage.persist()`) setelah check-in pertama, tetapi hasilnya hanya terlihat setelah beberapa minggu. Catat dan pantau di pemakai awal.
 
 ### 7.5 Android (perlu perangkat fisik, belum diuji)
 
 - [ ] Chrome Android: buka alamat produksi, masuk, aktifkan pengingat, kirim uji. Apakah push di Chrome Android memerlukan aplikasi terpasang tidak terverifikasi dari dokumentasi resmi dalam riset proyek ini. Uji dua keadaan (di tab biasa dan setelah "Install app").
-- [ ] Notifikasi datang dari cron pada jam yang diatur.
+- [ ] Notifikasi datang dari cron pada jam yang diatur, juga saat aplikasi tertutup dan layar mati. Catat bila hemat daya (Doze) menundanya.
+- [ ] Mengetuk notifikasi saat aplikasi tertutup membuka Rasa pada layar check-in (`/?checkin=1`).
+- [ ] Ikon badge di bilah status (tes e2e menemukan `public/icons/badge-96.png` tidak punya piksel transparan, sehingga Android kemungkinan menampilkan kotak polos, bukan smiley). Lihat ikonnya dan laporkan ke tim kode bila memang kotak.
+- [ ] Tekan lama ikon aplikasi: dua pintasan ("Check in now", "Insights") muncul dan membuka layar yang benar. iOS tidak mendukung pintasan manifest.
+- [ ] Ganti zona waktu perangkat (mis. ke Asia/Jakarta) dan periksa pengingat tetap datang pada jam setempat yang diatur.
 
 ### 7.6 Setelah selesai
 
