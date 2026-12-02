@@ -72,6 +72,14 @@ describe.each(Object.entries(themes))("data marks, %s theme (1.4.11)", (_name, t
   });
 });
 
+describe("the dark theme's mark for 'biasa'", () => {
+  // Cool, like the light theme's Stone and the Mist ground: a warm grey read as brown beside the blue-black surfaces.
+  it.each([["dark", dark], ["automatic dark", darkAuto]] as const)("is a cool neutral in the %s theme (blue channel above red)", (_n, tokens) => {
+    const [r, , b] = [1, 3, 5].map((i) => parseInt(tokens["--m3"].slice(i, i + 2), 16));
+    expect(b).toBeGreaterThan(r);
+  });
+});
+
 describe("selected chips (1.4.3)", () => {
   // `.chip.q-red.on { background: var(--q-red); ...; color: #14181f; }` and so on
   const chips = [...css.matchAll(/\.chip\.q-(\w+)\.on\s*\{\s*background:\s*var\(--q-(\w+)\);[^}]*?\bcolor:\s*(#[0-9a-f]{3,6})\s*;/gi)];
