@@ -99,6 +99,18 @@ describe("ConfirmDialog", () => {
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
+  it("a rejection from onConfirm does not escape, and the buttons come back so the person can retry", async () => {
+    const user = userEvent.setup();
+    const onConfirm = vi.fn().mockRejectedValueOnce(new Error("failed")).mockResolvedValueOnce(undefined);
+    render(<Opener onConfirm={onConfirm} />);
+    await user.click(screen.getByRole("button", { name: "open" }));
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    expect(await screen.findByRole("button", { name: "Delete" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Keep" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    expect(onConfirm).toHaveBeenCalledTimes(2);
+  });
+
   it("with a confirm word, the confirm button stays disabled until it is typed (any case)", async () => {
     const user = userEvent.setup();
     const onConfirm = vi.fn();

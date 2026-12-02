@@ -48,6 +48,13 @@ describe("Strategy suggestions after a hard check-in (P1)", () => {
     expect(await screen.findByRole("region", { name: t.tipsTitle })).toBeInTheDocument();
   });
 
+  it("announces the ideas by moving focus to their heading", async () => {
+    const user = userEvent.setup();
+    renderWithStore(<CheckIn />);
+    await checkIn(user, t.bad, ["sad"]);
+    expect(await screen.findByRole("heading", { name: t.tipsTitle })).toHaveFocus();
+  });
+
   it("shows nothing after a pleasant entry", async () => {
     const user = userEvent.setup();
     renderWithStore(<CheckIn />);

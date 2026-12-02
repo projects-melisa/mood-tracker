@@ -28,6 +28,11 @@ describe("Consent screen (PR-03, PR-04, PR-08)", () => {
     expect(accept()).toBeDisabled();
   });
 
+  it("moves focus to the heading when the screen appears, so keyboard and screen reader users start there", () => {
+    renderWithStore(<Consent onDone={() => {}} />);
+    expect(screen.getByRole("heading", { name: t.consentTitle })).toHaveFocus();
+  });
+
   it("the agree button needs the age box AND the consent box", async () => {
     const user = userEvent.setup();
     renderWithStore(<Consent onDone={() => {}} />);

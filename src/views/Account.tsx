@@ -2,10 +2,10 @@ import { useEffect, useId, useState, type FormEvent } from "react";
 import { countCheckins, tpl, type Lang } from "../i18n";
 import { AccountError, deleteAccount, forgetServerData, localDataCount, requestEmailChange, signOut, useAuth } from "../lib/auth";
 import { useEntries } from "../lib/data";
-import { setSyncPaused, syncNow, useSyncStatus } from "../lib/sync";
+import { setSyncPaused, syncNow, useSyncStatus, type SyncStatus } from "../lib/sync";
 import { useStore } from "../store";
 import { ConfirmDialog } from "./Dialog";
-import { accountMessage, authMessage } from "./errors";
+import { accountMessage, authMessage, genericMessage } from "./errors";
 import { saveExport } from "./exportFiles";
 import LocalDataDialog from "./LocalData";
 import Login from "./Login";
@@ -50,7 +50,13 @@ function SignedIn() {
 
   const given = auth.consent === "given";
   const hasLocalQuestion = auth.localDecision !== "none";
-  const paused = given && !hasLocalQuestion && sync.state === "disabled";
+  // `paused` is the engine's own flag (D17). "disabled" alone also means signed out, no consent, or an unanswered upload question.
+  const paused = (sync as SyncStatus & { paused?: boolean }).paused === true;
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const syncAction = (action: () => Promise<unknown>) => {
+    setSyncError(null);
+    void action().catch(() => setSyncError(genericMessage(t)));
+  };
   // Without consent, nothing was ever uploaded, so every check-in on the device counts as "not saved".
   const unsaved = given ? sync.pending : entries.length;
 
@@ -116,11 +122,12 @@ function SignedIn() {
             {sync.pending > 0 && <p className="note">{tpl(t.pendingSync, { count: countCheckins(t, sync.pending) })}</p>}
             {paused && <p className="hint">{t.pauseHint}</p>}
             <div className="actions start wrap">
-              {!hasLocalQuestion && !paused && <button className="btn" disabled={sync.state === "syncing"} onClick={() => void syncNow()}>{t.syncNow}</button>}
+              {!hasLocalQuestion && !paused && <button className="btn" disabled={sync.state === "syncing"} onClick={() => syncAction(syncNow)}>{t.syncNow}</button>}
               {!hasLocalQuestion && (
-                <button className="btn" onClick={() => void setSyncPaused(!paused)}>{paused ? t.resumeSync : t.pauseSync}</button>
+                <button className="btn" onClick={() => syncAction(() => setSyncPaused(!paused))}>{paused ? t.resumeSync : t.pauseSync}</button>
               )}
             </div>
+            {syncError && <p className="form-error" role="alert">{syncError}</p>}
           </>
         )}
 
@@ -192,6 +199,7 @@ function ChangeEmail() {
         <input type="email" inputMode="email" autoComplete="email" value={email} aria-invalid={error ? true : undefined}
           aria-describedby={error ? errId : undefined} onChange={(e) => setEmail(e.target.value)} />
       </label>
+      <p className="hint">{t.changeEmailNote}</p>
       <button className="btn" type="submit" disabled={busy || !email.trim()}>{t.sendConfirmation}</button>
       {error && <p id={errId} className="form-error" role="alert">{error}</p>}
       {sent && <p className="note" role="status">{t.emailChangeSent}</p>}

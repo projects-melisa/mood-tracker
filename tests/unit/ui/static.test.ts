@@ -24,6 +24,15 @@ describe("no browser dialogs (PR-24/27, acceptance: grep -rn 'confirm(\\|prompt(
   });
 });
 
+describe("touch targets", () => {
+  it("the remove button on an activity chip is at least 24 x 24 px", () => {
+    const css = readFileSync(join(root, "src/styles.css"), "utf8");
+    const rule = css.match(/\.chip-x\s*\{([^}]*)\}/)![1];
+    expect(rule).toMatch(/min-width:\s*24px/);
+    expect(rule).toMatch(/min-height:\s*24px/);
+  });
+});
+
 describe("no UI text outside the i18n catalogue", () => {
   const ATTRS = "aria-label|aria-description|aria-roledescription|aria-placeholder|placeholder|title|alt";
   const WORD = /[A-Za-z]{2,}/;

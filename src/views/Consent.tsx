@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { giveConsent, useAuth } from "../lib/auth";
 import { useStore } from "../store";
 import { accountMessage } from "./errors";
@@ -16,6 +16,9 @@ export default function Consent({ onDone }: { onDone: (result: "agreed" | "decli
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const titleId = useId();
+  const heading = useRef<HTMLHeadingElement>(null);
+  // This screen replaces the page, so focus would otherwise be left on something that is gone.
+  useEffect(() => { heading.current?.focus(); }, []);
   const [agreeBefore, agreeAfter] = t.consentAgree.split("{link}");
 
   async function accept() {
@@ -37,7 +40,7 @@ export default function Consent({ onDone }: { onDone: (result: "agreed" | "decli
 
   return (
     <section className="card consent" aria-labelledby={titleId}>
-      <h1 id={titleId} className="consent-title">{t.consentTitle}</h1>
+      <h1 id={titleId} ref={heading} tabIndex={-1} className="consent-title">{t.consentTitle}</h1>
       {auth.consent === "outdated" && <p className="note">{t.consentOutdated}</p>}
       <p>{t.consentIntro}</p>
       <dl className="consent-list">

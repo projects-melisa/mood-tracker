@@ -68,6 +68,18 @@ describe("Settings: deleting data uses a dialog, never confirm() or prompt()", (
     expect(confirm).not.toHaveBeenCalled();
   });
 
+  it("a failing wipe says so in the dialog, keeps it open and does not leak a rejection", async () => {
+    const user = userEvent.setup();
+    fn.wipeDevice.mockRejectedValueOnce(new DataError("storage_full"));
+    renderWithStore(<Settings />);
+    await user.click(screen.getByRole("button", { name: t.deleteAll }));
+    const d = await screen.findByRole("alertdialog", { name: t.wipeTitle });
+    await user.type(within(d).getByRole("textbox"), "DELETE");
+    await user.click(within(d).getByRole("button", { name: t.deleteAll }));
+    expect(await within(d).findByRole("alert")).toHaveTextContent(t.dataErr.storage_full);
+    expect(within(d).getByRole("button", { name: t.deleteAll })).toBeEnabled();
+  });
+
   it("cancelling wipes nothing", async () => {
     renderWithStore(<Settings />);
     await userEvent.click(screen.getByRole("button", { name: t.deleteAll }));
@@ -172,6 +184,14 @@ describe("Settings: reminders", () => {
     renderWithStore(<Settings />);
     await userEvent.click(screen.getByRole("button", { name: new RegExp(t.addTime) }));
     expect(fn.setPrefs).toHaveBeenCalledWith({ reminderTimes: ["20:00", "12:30"] });
+  });
+});
+
+describe("Settings: a failing push check does not leak a rejection", () => {
+  it("shows a message when the reminder state cannot be read", async () => {
+    fn.pushState.mockRejectedValueOnce(new Error("idb"));
+    renderWithStore(<Settings />);
+    expect(await screen.findByRole("alert")).toHaveTextContent(t.pushErr.server);
   });
 });
 

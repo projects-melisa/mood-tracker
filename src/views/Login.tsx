@@ -1,13 +1,14 @@
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { tpl } from "../i18n";
 import { requestCode, verifyCode } from "../lib/auth";
 import { useStore } from "../store";
 import { authMessage } from "./errors";
+import { OTP_LENGTH } from "./otp";
 import PrivacyLink from "./PrivacyLink";
 
 type Step = { kind: "email" } | { kind: "code"; email: string };
 
-/** Email, then the 6-digit code from that email. Opening the link in the email signs in without this form. */
+/** Email, then the code from that email (OTP_LENGTH digits). Opening the link in the email signs in without this form. */
 export default function Login() {
   const { t } = useStore();
   const [step, setStep] = useState<Step>({ kind: "email" });
@@ -16,6 +17,10 @@ export default function Login() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const errId = useId();
+  const codeInput = useRef<HTMLInputElement>(null);
+
+  // The email field disappears when the code step starts, so focus goes to the code field instead of the page.
+  useEffect(() => { if (step.kind === "code") codeInput.current?.focus(); }, [step.kind]);
 
   async function run(action: () => Promise<void>) {
     setBusy(true); setError(null);
@@ -28,7 +33,7 @@ export default function Login() {
     e.preventDefault();
     if (busy) return;
     if (step.kind === "email") void sendCode(email.trim());
-    else if (code.length === 6) void run(() => verifyCode(step.email, code));
+    else if (code.length === OTP_LENGTH) void run(() => verifyCode(step.email, code));
   }
 
   return (
@@ -41,12 +46,12 @@ export default function Login() {
         </label>
       ) : (
         <>
-          <p className="note" role="status">{tpl(t.codeSent, { email: step.email })}</p>
+          <p className="note" role="status">{tpl(t.codeSent, { email: step.email, n: OTP_LENGTH })}</p>
           <label className="field">
-            <span className="legend">{t.codeLabel}</span>
-            <input type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code}
+            <span className="legend">{tpl(t.codeLabel, { n: OTP_LENGTH })}</span>
+            <input ref={codeInput} type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={OTP_LENGTH} value={code}
               aria-invalid={error ? true : undefined} aria-describedby={error ? errId : undefined}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} />
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, OTP_LENGTH))} />
           </label>
         </>
       )}
@@ -58,7 +63,7 @@ export default function Login() {
           <button type="submit" className="btn primary" disabled={busy || !email.trim()}>{busy ? t.sendingCode : t.sendCode}</button>
         ) : (
           <>
-            <button type="submit" className="btn primary" disabled={busy || code.length !== 6}>{busy ? t.signingIn : t.signIn}</button>
+            <button type="submit" className="btn primary" disabled={busy || code.length !== OTP_LENGTH}>{busy ? t.signingIn : t.signIn}</button>
             <button type="button" className="btn ghost" disabled={busy} onClick={() => void sendCode(step.email)}>{t.resendCode}</button>
             <button type="button" className="btn ghost" disabled={busy} onClick={() => { setStep({ kind: "email" }); setError(null); }}>{t.otherEmail}</button>
           </>

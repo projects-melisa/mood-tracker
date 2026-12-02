@@ -51,6 +51,23 @@ describe("PR-10: text that depends on the mode", () => {
   }
 });
 
+describe("round 1 wording (D17, D19)", () => {
+  it("withdrawing consent says the account stays and reminders are turned off, not that they stay on", () => {
+    expect(STRINGS.en.withdrawBody).toContain("Your account stays. Reminders are turned off until you agree again.");
+    expect(STRINGS.id.withdrawBody).toContain("Akunmu tetap ada. Pengingat dimatikan sampai kamu setuju lagi.");
+    expect(STRINGS.en.withdrawBody + STRINGS.id.withdrawBody).not.toMatch(/reminders stay on|pengingat tetap aktif/i);
+  });
+
+  it("the sync quota message is about a limit being reached, not about device storage", () => {
+    expect(STRINGS.en.syncErr.quota).toMatch(/limit/i);
+    expect(STRINGS.en.syncErr.quota).toMatch(/later/i);
+    expect(STRINGS.en.syncErr.quota).not.toMatch(/device/i);
+    expect(STRINGS.id.syncErr.quota).toMatch(/batas/i);
+    expect(STRINGS.id.syncErr.quota).toMatch(/nanti/i);
+    expect(STRINGS.id.syncErr.quota).not.toMatch(/perangkat/i);
+  });
+});
+
 describe("PR-42: no medical claims in UI copy", () => {
   it("only the disclaimer mentions diagnosis, therapy, depression or screening", () => {
     const risky = /diagnos|depress|therap|screening|skrining|terapi|depresi/i;

@@ -49,7 +49,7 @@ describe("Account card: signed in", () => {
   beforeEach(() => fake.signIn());
 
   it("shows who is signed in and the sync status, with pending changes always visible", () => {
-    fake.sync.set({ state: "idle", pending: 3, lastSyncedAt: Date.now() - 5 * 60_000, errorCode: null });
+    fake.sync.set({ state: "idle", pending: 3, lastSyncedAt: Date.now() - 5 * 60_000, errorCode: null, paused: false });
     renderWithStore(<Account />);
     expect(screen.getByText(tpl(ta.signedInAs, { email: "ada@example.com" }))).toBeInTheDocument();
     expect(screen.getByText(ta.syncIdle)).toBeInTheDocument();
@@ -59,7 +59,7 @@ describe("Account card: signed in", () => {
 
   it("names the problem for each sync error code", () => {
     for (const code of ["consent_required", "auth_expired", "server", "quota"] as const) {
-      fake.sync.set({ state: "error", pending: 0, lastSyncedAt: null, errorCode: code });
+      fake.sync.set({ state: "error", pending: 0, lastSyncedAt: null, errorCode: code, paused: false });
       const { unmount } = renderWithStore(<Account />);
       expect(screen.getByText(ta.syncErr[code])).toBeInTheDocument();
       unmount();
@@ -67,17 +67,17 @@ describe("Account card: signed in", () => {
   });
 
   it("shows offline and syncing states", () => {
-    fake.sync.set({ state: "offline", pending: 0, lastSyncedAt: null, errorCode: null });
+    fake.sync.set({ state: "offline", pending: 0, lastSyncedAt: null, errorCode: null, paused: false });
     const { unmount } = renderWithStore(<Account />);
     expect(screen.getByText(ta.syncOffline)).toBeInTheDocument();
     unmount();
-    fake.sync.set({ state: "syncing", pending: 0, lastSyncedAt: null, errorCode: null });
+    fake.sync.set({ state: "syncing", pending: 0, lastSyncedAt: null, errorCode: null, paused: false });
     renderWithStore(<Account />);
     expect(screen.getByText(ta.syncSyncing)).toBeInTheDocument();
   });
 
   it("Sync now asks the engine to sync", async () => {
-    fake.sync.set({ state: "idle", pending: 0, lastSyncedAt: null, errorCode: null });
+    fake.sync.set({ state: "idle", pending: 0, lastSyncedAt: null, errorCode: null, paused: false });
     renderWithStore(<Account />);
     await userEvent.click(screen.getByRole("button", { name: ta.syncNow }));
     expect(fn.syncNow).toHaveBeenCalled();
@@ -85,15 +85,34 @@ describe("Account card: signed in", () => {
 
   it("pauses and resumes sync (PR-28)", async () => {
     const user = userEvent.setup();
-    fake.sync.set({ state: "idle", pending: 0, lastSyncedAt: null, errorCode: null });
+    fake.sync.set({ state: "idle", pending: 0, lastSyncedAt: null, errorCode: null, paused: false });
     renderWithStore(<Account />);
     await user.click(screen.getByRole("button", { name: ta.pauseSync }));
     expect(fn.setSyncPaused).toHaveBeenCalledWith(true);
 
-    fake.sync.set({ state: "disabled", pending: 0, lastSyncedAt: null, errorCode: null }); // what the engine reports while paused
-    expect(await screen.findByText(ta.syncPaused)).toBeInTheDocument();
+    expect(await screen.findByText(ta.syncPaused)).toBeInTheDocument(); // the fake reports paused: true, state "disabled"
     await user.click(screen.getByRole("button", { name: ta.resumeSync }));
     expect(fn.setSyncPaused).toHaveBeenLastCalledWith(false);
+    expect(await screen.findByRole("button", { name: ta.pauseSync })).toBeInTheDocument();
+  });
+
+  it("only says sync is paused when the engine says paused, not for every 'disabled' state", () => {
+    fake.sync.set({ state: "disabled", pending: 0, lastSyncedAt: null, errorCode: null, paused: false });
+    renderWithStore(<Account />);
+    expect(screen.queryByText(ta.syncPaused)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: ta.resumeSync })).not.toBeInTheDocument();
+  });
+
+  it("shows a message instead of an unhandled rejection when syncing or pausing fails", async () => {
+    const user = userEvent.setup();
+    fake.sync.set({ state: "idle", pending: 0, lastSyncedAt: null, errorCode: null, paused: false });
+    renderWithStore(<Account />);
+    fn.syncNow.mockRejectedValueOnce(new Error("idb"));
+    await user.click(screen.getByRole("button", { name: ta.syncNow }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(ta.authErr.unknown);
+    fn.setSyncPaused.mockRejectedValueOnce(new Error("idb"));
+    await user.click(screen.getByRole("button", { name: ta.pauseSync }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(ta.authErr.unknown));
   });
 
   it("without consent, says sync is off and offers to turn it on", async () => {
@@ -139,7 +158,7 @@ describe("Account card: sign out (PR-24)", () => {
   it("when check-ins are not on the server yet, warns with the count and offers export, sign out anyway, or cancel", async () => {
     const user = userEvent.setup();
     const files = captureDownloads();
-    fake.sync.set({ state: "idle", pending: 4, lastSyncedAt: null, errorCode: null });
+    fake.sync.set({ state: "idle", pending: 4, lastSyncedAt: null, errorCode: null, paused: false });
     fn.signOut.mockRejectedValueOnce(new AccountError("pending_changes"));
     renderWithStore(<Account />);
     const d = await open();
@@ -252,6 +271,16 @@ describe("Account card: change email (PR-26)", () => {
     await user.click(screen.getByRole("button", { name: t.sendConfirmation }));
     expect(fn.requestEmailChange).toHaveBeenCalledWith("new@example.com");
     expect(await screen.findByRole("status")).toHaveTextContent(t.emailChangeSent);
+  });
+
+  it("says before sending that a confirmation goes to the old address AND the new one (double_confirm_changes)", () => {
+    renderWithStore(<Account />);
+    expect(screen.getByText(t.changeEmailNote)).toBeInTheDocument();
+    for (const s of [stringsFor("en", "local"), stringsFor("id", "local")]) {
+      expect(s.changeEmailNote).toMatch(/current|saat ini|lama/i);
+      expect(s.changeEmailNote).toMatch(/new|baru/i);
+      expect(s.emailChangeSent).toMatch(/both|kedua/i);
+    }
   });
 
   it("shows the message for a rejected address", async () => {

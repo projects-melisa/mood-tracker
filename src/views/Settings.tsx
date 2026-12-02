@@ -24,11 +24,16 @@ export default function Settings() {
   const [dataError, setDataError] = useState<string | null>(null);
   const [canInstall, setCanInstall] = useState(Boolean(window.__installPrompt));
   const [wiping, setWiping] = useState(false);
+  const [wipeError, setWipeError] = useState<string | null>(null);
   const [newTag, setNewTag] = useState("");
   const file = useRef<HTMLInputElement>(null);
 
   // Reminders depend on the account, so look again after signing in or out.
-  useEffect(() => { void pushState().then(setPush); }, [auth.status, auth.consent]);
+  useEffect(() => {
+    let live = true;
+    pushState().then((s) => { if (live) setPush(s); }).catch((e) => { if (live) setReminderError(pushMessage(t, e)); });
+    return () => { live = false; };
+  }, [auth.status, auth.consent, t]);
   useEffect(() => {
     const on = () => setCanInstall(true);
     addEventListener("rasa:installable", on);
@@ -38,7 +43,10 @@ export default function Settings() {
   async function turnOn() {
     setBusy(true); setReminderMsg(null); setReminderError(null);
     try { await enablePush(); setPush("on"); setReminderMsg(t.pushOn); }
-    catch (e) { setReminderError(pushMessage(t, e)); setPush(await pushState()); }
+    catch (e) {
+      setReminderError(pushMessage(t, e));
+      setPush(await pushState().catch(() => null));
+    }
     finally { setBusy(false); }
   }
   async function turnOff() {
@@ -67,13 +75,13 @@ export default function Settings() {
     } catch (e) { setDataError(dataMessage(t, e)); }
   }
   async function wipe() {
-    await wipeDevice();
-    setWiping(false);
+    setWipeError(null);
+    try { await wipeDevice(); setWiping(false); } catch (e) { setWipeError(dataMessage(t, e)); }
   }
   async function showInstall() {
     const ev = window.__installPrompt;
     if (!ev) return;
-    await ev.prompt.call(ev); // the browser's own install sheet, which must be called on the event itself
+    try { await ev.prompt.call(ev); } catch { /* the browser refused to show it a second time: treat it as used */ }
     window.__installPrompt = null;
     setCanInstall(false);
   }
@@ -190,7 +198,7 @@ export default function Settings() {
       <p className="about"><PrivacyLink /></p>
 
       <ConfirmDialog open={wiping} danger title={t.wipeTitle} body={t.wipeBody} confirmLabel={t.deleteAll} cancelLabel={t.cancel}
-        confirmWord={t.deleteWord} typeLabel={tpl(t.typeToConfirm, { word: t.deleteWord })} onClose={() => setWiping(false)} onConfirm={wipe} />
+        confirmWord={t.deleteWord} typeLabel={tpl(t.typeToConfirm, { word: t.deleteWord })} error={wipeError} onClose={() => { setWiping(false); setWipeError(null); }} onConfirm={wipe} />
     </>
   );
 }

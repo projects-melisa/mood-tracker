@@ -64,7 +64,7 @@ describe("App shell", () => {
 
   it("shows how many check-ins wait to sync, on every screen, in account mode", async () => {
     fake.signIn();
-    fake.sync.set({ state: "idle", pending: 2, lastSyncedAt: null, errorCode: null });
+    fake.sync.set({ state: "idle", pending: 2, lastSyncedAt: null, errorCode: null, paused: false });
     render(<App />);
     expect(screen.getByText(tpl(t.pendingSync, { count: "2 check-ins" }))).toBeInTheDocument();
     await userEvent.click(tab(t.history));
@@ -74,6 +74,41 @@ describe("App shell", () => {
   it("shows nothing about syncing when signed out", () => {
     render(<App />);
     expect(screen.queryByText(/waiting to sync/)).not.toBeInTheDocument();
+  });
+});
+
+describe("App: events from the data layer", () => {
+  const fire = (name: string, detail?: unknown) => act(() => { window.dispatchEvent(new CustomEvent(name, { detail })); });
+
+  it("tells the person when an email-change link was used, and when a sign-in link failed", async () => {
+    render(<App />);
+    fire("rasa:auth-link", "email-changed");
+    expect(await screen.findByText(t.authLinkEmailChanged)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: t.dismiss }));
+    expect(screen.queryByText(t.authLinkEmailChanged)).not.toBeInTheDocument();
+    fire("rasa:auth-link", "error");
+    expect(await screen.findByRole("alert")).toHaveTextContent(t.authLinkError);
+  });
+
+  it("says nothing for a link that simply signed in", () => {
+    render(<App />);
+    fire("rasa:auth-link", "signed-in");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText(t.authLinkEmailChanged)).not.toBeInTheDocument();
+  });
+
+  it("asks to close other Rasa tabs and reload when the local database is blocked", async () => {
+    render(<App />);
+    fire("rasa:db-upgrade-needed");
+    expect(await screen.findByRole("alert")).toHaveTextContent(t.dbUpgradeNeeded);
+    expect(screen.getByRole("button", { name: t.reload })).toBeInTheDocument();
+  });
+
+  it("speaks Indonesian when the language is Indonesian", async () => {
+    fake.prefs.set((p) => ({ ...p, lang: "id" }));
+    render(<App />);
+    fire("rasa:db-upgrade-needed");
+    expect(await screen.findByRole("alert")).toHaveTextContent(stringsFor("id", "local").dbUpgradeNeeded);
   });
 });
 

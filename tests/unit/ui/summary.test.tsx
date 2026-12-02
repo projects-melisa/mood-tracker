@@ -23,6 +23,9 @@ const FIXTURE = [
   entry(at("2026-11-30T18:00"), { mood: 5, emotions: ["joyful"], tags: ["exercise"], note: "secret note B" }),
   entry(at("2026-11-26T10:00"), { mood: 1, emotions: ["sad"] }),
   entry(at("2026-11-10T10:00"), { mood: 5, emotions: ["proud"], note: "old note" }),
+  // Just outside the calendar windows but inside a rolling 7 x 24 h / 30 x 24 h window: both views must leave them out.
+  entry(at("2026-11-25T18:00"), { mood: 1 }),
+  entry(at("2026-11-02T18:00"), { mood: 1 }),
 ];
 
 beforeEach(() => { fake.reset(); freezeClock("2026-12-02T12:00"); fake.setEntries(FIXTURE); window.print = vi.fn(); });
@@ -40,17 +43,20 @@ describe("Printable summary (P1)", () => {
 
   it("the numbers for the last 7 days equal what stats() reports for the same check-ins", () => {
     renderWithStore(<Summary />);
-    const week = FIXTURE.filter((e) => e.ts > at("2026-12-02T12:00") - 7 * 86_400_000);
-    const s = stats(FIXTURE);
-    expect(stat(t.summaryCheckins)).toBe(String(week.length));
+    const week = FIXTURE.filter((e) => e.ts >= at("2026-11-26T00:00"));
+    expect(week).toHaveLength(5);
+    expect(stat(t.summaryCheckins)).toBe("5");
     expect(stat(t.summaryDays)).toBe(String(stats(week).days.size));
-    expect(stat(t.summaryAverage)).toContain(one(s.avg7));
+    expect(stat(t.summaryAverage)).toContain("3.0");
+    expect(stats(FIXTURE).avg7).toBeCloseTo(3, 10); // Insights shows the same number
+    expect(stat(t.summaryAverage)).toContain(one(stats(FIXTURE).avg7));
   });
 
   it("the 30-day range matches stats().avg30 and counts the older entry", async () => {
     renderWithStore(<Summary />);
     await userEvent.click(screen.getByRole("button", { name: t.range30 }));
-    expect(stat(t.summaryCheckins)).toBe(String(FIXTURE.length));
+    expect(stat(t.summaryCheckins)).toBe(String(FIXTURE.length - 1)); // 2 November is outside the 30 days
+    expect(stat(t.summaryAverage)).toContain("3.0");
     expect(stat(t.summaryAverage)).toContain(one(stats(FIXTURE).avg30));
   });
 
@@ -76,7 +82,7 @@ describe("Printable summary (P1)", () => {
 
   it("feelings and areas match emotionCounts() for the period", () => {
     renderWithStore(<Summary />);
-    const week = FIXTURE.filter((e) => e.ts > at("2026-12-02T12:00") - 7 * 86_400_000);
+    const week = FIXTURE.filter((e) => e.ts >= at("2026-11-26T00:00"));
     const emo = emotionCounts(week);
     const list = screen.getByRole("heading", { name: t.summaryTopEmotions }).parentElement!;
     expect(within(list).getAllByRole("listitem")).toHaveLength(emo.top.length);

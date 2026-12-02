@@ -40,6 +40,8 @@ export default function App() {
   const [editing, setEditing] = useState<Entry | null>(null);
   const [online, setOnline] = useState(navigator.onLine);
   const [helpOpen, setHelpOpen] = useState(false);
+  // Messages from the data layer, which reports them as window events (see src/lib/internal.ts).
+  const [banner, setBanner] = useState<"email-changed" | "link-error" | "db-blocked" | null>(null);
 
   // "Keep on this device only" is remembered per account and consent version, so the question comes back when the version goes up (PR-07).
   const [declined, setDeclined] = useState(() => localStorage.getItem(DECLINED_KEY));
@@ -90,7 +92,20 @@ export default function App() {
       window.dispatchEvent(new Event("rasa:checkin"));
     };
     navigator.serviceWorker?.addEventListener("message", onMsg);
-    return () => { removeEventListener("online", on); removeEventListener("offline", off); navigator.serviceWorker?.removeEventListener("message", onMsg); };
+    // A sign-in link that was opened: only a changed email address or a failure needs saying.
+    const onLink = (e: Event) => {
+      const result = (e as CustomEvent<string>).detail;
+      if (result === "email-changed") setBanner("email-changed");
+      else if (result === "error") setBanner("link-error");
+    };
+    // Another tab holds the local database at an older version: nothing works until it is closed.
+    const onDb = () => setBanner("db-blocked");
+    addEventListener("rasa:auth-link", onLink);
+    addEventListener("rasa:db-upgrade-needed", onDb);
+    return () => {
+      removeEventListener("online", on); removeEventListener("offline", off); navigator.serviceWorker?.removeEventListener("message", onMsg);
+      removeEventListener("rasa:auth-link", onLink); removeEventListener("rasa:db-upgrade-needed", onDb);
+    };
   }, []);
 
   const go = useCallback((next: Tab) => {
@@ -113,6 +128,13 @@ export default function App() {
     <StoreContext.Provider value={store}>
       <div className="app">
         {!online && <div className="offline" role="status">{t.offline}</div>}
+        {banner && (
+          <div className="notice no-print" role={banner === "email-changed" ? "status" : "alert"}>
+            <span>{{ "email-changed": t.authLinkEmailChanged, "link-error": t.authLinkError, "db-blocked": t.dbUpgradeNeeded }[banner]}</span>
+            {banner === "db-blocked" && <button className="btn small" onClick={() => location.reload()}>{t.reload}</button>}
+            <button className="btn ghost small" onClick={() => setBanner(null)}>{t.dismiss}</button>
+          </div>
+        )}
         {mode === "account" && sync.pending > 0 && <div className="sync-pill">{tpl(t.pendingSync, { count: countCheckins(t, sync.pending) })}</div>}
         <header className="topbar no-print">
           <button className="help-btn" onClick={openHelp}>{t.helpNow}</button>

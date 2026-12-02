@@ -29,7 +29,11 @@ export function stats(entries: Entry[]) {
   let cursor = daysBefore(new Date(now), days.has(dayKey(now)) ? 0 : 1);
   while (days.has(dayKey(cursor))) { streak++; cursor = daysBefore(cursor, 1); }
 
-  const lastN = (n: number) => entries.filter((e) => e.ts > now - n * DAY).map((e) => e.mood);
+  // Whole local days, today included: the same windows the printable summary uses, so both always agree.
+  const lastN = (n: number) => {
+    const { from, to } = lastDays(n, now);
+    return entries.filter((e) => { const k = dayKey(e.ts); return k >= from && k <= to; }).map((e) => e.mood);
+  };
   const avg7 = mean(lastN(7));
   const avg30 = mean(lastN(30));
 

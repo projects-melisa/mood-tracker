@@ -112,7 +112,8 @@ export function ConfirmDialog({ open, title, body, confirmLabel, cancelLabel, da
 
   async function run() {
     setBusy(true);
-    try { await onConfirm(); } finally { if (mounted.current) setBusy(false); }
+    // The caller reports its own failure through the `error` prop; here a rejection only has to end the busy state.
+    try { await onConfirm(); } catch { /* shown by the caller */ } finally { if (mounted.current) setBusy(false); }
   }
 
   return (

@@ -9,7 +9,12 @@ function download(name: string, text: string, type: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-const csvCell = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+/** A cell that starts with = + - @ (or a tab or CR) would be run as a formula by Excel and Sheets, so it gets a leading quote. */
+const defuse = (v: string) => (/^[=+\-@\t\r]/.test(v) ? `'${v}` : v);
+const csvCell = (raw: string) => {
+  const v = defuse(raw);
+  return /[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+};
 
 export function toCsv(data: ExportV2): string {
   const tagName = new Map(data.settings.tags.map((x) => [x.id, x.label]));

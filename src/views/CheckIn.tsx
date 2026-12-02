@@ -28,6 +28,9 @@ export default function CheckIn() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const top = useRef<HTMLElement>(null);
+  const tipsHeading = useRef<HTMLHeadingElement>(null);
+  // The ideas appear after the form has gone, so a screen reader would only hear "Saved": move focus to them.
+  useEffect(() => { if (tipsFor) tipsHeading.current?.focus(); }, [tipsFor]);
 
   // Opening the app from a reminder, or tapping Edit, brings the check-in into view.
   useEffect(() => {
@@ -151,7 +154,7 @@ export default function CheckIn() {
       <div className={`toast ${flash ? "show" : ""}`} role="status" aria-live="polite">{flash ? `✓ ${t.saved}` : ""}</div>
       {tipsFor && (
         <section className="tips" aria-labelledby={`${ids}-tips`}>
-          <h3 id={`${ids}-tips`}>{t.tipsTitle}</h3>
+          <h3 id={`${ids}-tips`} ref={tipsHeading} tabIndex={-1}>{t.tipsTitle}</h3>
           <p className="hint">{t.tipsIntro}</p>
           <ul>
             {t.tips[tipsFor].map((tip) => <li key={tip.title}><strong>{tip.title}</strong> {tip.body}</li>)}

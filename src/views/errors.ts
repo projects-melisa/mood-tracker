@@ -14,6 +14,9 @@ export function accountMessage(t: Strings, e: unknown) {
   return t.accountErr.server;
 }
 
+/** For failures that have no code of their own, such as a local storage read that was refused. */
+export const genericMessage = (t: Strings) => t.authErr.unknown;
+
 export function pushMessage(t: Strings, e: unknown) {
   return e instanceof PushError ? t.pushErr[e.code] : t.pushErr.server;
 }

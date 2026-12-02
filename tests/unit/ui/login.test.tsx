@@ -12,14 +12,16 @@ vi.mock("../../../src/lib/push", async () => (await import("./fakeLib")).pushMod
 
 beforeEach(() => fake.reset());
 
-import { stringsFor } from "../../../src/i18n";
+import { stringsFor, tpl } from "../../../src/i18n";
 import { AuthFlowError, type AuthErrorCode } from "../../../src/lib/auth";
 import Login from "../../../src/views/Login";
+import { OTP_LENGTH } from "../../../src/views/otp";
 
 const email = () => screen.getByRole("textbox", { name: t.emailLabel });
+const codeLabel = tpl(t.codeLabel, { n: OTP_LENGTH });
 const sendCode = () => screen.getByRole("button", { name: t.sendCode });
 
-describe("Login: email, then a 6-digit code", () => {
+describe("Login: email, then an 8-digit code", () => {
   it("shows the email form and a privacy link before anyone is signed in (PR-09)", async () => {
     const { go } = renderWithStore(<Login />);
     expect(email()).toBeInTheDocument();
@@ -34,26 +36,38 @@ describe("Login: email, then a 6-digit code", () => {
     await user.click(sendCode());
     expect(fn.requestCode).toHaveBeenCalledWith("ada@example.com");
     expect(await screen.findByText(/ada@example\.com/)).toBeInTheDocument();
-    const code = screen.getByRole("textbox", { name: t.codeLabel });
+    const code = screen.getByRole("textbox", { name: codeLabel });
     expect(code).toHaveAttribute("autocomplete", "one-time-code");
     expect(code).toHaveAttribute("inputmode", "numeric");
+    expect(code).toHaveAttribute("maxlength", "8");
+    expect(code).toHaveFocus(); // the email field is gone, so focus must not fall back to the page
   });
 
-  it("signs in with the six digits; the button waits for all six and non-digits are ignored", async () => {
+  it("the code is 8 digits (D19), named once, and the text never says another number", () => {
+    expect(OTP_LENGTH).toBe(8);
+    for (const s of [stringsFor("en", "local"), stringsFor("id", "local")]) {
+      expect(tpl(s.codeLabel, { n: OTP_LENGTH })).toMatch(/\b8\b/);
+      expect(tpl(s.codeSent, { email: "a@b.c", n: OTP_LENGTH })).toMatch(/\b8\b/);
+      expect(s.codeLabel + s.codeSent).not.toMatch(/\b6\b|six|enam/i);
+    }
+  });
+
+  it("signs in with all eight digits; the button waits for them and non-digits are ignored", async () => {
     const user = userEvent.setup();
     renderWithStore(<Login />);
     await user.type(email(), "ada@example.com");
     await user.click(sendCode());
-    const code = await screen.findByRole("textbox", { name: t.codeLabel });
+    const code = await screen.findByRole("textbox", { name: codeLabel });
     const signIn = screen.getByRole("button", { name: t.signIn });
     expect(signIn).toBeDisabled();
     await user.type(code, "12 34-5");
     expect(code).toHaveValue("12345");
     expect(signIn).toBeDisabled();
-    await user.type(code, "67");
-    expect(code).toHaveValue("123456");
+    await user.type(code, "6789");
+    expect(code).toHaveValue("12345678");
+    expect(signIn).toBeEnabled();
     await user.click(signIn);
-    expect(fn.verifyCode).toHaveBeenCalledWith("ada@example.com", "123456");
+    expect(fn.verifyCode).toHaveBeenCalledWith("ada@example.com", "12345678");
   });
 
   it("lets the user go back to change the email, or ask for a new code", async () => {
@@ -84,12 +98,12 @@ describe("Login: email, then a 6-digit code", () => {
     renderWithStore(<Login />);
     await user.type(email(), "ada@example.com");
     await user.click(sendCode());
-    const code = await screen.findByRole("textbox", { name: t.codeLabel });
+    const code = await screen.findByRole("textbox", { name: codeLabel });
     fn.verifyCode.mockRejectedValueOnce(new AuthFlowError("invalid_code"));
-    await user.type(code, "000000");
+    await user.type(code, "00000000");
     await user.click(screen.getByRole("button", { name: t.signIn }));
     expect(await screen.findByRole("alert")).toHaveTextContent(t.authErr.invalid_code);
-    expect(screen.getByRole("textbox", { name: t.codeLabel })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: codeLabel })).toBeInTheDocument();
   });
 
   it("an unexpected error becomes the generic message, never a raw error string", async () => {
