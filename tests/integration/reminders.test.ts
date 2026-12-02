@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { addPushSub, admin, anonClient, assertOnlyTestUsers, cleanup, entry, fcm, giveConsent, newUser, type TestUser } from "./setup.ts";
+import { addPushSub, admin, anonClient, assertOnlyTestUsers, cleanup, entry, fcm, giveConsent, newUser, seedReminderUser, type TestUser } from "./setup.ts";
 
 type Claim = { user_id: string; lang: string; local_date: string; slot: string };
 
@@ -69,6 +69,44 @@ describe.skipIf(!process.env.RASA_IT)("claim_due_reminders (ARCHITECTURE §5.2),
     });
   });
 
+  // Codex #7: the limit used to be applied before slots already claimed were excluded, so a few already-claimed
+  // rows could starve every candidate behind them. Candidates here are five users of their own in Tokyo.
+  describe("small repeated limits drain every candidate exactly once", () => {
+    const NOW = "2026-12-02T00:31:00Z"; // 09:31 in Tokyo
+    let ids: string[];
+    const mine = (rows: Claim[] | null) => (rows ?? []).filter((r) => ids.includes(r.user_id));
+    const logged = async () => (await admin.from("reminder_log").select("user_id").in("user_id", ids)).data?.length ?? 0;
+
+    beforeAll(async () => {
+      ids = [];
+      for (const slot of ["09:10", "09:12", "09:14", "09:16", "09:18"]) ids.push(await seedReminderUser({ tz: "Asia/Tokyo", reminder_times: [slot] }));
+    });
+
+    it("p_limit 2, called repeatedly, returns all five once each and never the same twice", async () => {
+      const seen: string[] = [];
+      for (let i = 0; i < 6 && (await logged()) < 5; i++) {
+        const { data, error } = await admin.rpc("claim_due_reminders", { p_now: NOW, p_window: "30 minutes", p_limit: 2 });
+        expect(error).toBeNull();
+        expect(mine(data).length).toBeLessThanOrEqual(2);
+        seen.push(...mine(data).map((r) => r.user_id));
+      }
+      expect([...seen].sort()).toEqual([...ids].sort());
+      expect(await logged()).toBe(5);
+      const again = await admin.rpc("claim_due_reminders", { p_now: NOW, p_window: "30 minutes", p_limit: 2 });
+      expect(mine(again.data)).toEqual([]);
+    });
+
+    it("serves the oldest slot first", async () => {
+      await admin.from("reminder_log").delete().in("user_id", ids);
+      const order: string[] = [];
+      for (let i = 0; i < 5; i++) {
+        const { data } = await admin.rpc("claim_due_reminders", { p_now: NOW, p_window: "30 minutes", p_limit: 1 });
+        order.push(...mine(data).map((r) => r.slot));
+      }
+      expect(order).toEqual(["09:10", "09:12", "09:14", "09:16", "09:18"]);
+    });
+  });
+
   describe("time zones", () => {
     it.each([
       ["Asia/Jakarta (+7)", "Asia/Jakarta", "2026-12-02T01:00:00Z", "2026-12-02"],
@@ -96,6 +134,20 @@ describe.skipIf(!process.env.RASA_IT)("claim_due_reminders (ARCHITECTURE §5.2),
       await settings({ tz: "America/New_York", reminder_times: ["02:30"] });
       expect(await claim("2026-03-08T07:30:00Z")).toEqual([]);
       expect(await claim("2026-03-08T07:40:00Z")).toEqual([]);
+    });
+
+    // Codex #8: 02:55 does not exist in New York on 8 March 2026 (02:00 jumps to 03:00). At 03:04 EDT it was
+    // inside the 10-minute window and used to be claimed.
+    it("a slot that does not exist (New York 02:55 on 8 March) is never claimed, and nothing is logged for it", async () => {
+      await settings({ tz: "America/New_York", reminder_times: ["02:55"] });
+      expect(await claim("2026-03-08T07:04:00Z")).toEqual([]); // 03:04 EDT
+      expect(await logRows()).toEqual([]);
+    });
+
+    it("the same slot on the day before and the day after the change is claimed normally", async () => {
+      await settings({ tz: "America/New_York", reminder_times: ["02:55"] });
+      expect(await claim("2026-03-07T07:56:00Z")).toHaveLength(1); // 02:56 EST
+      expect(await claim("2026-03-09T06:56:00Z")).toHaveLength(1); // 02:56 EDT
     });
 
     it("a slot after the DST change on the same day is sent at the right instant", async () => {

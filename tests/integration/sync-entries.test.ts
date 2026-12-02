@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { admin, assertOnlyTestUsers, cleanup, entry, giveConsent, newUser, uuid, type TestUser } from "./setup.ts";
+import { admin, assertOnlyTestUsers, cleanup, entry, giveConsent, newUser, syncPatiently, uuid, type TestUser } from "./setup.ts";
 
 type Row = Record<string, any>;
 const T0 = Date.now() - 7_200_000; // two hours ago: well inside the allowed clock window
@@ -10,7 +10,7 @@ describe.skipIf(!process.env.RASA_IT)("sync_entries (ARCHITECTURE §1.6, §2.4)"
   let u: TestUser;
   let other: TestUser;
   const sync = async (rows: Row[], who: TestUser = u) => {
-    const { data, error } = await who.client.rpc("sync_entries", { p_rows: rows });
+    const { data, error } = await syncPatiently(who.client, rows);
     return { rows: (data ?? []) as Row[], error };
   };
   const one = async (row: Row, who?: TestUser) => {
@@ -92,6 +92,54 @@ describe.skipIf(!process.env.RASA_IT)("sync_entries (ARCHITECTURE §1.6, §2.4)"
     it("ignores a user_id supplied in the payload", async () => {
       const back = await one({ ...entry(), user_id: other.id });
       expect(back.user_id).toBe(u.id);
+    });
+  });
+
+  // D19: a tombstone beats every live version, whatever the timestamps and whichever arrives first.
+  describe("delete wins absolutely", () => {
+    it("a tombstone with an OLDER timestamp beats a newer live row already on the server", async () => {
+      const id = uuid();
+      await one(entry({ id, note: "live", client_updated_at: at(100) }));
+      const back = await one(entry({ id, deleted_at: at(10), client_updated_at: at(10) }));
+      expect(back.deleted_at).not.toBeNull();
+      expect(back).toMatchObject({ ts: null, mood: null, note: "" });
+    });
+
+    it("a live row with a NEWER timestamp cannot revive a tombstone that arrived first", async () => {
+      const id = uuid();
+      await one(entry({ id, deleted_at: at(10), client_updated_at: at(10) }));
+      const back = await one(entry({ id, note: "revived", client_updated_at: at(500) }));
+      expect(back.deleted_at).not.toBeNull();
+      expect(back.note).toBe("");
+    });
+
+    it.each([
+      ["tombstone listed first", true],
+      ["tombstone listed last", false],
+    ])("inside one batch the tombstone wins over a newer live row (%s)", async (_name, tombstoneFirst) => {
+      const id = uuid();
+      const dead = entry({ id, deleted_at: at(10), client_updated_at: at(10) });
+      const live = entry({ id, note: "newer live", client_updated_at: at(900) });
+      const r = await sync(tombstoneFirst ? [dead, live] : [live, dead]);
+      expect(r.error).toBeNull();
+      expect(r.rows).toHaveLength(1);
+      expect(r.rows[0].deleted_at).not.toBeNull();
+      expect(r.rows[0].note).toBe("");
+    });
+
+    it("a tombstone in a batch also beats a live row already stored", async () => {
+      const id = uuid();
+      await one(entry({ id, note: "stored", client_updated_at: at(50) }));
+      const r = await sync([entry({ id, note: "newer live", client_updated_at: at(900) }), entry({ id, deleted_at: at(5), client_updated_at: at(5) })]);
+      expect(r.rows[0].deleted_at).not.toBeNull();
+    });
+
+    it("an existing tombstone is never rewritten by another tombstone", async () => {
+      const id = uuid();
+      const first = await one(entry({ id, deleted_at: at(10), client_updated_at: at(10) }));
+      const again = await one(entry({ id, deleted_at: at(20), client_updated_at: at(20) }));
+      expect(again.client_updated_at).toBe(first.client_updated_at);
+      expect(again.updated_at).toBe(first.updated_at);
     });
   });
 
@@ -222,6 +270,53 @@ describe.skipIf(!process.env.RASA_IT)("sync_entries (ARCHITECTURE §1.6, §2.4)"
       expect(Object.keys(live).sort()).toEqual(Object.keys(saved.live).sort());
       expect(shape(live)).toEqual(shape(saved.live));
       expect(shape(dead)).toEqual(shape(saved.tombstone));
+    });
+  });
+
+  describe("quota and rate limit (appsec F2)", () => {
+    // Error codes for the client (t06): 54000 "entry_quota" is permanent for the account; P0001 "sync_rate_limited"
+    // clears when the clock minute ends.
+    it("refuses new entries beyond 20,000 per user with entry_quota, but still accepts edits", async () => {
+      const q = await newUser();
+      await giveConsent(q);
+      const rows = Array.from({ length: 20_000 }, () => ({ user_id: q.id, ...entry() }));
+      for (let i = 0; i < rows.length; i += 2000) {
+        const { error } = await admin.from("entries").insert(rows.slice(i, i + 2000));
+        expect(error).toBeNull();
+      }
+      const over = await sync([entry()], q);
+      expect(over.error?.code).toBe("54000");
+      expect(over.error?.message).toBe("entry_quota");
+      const edit = await sync([{ ...rows[0], user_id: undefined, note: "edited", client_updated_at: new Date().toISOString() }], q);
+      expect(edit.error).toBeNull();
+      expect(edit.rows[0].note).toBe("edited");
+      // Deleting rows through the service role frees the quota again.
+      const ids = rows.slice(0, 5).map((r) => r.id);
+      await admin.from("entries").delete().eq("user_id", q.id).in("id", ids);
+      expect((await sync([entry()], q)).error).toBeNull();
+    }, 180_000);
+
+    it("allows 60 calls in a minute and refuses the 61st with sync_rate_limited", async () => {
+      const r = await newUser();
+      await giveConsent(r);
+      const wait = 60_000 - (Date.now() % 60_000);
+      if (wait < 20_000) await new Promise((res) => setTimeout(res, wait + 500));
+      let firstError: { code?: string; message: string } | null = null;
+      let calls = 0;
+      for (; calls < 61 && !firstError; calls++) {
+        const { error } = await r.client.rpc("sync_entries", { p_rows: [] });
+        if (error) firstError = error;
+      }
+      expect(calls).toBe(61);
+      expect(firstError).toMatchObject({ code: "P0001", message: "sync_rate_limited" });
+    }, 120_000);
+
+    it("a refused call writes nothing", async () => {
+      const w = await newUser();
+      await giveConsent(w);
+      const { error } = await w.client.rpc("sync_entries", { p_rows: Array.from({ length: 201 }, () => entry()) });
+      expect(error?.message).toBe("batch_too_large");
+      expect((await admin.from("entries").select("id").eq("user_id", w.id)).data).toEqual([]);
     });
   });
 });

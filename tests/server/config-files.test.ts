@@ -53,10 +53,10 @@ describe("Supabase auth config and email templates (PR-18)", () => {
   const config = read("supabase/config.toml");
   const section = (name: string) => new RegExp(`^\\[${name.replace(/\./g, "\\.")}\\]\\n((?:(?!\\[).*\\n?)*)`, "m").exec(config)?.[1] ?? "";
 
-  it("issues a 6-digit code valid for 15 minutes, one email per minute", () => {
+  it("issues an 8-digit code valid for 10 minutes, one email per minute (appsec F1)", () => {
     const email = section("auth.email");
-    expect(email).toMatch(/^otp_length = 6$/m);
-    expect(email).toMatch(/^otp_expiry = 900$/m);
+    expect(email).toMatch(/^otp_length = 8$/m);
+    expect(email).toMatch(/^otp_expiry = 600$/m);
     expect(email).toMatch(/^max_frequency = "60s"$/m);
     expect(email).toMatch(/^enable_signup = true$/m);
   });
@@ -74,8 +74,16 @@ describe("Supabase auth config and email templates (PR-18)", () => {
     expect(html).toContain("{{ .Token }}");
     expect(html).toContain("{{ .TokenHash }}");
     expect(html).toContain("{{ .RedirectTo }}?auth=link&amp;token_hash={{ .TokenHash }}&amp;type=email");
-    expect(html).toContain("15 menit");
-    expect(html).toContain("15 minutes");
+    expect(html).toContain("10 menit");
+    expect(html).toContain("10 minutes");
+  });
+
+  it("no template hard-codes a code length or the old 15 minute expiry", () => {
+    for (const name of ["magic_link", "confirmation", "email_change"]) {
+      const html = read(`supabase/templates/${name}.html`);
+      expect(html, name).not.toMatch(/\b[68][- ]?(digit|angka)/i);
+      expect(html, name).not.toMatch(/15 (menit|minutes)/);
+    }
   });
 
   it("email_change.html carries the code and an email_change token_hash link", () => {
@@ -95,5 +103,43 @@ describe("Supabase auth config and email templates (PR-18)", () => {
     const auth = section("auth");
     expect(auth).toContain('additional_redirect_urls = ["http://localhost:5173/", "http://localhost:4173/"]');
     expect(auth).toMatch(/^jwt_expiry = 3600$/m);
+  });
+
+  // D19: Rasa signs in with an emailed code or link only; password login is refused by an access token hook.
+  it("hardens passwords and MFA, and registers the access token hook", () => {
+    const auth = section("auth");
+    expect(auth).toMatch(/^minimum_password_length = 12$/m);
+    expect(section("auth.email")).toMatch(/^secure_password_change = true$/m);
+    expect(section("auth.email")).toMatch(/^double_confirm_changes = true$/m);
+    expect(section("auth.email")).toMatch(/^enable_confirmations = true$/m);
+    const totp = section("auth.mfa.totp");
+    expect(totp).toMatch(/^enroll_enabled = false$/m);
+    expect(totp).toMatch(/^verify_enabled = false$/m);
+    expect(section("auth.hook.custom_access_token")).toMatch(/^enabled = true$/m);
+    expect(section("auth.hook.custom_access_token")).toContain('uri = "pg-functions://postgres/private/custom_access_token_hook"');
+  });
+
+  it("exposes only the public schema through the Data API (no GraphQL, appsec F11.2)", () => {
+    expect(section("api")).toMatch(/^schemas = \["public"\]$/m);
+  });
+
+  it("the hook migration rejects password sign-ins and passes everything else through", () => {
+    const sql = read("supabase/migrations/20261203000502_auth_hook_and_hardening.sql");
+    expect(sql).toContain("event->>'authentication_method' = 'password'");
+    expect(sql).toContain("grant execute on function private.custom_access_token_hook(jsonb) to supabase_auth_admin");
+    expect(sql).toMatch(/revoke all on function private\.custom_access_token_hook\(jsonb\) from public, anon, authenticated/);
+  });
+});
+
+describe("dev tooling listens on this machine only (appsec F9)", () => {
+  it("scripts/dev-api.ts binds 127.0.0.1, because it loads the project's real keys", () => {
+    expect(read("scripts/dev-api.ts")).toMatch(/hostname: "127\.0\.0\.1"/);
+  });
+
+  it("scripts/dev.mjs starts vite without --host unless --lan is passed", () => {
+    const src = read("scripts/dev.mjs");
+    expect(src).not.toMatch(/\["vite", "--host"\]/);
+    expect(src).toMatch(/process\.argv\.includes\("--lan"\)/);
+    expect(src).toMatch(/lan \? \["--host"\] : \[\]/);
   });
 });

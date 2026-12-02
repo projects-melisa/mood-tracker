@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { addPushSub, admin, assertOnlyTestUsers, cleanup, entry, fcm, footprint, giveConsent, newUser, uuid, type TestUser } from "./setup.ts";
+import { addPushSub, admin, assertOnlyTestUsers, cleanup, entry, fcm, footprint, giveConsent, newUser, syncPatiently, uuid, type TestUser } from "./setup.ts";
 
 const DENIED = "42501";
 const consentArgs = (over: Record<string, unknown> = {}) => ({
@@ -52,6 +52,22 @@ describe.skipIf(!process.env.RASA_IT)("consent enforced in the database (PR-01, 
       expect(error?.code).toBe("22023");
     });
 
+    it("rejects a consent version the server does not know yet (D19)", async () => {
+      const { error } = await u.client.rpc("give_consent", consentArgs({ p_consent_version: 999 }));
+      expect(error?.code).toBe("22023");
+      expect(error?.message).toBe("consent_version_unknown");
+    });
+
+    it.each(["x", "2026-12-2", "2026-12-02T00:00", "", "2026-12-02 "])("rejects the notice version %j", async (notice) => {
+      const { error } = await u.client.rpc("give_consent", consentArgs({ p_notice_version: notice }));
+      expect(error?.code).toBe("22023");
+      expect(error?.message).toBe("notice_version_invalid");
+    });
+
+    it("writes nothing when it refuses", async () => {
+      expect(await footprint(u.id)).toMatchObject({ consents: 0, user_settings: 0 });
+    });
+
     it("rejects settings that are not a JSON object", async () => {
       const { error } = await u.client.rpc("give_consent", consentArgs({ p_settings: [1] }));
       expect(error?.code).toBe("22023");
@@ -86,7 +102,7 @@ describe.skipIf(!process.env.RASA_IT)("consent enforced in the database (PR-01, 
     });
 
     it("allows writing entries afterwards", async () => {
-      const { error } = await u.client.from("entries").insert(entry());
+      const { error } = await syncPatiently(u.client, [entry()]);
       expect(error).toBeNull();
     });
 
@@ -161,12 +177,69 @@ describe.skipIf(!process.env.RASA_IT)("consent enforced in the database (PR-01, 
 
     it("refuses further writes", async () => {
       expect((await u.client.from("entries").insert(entry())).error?.code).toBe(DENIED);
-      expect((await u.client.rpc("sync_entries", { p_rows: [entry()] })).error?.message).toBe("consent_required");
+      expect((await syncPatiently(u.client, [entry()])).error?.message).toBe("consent_required");
     });
 
     it("can consent again afterwards", async () => {
       await giveConsent(u);
-      expect((await u.client.from("entries").insert(entry())).error).toBeNull();
+      expect((await syncPatiently(u.client, [entry()])).error).toBeNull();
+    });
+  });
+
+  describe("consent rows are capped per user per day (appsec F2)", () => {
+    it("accepts 20 grants in 24 hours and refuses the 21st with consent_rate_limited", async () => {
+      const u = await newUser();
+      for (let i = 0; i < 20; i++) {
+        const { error } = await u.client.rpc("give_consent", consentArgs());
+        expect(error).toBeNull();
+      }
+      const { error } = await u.client.rpc("give_consent", consentArgs());
+      expect(error?.code).toBe("P0001");
+      expect(error?.message).toBe("consent_rate_limited");
+      const { count } = await admin.from("consents").select("*", { count: "exact", head: true }).eq("user_id", u.id);
+      expect(count).toBe(20);
+    }, 120_000);
+  });
+
+  // Codex #4: a batch that started before the withdrawal must not land after it. Two real concurrent requests,
+  // repeated: with the per-user lock the outcome is always "no entries after forget_my_data returned".
+  describe("withdrawal is atomic with sync_entries and push registration (D19)", () => {
+    it("never leaves entries behind when sync_entries races forget_my_data", async () => {
+      const u = await newUser();
+      for (let i = 0; i < 10; i++) {
+        await giveConsent(u);
+        const [sync, forget] = await Promise.all([
+          u.client.rpc("sync_entries", { p_rows: Array.from({ length: 50 }, () => entry()) }),
+          u.client.rpc("forget_my_data"),
+        ]);
+        expect(forget.error).toBeNull();
+        if (sync.error) expect(sync.error.message).toBe("consent_required");
+        const fp = await footprint(u.id);
+        expect(fp).toMatchObject({ entries: 0, user_settings: 0 });
+      }
+    }, 120_000);
+
+    it("never leaves a device behind when a registration races forget_my_data", async () => {
+      const u = await newUser();
+      for (let i = 0; i < 10; i++) {
+        await giveConsent(u);
+        const [reg, forget] = await Promise.all([
+          admin.rpc("register_push_subscription", { p_user: u.id, p_endpoint: fcm(), p_p256dh: "A".repeat(87), p_auth: "A".repeat(22) }),
+          u.client.rpc("forget_my_data"),
+        ]);
+        expect(forget.error).toBeNull();
+        if (reg.error) expect(reg.error.message).toBe("consent_required");
+        expect(await footprint(u.id)).toMatchObject({ push_subscriptions: 0 });
+      }
+    }, 120_000);
+
+    it("keeps consent_active in step with the consents table", async () => {
+      const u = await newUser();
+      expect((await admin.rpc("consent_active", { p_user: u.id })).data).toBe(false);
+      await giveConsent(u);
+      expect((await admin.rpc("consent_active", { p_user: u.id })).data).toBe(true);
+      await u.client.rpc("forget_my_data");
+      expect((await admin.rpc("consent_active", { p_user: u.id })).data).toBe(false);
     });
   });
 });

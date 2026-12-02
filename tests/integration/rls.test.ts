@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { addPushSub, admin, anonClient, assertOnlyTestUsers, cleanup, entry, fcm, giveConsent, newUser, uuid, type TestUser } from "./setup.ts";
+import { addPushSub, admin, anonClient, assertOnlyTestUsers, cleanup, entry, fcm, giveConsent, newUser, syncPatiently, uuid, type TestUser } from "./setup.ts";
 
 const DENIED = "42501";
 
@@ -18,8 +18,8 @@ describe.skipIf(!process.env.RASA_IT)("RLS: user isolation and anon (ARCHITECTUR
     await giveConsent(b, { lang: "id" });
     aEntry = uuid();
     bEntry = uuid();
-    const ra = await a.client.from("entries").insert(entry({ id: aEntry, note: "a-secret" }));
-    const rb = await b.client.from("entries").insert(entry({ id: bEntry, note: "b-secret" }));
+    const ra = await syncPatiently(a.client, [entry({ id: aEntry, note: "a-secret" })]);
+    const rb = await syncPatiently(b.client, [entry({ id: bEntry, note: "b-secret" })]);
     expect(ra.error).toBeNull();
     expect(rb.error).toBeNull();
     bSubEndpoint = fcm();
@@ -42,14 +42,15 @@ describe.skipIf(!process.env.RASA_IT)("RLS: user isolation and anon (ARCHITECTUR
     });
 
     it("cannot update another user's row", async () => {
-      const { data } = await a.client.from("entries").update({ note: "hacked" }).eq("id", bEntry).select();
-      expect(data).toEqual([]);
+      const { data, error } = await a.client.from("entries").update({ note: "hacked" }).eq("id", bEntry).select();
+      expect(error?.code).toBe(DENIED);
+      expect(data).toBeNull();
       const { data: row } = await admin.from("entries").select("note").eq("user_id", b.id).eq("id", bEntry).single();
       expect(row?.note).toBe("b-secret");
     });
 
     it("cannot delete another user's row", async () => {
-      await a.client.from("entries").delete().eq("id", bEntry);
+      expect((await a.client.from("entries").delete().eq("id", bEntry)).error?.code).toBe(DENIED);
       const { count } = await admin.from("entries").select("*", { count: "exact", head: true }).eq("user_id", b.id).eq("id", bEntry);
       expect(count).toBe(1);
     });
@@ -64,6 +65,23 @@ describe.skipIf(!process.env.RASA_IT)("RLS: user isolation and anon (ARCHITECTUR
       expect(error).not.toBeNull();
       const { data } = await admin.from("entries").select("user_id").eq("id", aEntry).single();
       expect(data?.user_id).toBe(a.id);
+    });
+
+    // D19: entries change only through sync_entries (last-writer-wins, tombstones, quota, consent lock).
+    it("has no direct INSERT, UPDATE or DELETE even on its own rows", async () => {
+      expect((await a.client.from("entries").insert(entry())).error?.code).toBe(DENIED);
+      expect((await a.client.from("entries").update({ note: "mine" }).eq("id", aEntry)).error?.code).toBe(DENIED);
+      expect((await a.client.from("entries").delete().eq("id", aEntry)).error?.code).toBe(DENIED);
+      const { data } = await admin.from("entries").select("note").eq("user_id", a.id).eq("id", aEntry).single();
+      expect(data?.note).toBe("a-secret");
+    });
+
+    it("keeps no INSERT, UPDATE or DELETE policy and grant for the client role", async () => {
+      const { data, error } = await admin.rpc("schema_audit");
+      expect(error).toBeNull();
+      const audit = data as { entries_client_privileges: string[]; entries_policies: string[] };
+      expect(audit.entries_client_privileges).toEqual(["SELECT"]);
+      expect(audit.entries_policies).toEqual(["SELECT"]);
     });
   });
 
@@ -148,8 +166,12 @@ describe.skipIf(!process.env.RASA_IT)("RLS: user isolation and anon (ARCHITECTUR
       ["claim_due_reminders", {}],
       ["delete_account", { p_user: uuid(), p_session: uuid() }],
       ["purge_old", {}],
+      ["purge_old", { p_now: "2030-01-01T00:00:00Z" }],
       ["account_footprint", { p_user: uuid() }],
       ["schema_audit", {}],
+      ["consent_active", { p_user: uuid() }],
+      ["register_push_subscription", { p_user: uuid(), p_endpoint: "https://fcm.googleapis.com/x", p_p256dh: "A".repeat(87), p_auth: "A".repeat(22) }],
+      ["claim_push_test", { p_user: uuid(), p_endpoint: "https://fcm.googleapis.com/x", p_now: "2030-01-01T00:00:00Z" }],
     ])("cannot call rpc %s", async (fn, args) => {
       const { error } = await anonClient().rpc(fn, args);
       expect(error?.code).toBe(DENIED);
@@ -161,8 +183,12 @@ describe.skipIf(!process.env.RASA_IT)("RLS: user isolation and anon (ARCHITECTUR
       ["claim_due_reminders", {}],
       ["delete_account", () => ({ p_user: b.id, p_session: uuid() })],
       ["purge_old", {}],
+      ["purge_old", { p_now: "2030-01-01T00:00:00Z" }],
       ["account_footprint", () => ({ p_user: b.id })],
       ["schema_audit", {}],
+      ["consent_active", () => ({ p_user: b.id })],
+      ["register_push_subscription", () => ({ p_user: b.id, p_endpoint: "https://fcm.googleapis.com/x", p_p256dh: "A".repeat(87), p_auth: "A".repeat(22) })],
+      ["claim_push_test", () => ({ p_user: b.id, p_endpoint: "https://fcm.googleapis.com/x", p_now: "2030-01-01T00:00:00Z" })],
     ] as const)("%s", async (fn, args) => {
       const { error } = await a.client.rpc(fn, typeof args === "function" ? args() : args);
       expect(error?.code).toBe(DENIED);

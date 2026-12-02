@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { addPushSub, admin, assertOnlyTestUsers, cleanup, createUser, entry, fcm, footprint, giveConsent, newUser } from "./setup.ts";
+import { addPushSub, admin, assertOnlyTestUsers, cleanup, createUser, entry, fcm, footprint, giveConsent, newUser, purgeAt } from "./setup.ts";
 
 // purge_old(p_now) looks at "now" through its argument, so the tests move the clock forward instead of editing
-// dates. That deletes every aged row in the project: assertOnlyTestUsers() keeps it away from real data.
+// dates. That deletes every aged row in the project, so purgeAt() re-runs assertOnlyTestUsers() right before every
+// call: a real user who appeared after the first check stops the run instead of being purged (Codex #11).
 const days = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString();
 const purge = async (pNow: string) => {
-  const { error } = await admin.rpc("purge_old", { p_now: pNow });
+  const { error } = await purgeAt(pNow);
   expect(error).toBeNull();
 };
 const count = async (table: string, userId: string) =>
@@ -14,6 +15,15 @@ const count = async (table: string, userId: string) =>
 describe.skipIf(!process.env.RASA_IT)("purge_old retention (PR-30..34, D15)", () => {
   beforeAll(assertOnlyTestUsers);
   afterAll(cleanup);
+
+  it("the parameterless purge_old() that cron runs works and takes no clock", async () => {
+    const u = await newUser();
+    await giveConsent(u);
+    await u.client.rpc("sync_entries", { p_rows: [entry()] });
+    const { error } = await admin.rpc("purge_old");
+    expect(error).toBeNull();
+    expect(await count("entries", u.id)).toBe(1);
+  });
 
   it("removes tombstones after 30 days and keeps live entries (PR-31)", async () => {
     const u = await newUser();
