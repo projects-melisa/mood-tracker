@@ -10,6 +10,7 @@ end $$;
 
 drop function if exists private.invoke_reminders();
 drop function if exists public.purge_old(timestamptz);
+drop function if exists public.schema_audit();
 drop function if exists public.account_footprint(uuid);
 drop function if exists public.delete_account(uuid, uuid);
 drop function if exists private.erase_user(uuid);

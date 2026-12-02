@@ -1,0 +1,183 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { addPushSub, admin, anonClient, assertOnlyTestUsers, cleanup, entry, fcm, giveConsent, newUser, type TestUser } from "./setup.ts";
+
+type Claim = { user_id: string; lang: string; local_date: string; slot: string };
+
+describe.skipIf(!process.env.RASA_IT)("claim_due_reminders (ARCHITECTURE §5.2), fixed p_now", () => {
+  let u: TestUser;
+  const settings = (patch: Record<string, unknown>) => admin.from("user_settings").update(patch).eq("user_id", u.id);
+  const claim = async (pNow: string, extra: Record<string, unknown> = {}) => {
+    const { data, error } = await admin.rpc("claim_due_reminders", { p_now: pNow, ...extra });
+    expect(error).toBeNull();
+    return (data as Claim[]).filter((r) => r.user_id === u.id);
+  };
+  const logRows = async () => (await admin.from("reminder_log").select("local_date, slot, status").eq("user_id", u.id)).data ?? [];
+
+  beforeAll(async () => {
+    await assertOnlyTestUsers();
+    u = await newUser();
+    await giveConsent(u, { lang: "id", tz: "Asia/Jakarta", reminder_times: ["08:00"], skip_if_logged: true });
+    await addPushSub(u.id, fcm());
+  });
+  beforeEach(async () => {
+    await admin.from("reminder_log").delete().eq("user_id", u.id);
+    await admin.from("entries").delete().eq("user_id", u.id);
+    await settings({ tz: "Asia/Jakarta", reminder_times: ["08:00"], lang: "id", skip_if_logged: true });
+  });
+  afterAll(cleanup);
+
+  describe("idempotency", () => {
+    it("claims a slot once: the same p_now twice returns it only the first time", async () => {
+      const now = "2026-12-02T01:00:00Z"; // 08:00 in Jakarta
+      expect(await claim(now)).toEqual([{ user_id: u.id, lang: "id", local_date: "2026-12-02", slot: "08:00" }]);
+      expect(await claim(now)).toEqual([]);
+    });
+
+    it("does not return the slot again later within the window", async () => {
+      expect(await claim("2026-12-02T01:00:00Z")).toHaveLength(1);
+      expect(await claim("2026-12-02T01:03:00Z")).toEqual([]);
+      expect(await claim("2026-12-02T01:09:00Z")).toEqual([]);
+    });
+
+    it("two overlapping calls at once claim it exactly once", async () => {
+      const calls = await Promise.all([1, 2, 3, 4].map(() => admin.rpc("claim_due_reminders", { p_now: "2026-12-02T01:00:00Z" })));
+      const mine = calls.flatMap((c) => (c.data as Claim[]).filter((r) => r.user_id === u.id));
+      expect(mine).toHaveLength(1);
+    });
+
+    it("claims the next day's slot separately", async () => {
+      expect(await claim("2026-12-02T01:00:00Z")).toHaveLength(1);
+      expect(await claim("2026-12-03T01:00:00Z")).toHaveLength(1);
+    });
+  });
+
+  describe("window", () => {
+    it("sends when cron is up to 10 minutes late", async () => {
+      expect(await claim("2026-12-02T01:09:00Z")).toHaveLength(1);
+    });
+    it("skips a slot more than 10 minutes old rather than send a stale reminder", async () => {
+      expect(await claim("2026-12-02T01:11:00Z")).toEqual([]);
+    });
+    it("does not send before the slot", async () => {
+      expect(await claim("2026-12-02T00:59:00Z")).toEqual([]);
+    });
+    it("honours a custom window", async () => {
+      expect(await claim("2026-12-02T01:30:00Z", { p_window: "45 minutes" })).toHaveLength(1);
+    });
+    it("honours p_limit", async () => {
+      expect(await claim("2026-12-02T01:00:00Z", { p_limit: 0 })).toEqual([]);
+    });
+  });
+
+  describe("time zones", () => {
+    it.each([
+      ["Asia/Jakarta (+7)", "Asia/Jakarta", "2026-12-02T01:00:00Z", "2026-12-02"],
+      ["Asia/Makassar (+8)", "Asia/Makassar", "2026-12-02T00:00:00Z", "2026-12-02"],
+      ["America/New_York, winter (-5)", "America/New_York", "2026-12-02T13:00:00Z", "2026-12-02"],
+      ["America/New_York, summer (-4, DST)", "America/New_York", "2026-07-15T12:00:00Z", "2026-07-15"],
+      ["Pacific/Chatham, winter (+12:45)", "Pacific/Chatham", "2026-06-14T19:15:00Z", "2026-06-15"],
+      ["UTC", "UTC", "2026-12-02T08:00:00Z", "2026-12-02"],
+    ])("%s", async (_n, tz, now, date) => {
+      await settings({ tz });
+      expect(await claim(now)).toEqual([{ user_id: u.id, lang: "id", local_date: date, slot: "08:00" }]);
+    });
+
+    it("does not claim at the UTC hour when the local hour differs", async () => {
+      await settings({ tz: "Asia/Jakarta" });
+      expect(await claim("2026-12-02T08:00:00Z")).toEqual([]);
+    });
+
+    it("crossing midnight: slot 23:58 seen at 00:03 local belongs to the previous local date", async () => {
+      await settings({ reminder_times: ["23:58"] });
+      expect(await claim("2026-12-02T17:03:00Z")).toEqual([{ user_id: u.id, lang: "id", local_date: "2026-12-02", slot: "23:58" }]);
+    });
+
+    it("a slot inside the hour skipped by spring-forward is not sent (documented)", async () => {
+      await settings({ tz: "America/New_York", reminder_times: ["02:30"] });
+      expect(await claim("2026-03-08T07:30:00Z")).toEqual([]);
+      expect(await claim("2026-03-08T07:40:00Z")).toEqual([]);
+    });
+
+    it("a slot after the DST change on the same day is sent at the right instant", async () => {
+      await settings({ tz: "America/New_York" });
+      expect(await claim("2026-03-08T12:00:00Z")).toHaveLength(1); // 08:00 EDT
+    });
+
+    it("the repeated hour in autumn is sent once", async () => {
+      await settings({ tz: "America/New_York", reminder_times: ["01:30"] });
+      const first = await claim("2026-11-01T05:30:00Z"); // 01:30 EDT
+      const second = await claim("2026-11-01T06:30:00Z"); // 01:30 EST
+      expect(first.length + second.length).toBe(1);
+    });
+  });
+
+  describe("skip when already logged (slots from 12:00)", () => {
+    const logToday = (ts: string, over: Record<string, unknown> = {}) => admin.from("entries").insert({ user_id: u.id, ...entry({ ts, ...over }) });
+
+    it("skips an afternoon slot when a live entry exists on that local date and records it as skipped", async () => {
+      await settings({ reminder_times: ["18:00"] });
+      await logToday("2026-12-02T03:00:00Z"); // 10:00 Jakarta
+      expect(await claim("2026-12-02T11:00:00Z")).toEqual([]); // 18:00 Jakarta
+      expect(await logRows()).toEqual([{ local_date: "2026-12-02", slot: "18:00", status: "skipped" }]);
+    });
+
+    it("still sends a morning slot when an entry exists", async () => {
+      await logToday("2026-12-02T00:30:00Z");
+      expect(await claim("2026-12-02T01:00:00Z")).toHaveLength(1);
+    });
+
+    it("sends an afternoon slot when the only entry is from yesterday", async () => {
+      await settings({ reminder_times: ["18:00"] });
+      await logToday("2026-12-01T03:00:00Z");
+      expect(await claim("2026-12-02T11:00:00Z")).toHaveLength(1);
+    });
+
+    it("a deleted entry does not count", async () => {
+      await settings({ reminder_times: ["18:00"] });
+      await logToday("2026-12-02T03:00:00Z", { deleted_at: "2026-12-02T04:00:00Z" });
+      expect(await claim("2026-12-02T11:00:00Z")).toHaveLength(1);
+    });
+
+    it("the local day boundary follows the user's zone, not UTC", async () => {
+      await settings({ reminder_times: ["18:00"] });
+      await logToday("2026-12-01T20:00:00Z"); // 03:00 on 2 Dec in Jakarta: counts for 2 Dec
+      expect(await claim("2026-12-02T11:00:00Z")).toEqual([]);
+    });
+
+    it("skip_if_logged = false sends regardless", async () => {
+      await settings({ reminder_times: ["18:00"], skip_if_logged: false });
+      await logToday("2026-12-02T03:00:00Z");
+      expect(await claim("2026-12-02T11:00:00Z")).toHaveLength(1);
+    });
+  });
+
+  describe("eligibility", () => {
+    it("does nothing for a user with no push subscription, and leaves no log row", async () => {
+      await admin.from("push_subscriptions").delete().eq("user_id", u.id);
+      expect(await claim("2026-12-02T01:00:00Z")).toEqual([]);
+      expect(await logRows()).toEqual([]);
+      await addPushSub(u.id, fcm());
+    });
+
+    it("does nothing for a user with no reminder times", async () => {
+      await settings({ reminder_times: [] });
+      expect(await claim("2026-12-02T01:00:00Z")).toEqual([]);
+    });
+
+    it("does nothing once consent is withdrawn", async () => {
+      await admin.from("consents").update({ withdrawn_at: new Date().toISOString() }).eq("user_id", u.id);
+      expect(await claim("2026-12-02T01:00:00Z")).toEqual([]);
+      await admin.from("consents").update({ withdrawn_at: null }).eq("user_id", u.id);
+    });
+
+    it("claims several slots of one user in the same call", async () => {
+      await settings({ reminder_times: ["08:00", "08:05"] });
+      expect((await claim("2026-12-02T01:06:00Z")).map((r) => r.slot).sort()).toEqual(["08:00", "08:05"]);
+    });
+  });
+
+  it("is callable by the service role only", async () => {
+    expect((await anonClient().rpc("claim_due_reminders", {})).error?.code).toBe("42501");
+    expect((await u.client.rpc("claim_due_reminders", {})).error?.code).toBe("42501");
+  });
+});

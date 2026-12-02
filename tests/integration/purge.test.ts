@@ -1,0 +1,83 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { addPushSub, admin, assertOnlyTestUsers, cleanup, createUser, entry, fcm, footprint, giveConsent, newUser } from "./setup.ts";
+
+// purge_old(p_now) looks at "now" through its argument, so the tests move the clock forward instead of editing
+// dates. That deletes every aged row in the project: assertOnlyTestUsers() keeps it away from real data.
+const days = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString();
+const purge = async (pNow: string) => {
+  const { error } = await admin.rpc("purge_old", { p_now: pNow });
+  expect(error).toBeNull();
+};
+const count = async (table: string, userId: string) =>
+  (await admin.from(table).select("*", { count: "exact", head: true }).eq("user_id", userId)).count;
+
+describe.skipIf(!process.env.RASA_IT)("purge_old retention (PR-30..34, D15)", () => {
+  beforeAll(assertOnlyTestUsers);
+  afterAll(cleanup);
+
+  it("removes tombstones after 30 days and keeps live entries (PR-31)", async () => {
+    const u = await newUser();
+    await giveConsent(u);
+    const live = entry();
+    const dead = entry();
+    await u.client.rpc("sync_entries", { p_rows: [live, dead] });
+    await u.client.rpc("sync_entries", { p_rows: [{ ...dead, deleted_at: new Date().toISOString(), client_updated_at: new Date().toISOString() }] });
+    await purge(days(29));
+    expect(await count("entries", u.id)).toBe(2);
+    await purge(days(31));
+    const { data } = await admin.from("entries").select("id").eq("user_id", u.id);
+    expect(data).toEqual([{ id: live.id }]);
+  });
+
+  it("removes reminder_log rows after 7 days", async () => {
+    const u = await newUser();
+    await admin.from("reminder_log").insert({ user_id: u.id, local_date: "2026-12-02", slot: "08:00", status: "claimed" });
+    await purge(days(6));
+    expect(await count("reminder_log", u.id)).toBe(1);
+    await purge(days(8));
+    expect(await count("reminder_log", u.id)).toBe(0);
+  });
+
+  it("removes subscriptions with no successful send for 90 days, but not recently successful ones (PR-32)", async () => {
+    const u = await newUser();
+    await addPushSub(u.id, fcm());
+    const healthy = fcm();
+    await addPushSub(u.id, healthy, { last_success_at: days(5) });
+    await purge(days(89));
+    expect(await count("push_subscriptions", u.id)).toBe(2);
+    await purge(days(91));
+    const { data } = await admin.from("push_subscriptions").select("endpoint").eq("user_id", u.id);
+    expect(data).toEqual([{ endpoint: healthy }]);
+  });
+
+  it("removes sign-ups never confirmed within 7 days, with their data (PR-33)", async () => {
+    const stale = await createUser({ confirmed: false });
+    const confirmed = await createUser({ confirmed: true });
+    await purge(days(6));
+    expect((await admin.auth.admin.getUserById(stale.id)).data.user).not.toBeNull();
+    await purge(days(8));
+    expect((await admin.auth.admin.getUserById(stale.id)).data.user).toBeNull();
+    expect((await admin.auth.admin.getUserById(confirmed.id)).data.user).not.toBeNull();
+  });
+
+  it("removes accounts inactive for 24 months, completely (PR-30)", async () => {
+    const u = await newUser();
+    await giveConsent(u, { tz: "UTC", reminder_times: ["08:00"] });
+    await u.client.rpc("sync_entries", { p_rows: [entry()] });
+    await addPushSub(u.id, fcm());
+    await admin.from("reminder_log").insert({ user_id: u.id, local_date: "2026-12-02", slot: "08:00", status: "claimed" });
+
+    await purge(days(23 * 30));
+    expect((await footprint(u.id)).auth_users).toBe(1);
+
+    await purge(days(25 * 31));
+    const left = await footprint(u.id);
+    expect(Object.values(left).reduce((a, b) => a + b, 0)).toBe(0);
+  });
+
+  it("leaves no auth audit-log row older than 30 days (PR-34)", async () => {
+    const u = await newUser();
+    await purge(days(31));
+    expect((await footprint(u.id)).auth_audit_log).toBe(0);
+  });
+});

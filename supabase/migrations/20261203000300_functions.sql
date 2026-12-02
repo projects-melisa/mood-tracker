@@ -185,6 +185,20 @@ end $$;
 revoke execute on function public.account_footprint(uuid) from public, anon, authenticated;
 grant execute on function public.account_footprint(uuid) to service_role;
 
+-- Schema self-check for operators and tests: public tables without RLS (PR-19) and the exact column list (PR-12).
+create or replace function public.schema_audit() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object(
+    'tables_without_rls', (select coalesce(jsonb_agg(c.relname order by c.relname), '[]'::jsonb)
+                           from pg_catalog.pg_class c
+                           where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and not c.relrowsecurity),
+    'columns', (select coalesce(jsonb_object_agg(t.table_name, t.cols), '{}'::jsonb)
+                from (select table_name, jsonb_agg(column_name order by ordinal_position) as cols
+                      from information_schema.columns where table_schema = 'public' group by table_name) t))
+$$;
+revoke execute on function public.schema_audit() from public, anon, authenticated;
+grant execute on function public.schema_audit() to service_role;
+
 -- Daily retention job (PR-30..34, D15). p_now exists so tests can look into the future instead of editing dates.
 create or replace function public.purge_old(p_now timestamptz default clock_timestamp()) returns void
 language plpgsql security definer set search_path = '' as $$
