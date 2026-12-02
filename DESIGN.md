@@ -431,4 +431,4 @@ Soft and rounded, in a short ladder: `18px` for cards, dialogs and the install s
 - **Don't** convey state by colour alone, and don't use `confirm()` or `prompt()`.
 - **Don't** require anything but a mood to save a check-in, and don't put a new step in front of the Save button.
 - **Don't** introduce a new radius, shadow or accent colour outside the ladders above without recording it here.
-- **Don't** silence a detector finding with an `impeccable-disable` comment, a config ignore or a rule in this file; change the design instead.
+- **Don't** silence a detector finding with a detector-disable comment, a config ignore or a rule in this file; change the design instead.

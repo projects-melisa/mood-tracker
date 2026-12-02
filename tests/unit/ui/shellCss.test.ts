@@ -186,7 +186,8 @@ describe("source hygiene for the shell", () => {
     expect(hits).toEqual([]);
   });
 
-  it("has no impeccable-disable comment anywhere in src/", () => {
-    expect(src.filter((f) => /impeccable-disable/.test(readFileSync(f, "utf8")))).toEqual([]);
+  it("has no detector-disable comment anywhere in src/ (the directive is spelled in two parts so this file does not contain it)", () => {
+    const directive = new RegExp(["impeccable", "disable"].join("-"));
+    expect(src.filter((f) => directive.test(readFileSync(f, "utf8")))).toEqual([]);
   });
 });
