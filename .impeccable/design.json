@@ -84,14 +84,14 @@
         "displayName": "Stone",
         "canonical": "#a3a8b4",
         "tonalRamp": [
-          "#4c4844",
-          "#65615a",
-          "#7e7971",
-          "#979187",
-          "#b5afa6",
-          "#c6c2bb",
-          "#d8d5d0",
-          "#eeecea"
+          "#41454f",
+          "#565b69",
+          "#6b7284",
+          "#848a9a",
+          "#a5aab6",
+          "#babec7",
+          "#d0d2d8",
+          "#eaebee"
         ]
       },
       "mood-4": {

@@ -209,7 +209,7 @@ A cool mist-and-navy base with five mood hues and four emotion-quadrant hues. Al
 ### Tertiary: mood colours (data only)
 - **Dusk Violet** (`#8a74d6`, `--m1`): "buruk sekali" (1), face 😣.
 - **Cornflower** (`#5b8fd6`, `--m2`): "kurang baik" (2), face 😕.
-- **Stone** (`#a3a8b4`, `--m3`): "biasa" (3), face 😐. Dark: `#8d8a84`.
+- **Stone** (`#a3a8b4`, `--m3`): "biasa" (3), face 😐. A cool neutral in light, so the mark belongs to the same family as the Mist ground (it was a warm taupe, `#a8a196`); dark stays `#8d8a84`. Both reach 3:1 on a card and a raised panel; `contrast.test.ts` enforces it.
 - **Soft Green** (`#5fb884`, `--m4`): "baik" (4), face 🙂.
 - **Marigold** (`#efad35`, `--m5`): "sangat baik" (5), face 😄.
 - **Emotion quadrants** (`--q-red #e0644f`, `--q-yellow #e9b33a`, `--q-blue #5b8fd6`, `--q-green #5fb884`): the four circumplex quadrants. Used for emotion-word chips when selected, and for the four tinted cells in Insights. Selected quadrant chips carry fixed dark text (`#1f2a44`, `#10261a`, `#14181f`) chosen to reach 4.5:1 on each hue.
@@ -272,7 +272,7 @@ The shell and the screens inside it change with width. One DOM order serves ever
 
 **Install sheet.** Below 1024px it floats above the tab bar (`left: 50%`, `72px` up). From 1024px it is centred on the content column, `24px` from the bottom, `min(560px, 100vw - rail - 2 gutters)` wide, and it steps aside (`display: none`) while a check-in's details are open, so it never covers Save. The toast is unchanged: it sits inside the check-in card.
 
-**Skip link.** `a.skip-link` is the first Tab stop on every screen, at every width. It is off screen until it has keyboard focus, then drawn like the primary button at the top left. It moves focus to the screen's `h1`, the same move a tab change makes, and does not touch the address.
+**Skip link.** `a.skip-link` is the first Tab stop on every screen, at every width. It is off screen until it has keyboard focus, then drawn like the primary button at the top left. It moves focus to the screen's `h1`, or to `main` when a screen has none, and does not touch the address. Unlike a tab change, which has already scrolled to the top, it lets the browser bring the heading into view, because the page may be scrolled when a keyboard user reaches for it (WCAG 2.4.7).
 
 **Privacy notice.** From 768px the notice, its Back row and its footer line stop at `60ch + 80px` (about 70 characters per line) and are centred.
 
@@ -283,26 +283,26 @@ The shell and the screens inside it change with width. One DOM order serves ever
 | Hari ini | one column | one column | one column | `7fr` check-in, `5fr` today's list; heading and the support card span both |
 | Riwayat | one column | one column, calendar days `56px` tall | two equal columns: calendar, list | `5fr` calendar, `7fr` list |
 | Wawasan | one column | two equal columns | two equal columns | two equal columns |
-| Pengaturan | one column | one column | one column | two equal stacks (Akun and Pengingat; Pasang aplikasi, Tema, Aktivitas, Datamu); heading and footnotes span both |
+| Pengaturan | one column | one column | one column | two equal stacks (Akun, Pengingat, Pasang aplikasi, Tema; Aktivitas, Datamu); heading and footnotes span both |
 | Ringkasan | one column | one column | one column | a `300px` column of controls and a sheet of at most `760px`, centred |
 | Privasi | one column | reading column, `60ch + 80px` | same | same |
 | Consent | one card | one card of at most `680px`, centred, label `10rem` beside text | same | same |
 
 From `1280px` the content column of the five two-column screens is `max-width: 1280px` (1200px of content); Privasi and Consent keep their narrow reading columns. The shell stops growing at `1512px`, so at 1920px the columns are about `686px` and `490px` and the rest is margin in `--bg`.
 
-- **Hari ini.** While a check-in is open, the list of today's check-ins sticks at `24px` and is capped at `100dvh - 48px` with `overflow-y: auto`, so it follows the long form instead of floating in empty space, and a long list or note is scrolled inside it rather than left out of reach. Closed, nothing sticks. From `1024px` the Save and Cancel bar sticks to the bottom of the open check-in: opaque `--surface`, a `1px --line` rule above, `12px` padding. It carries the card's bottom spacing, so the card ends where it always did. Mood then Save never needs a scroll.
+- **Hari ini.** While a check-in is open, the list of today's check-ins sticks at `24px` and is capped at `100dvh - 48px` with `overflow-y: auto`, so it follows the long form instead of floating in empty space, and a long list or note is scrolled inside it rather than left out of reach. The list asks for a thin scrollbar and draws edge shadows that show only where there is more to scroll to (a `local` background layer covers each shadow once the end is reached), because a system that hides scrollbars until you scroll would otherwise show nothing at rest. Closed, nothing sticks. From `1024px` the Save and Cancel bar sticks to the bottom of the open check-in: opaque `--surface`, a `1px --line` rule above, `12px` padding. It carries the card's bottom spacing, so the card ends where it always did. Mood then Save never needs a scroll.
 - **Riwayat.** The calendar sticks at `24px` only when the window is at least `720px` tall; the list scrolls with the page. There is no scroll area inside the screen.
-- **Wawasan.** The heading row and the three-number strip span both columns. The trend card is never made two columns wide (its chart scales with its width). An opened value table lengthens only its own card. With no check-ins the single message card spans both.
-- **Pengaturan.** The two stacks are `div.col` wrappers, `display: contents` below 1280px, so a phone reads the same cards in the same order. They are wrappers and not CSS columns because column layout moves a card to the other column whenever one grows (an opened sign-in form, an error).
+- **Wawasan.** The heading row and the three-number strip span both columns. Below them are two `div.col` stacks, flex columns from `768px` and `display: contents` below it: the trend and the weekday card on the left, the associations and the feelings card on the right. Stacks, not rows, so a tall card in one never opens a gap in the other (the old row grid left up to 200px empty under the shorter card); the cost is an uneven bottom edge. The order is the phone's order, so nothing moves in the DOM. The trend card is never made two columns wide (its chart scales with its width). An opened value table lengthens only the left stack. With no check-ins the single message card spans both.
+- **Pengaturan.** The two stacks are `div.col` wrappers, `display: contents` below 1280px, so a phone reads the same cards in the same order. The split sits after Tema, not after Pengingat: without an account the first four cards are about as tall as Aktivitas and Datamu together (about 47px apart at 1280px; split after Pengingat they were 578px apart). They are wrappers and not CSS columns because column layout moves a card to the other column whenever one grows (an opened sign-in form, an error).
 - **Ringkasan.** `div.summary-layout` is `display: contents` below 1280px and in print. From 1280px the controls column sticks at `24px` when the window is at least `640px` tall. The printed sheet is unchanged.
 
-**Not built yet.** The streak is on Hari ini and Wawasan only, not in the rail (that would make the shell read the entries). Privasi has no sticky table of contents. Riwayat has no separate day-detail panel and no screen has three columns; each of those needs content or interaction that does not exist. Nothing was tested on a physical tablet, only at those widths in a browser.
+**Not built yet.** The streak is on Hari ini and Wawasan only, not in the rail (that would make the shell read the entries). Privasi has no sticky table of contents. Riwayat has no separate day-detail panel and no screen has three columns; each of those needs content or interaction that does not exist. Nothing was tested on a physical tablet, only at those widths in a browser. Consent was checked with a render test and with its markup placed in the live shell, never with a signed-in account.
 
 Spacing rhythm: `4px` between small items (calendar cells, nav buttons), `6px` between chips and mood tiles, `8px` between related controls, `12px` inside stacks and form rows, `14px` between cards (`24px` between columns), `16px` card padding, `18px` for section breaks (`.mt`, day groups), `20px` top of page. There is no spacing token set; values are literal.
 
 Other width-dependent rules: below `560px` mood faces are 30px, from `560px` up 36px. The calendar is a 7-column grid with `4px` gaps and `52px` tall days (`56px` from 768px). The mood picker is a 5-column grid. Below `360px` the install sheet drops its icon column.
 
-Accessibility scroll rules: `html` has `scroll-padding-top: 56px` and `scroll-padding-bottom: 96px` so a focused control is never hidden under the sticky status bar or the fixed tab bar (WCAG 2.4.11). From 1024px nothing is stuck above the content, so the top value drops to `24px`; the bottom stays `96px`, and becomes `200px` while the install sheet is up (its height plus its offset). Unit tests require the bottom values to be at least 80px (and, with the sheet, at least its height plus offset).
+Accessibility scroll rules: `html` has `scroll-padding-top: 56px` and `scroll-padding-bottom: 96px` so a focused control is never hidden under the sticky status bar or the fixed tab bar (WCAG 2.4.11). From 1024px nothing is stuck above the content, so the top value drops to `24px`; the bottom stays `96px`, and becomes `200px` while the install sheet is up (its height plus its offset). Below 1024px the sheet sits above the tab bar, so while it is up the bottom value is `272px` plus the safe-area inset (tab bar, the 72px gap and the sheet's height), and a focused control stops above all of it. Unit tests require the bottom values to be at least 80px (and, with the sheet, at least its height plus offset).
 
 Layout rules beyond the mobile column are written inside `@media screen and (min-width: …)` only. The printed summary is measured at paper width (A4 is about 794px portrait and 1123px landscape), so a plain `min-width` rule would reach it; `screen` keeps print untouched.
 
@@ -359,7 +359,7 @@ Soft and rounded, in a short ladder: `18px` for cards, dialogs and the install s
 
 ### Segmented control and toggles
 - **Seg:** a raised track (`12px` radius, `3px` padding) of 2 to 3 options; the chosen one rises to `--surface` with weight 600 and a small shadow. Built from hidden radios (energy) or `aria-pressed` buttons (theme, summary range).
-- **Checkbox rows:** a 24px native checkbox with `accent-color: var(--accent)`, copy in `--ink-2` 14px.
+- **Checkbox rows:** a 24px native checkbox with `accent-color: var(--accent)`, copy in `--ink-2` 14px. On Consent, from 768px, two rows in a row are `8px` apart (a one-line label is only as tall as its box, so they touched).
 
 ### Inputs / Fields
 - **Style:** `1px --field` border, `--bg` fill, 12px radius, `10px 12px` padding; labels are 14px 600 legends above. Time inputs size to content. Textareas resize vertically.
@@ -403,10 +403,10 @@ Soft and rounded, in a short ladder: `18px` for cards, dialogs and the install s
 - Controls sit in a `.no-print` block (period segment: 7 hari, 30 hari, custom with two date fields; a notes checkbox; the print button), a `300px` column beside the sheet from 1280px. The sheet is an `article.card` of at most `760px`: a title, the period, three summary stats in a 3-column grid (Fraunces 22px), then ranked lists (emotions, quadrants, activities), a daily table, optional notes and a footer. It prints on white with no borders, with sections and tables kept whole.
 
 ### Account, consent and settings cards
-- Settings is a stack of single-topic cards: Akun, Pengingat, Pasang aplikasi, Tema, Aktivitas, Datamu (two stacks from 1280px, see Layout). Account states (not configured, loading, signed out with email then code steps, signed in with sync status, consent and local-data questions) all live in one card using the same field, button, note and status vocabulary. Consent replaces the whole page (the rail stays) with one card, a definition list of five rows (label beside text from 768px) and two required checkboxes before the primary button enables.
+- Settings is a stack of single-topic cards: Akun, Pengingat, Pasang aplikasi, Tema, Aktivitas, Datamu (two stacks from 1280px, split after Tema, see Layout). Account states (not configured, loading, signed out with email then code steps, signed in with sync status, consent and local-data questions) all live in one card using the same field, button, note and status vocabulary. Consent replaces the whole page (the rail stays) with one card, a definition list of five rows (label beside text from 768px) and two required checkboxes before the primary button enables.
 
 ### Motion
-- Transitions are 100 to 400ms and carry state only: tile and chip colour (0.15 to 0.2s), the mood tint (0.3s), the detail rise (0.25s), bar growth (0.4s), the toast (0.25s) and the install sheet (0.36s, `cubic-bezier(0.16, 1, 0.3, 1)`). `prefers-reduced-motion: reduce` drops every slide, scale and growth, keeps plain fades and colour changes, and sets smooth scrolling to `auto`. The stylesheet has exactly three keyframes: `fade`, `rise`, `sheet-in`; a unit test pins that list.
+- Transitions are 100 to 400ms and carry state only: tile and chip colour (0.15 to 0.2s), the mood tint (0.3s), the detail rise (0.25s), bar growth (0.4s), the toast (0.25s) and the install sheet (0.36s, `cubic-bezier(0.16, 1, 0.3, 1)`). `prefers-reduced-motion: reduce` drops every slide, scale and growth (the install sheet included: its rule comes after the sheet's own `animation`, so it wins), keeps plain fades and colour changes, and sets smooth scrolling to `auto`. In forced-colors mode the current navigation item is underlined, since its fill disappears. The stylesheet has exactly three keyframes: `fade`, `rise`, `sheet-in`; a unit test pins that list.
 
 ## Do's and Don'ts
 
