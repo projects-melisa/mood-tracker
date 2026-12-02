@@ -85,3 +85,30 @@ export function emotionCounts(entries: Entry[]) {
   }
   return { top: [...c].sort((a, b) => b[1] - a[1]).slice(0, 8), quadrants: q };
 }
+
+/** First and last local day (as day keys) of the `n` days that end today. */
+export function lastDays(n: number, now = Date.now()) {
+  return { from: dayKey(daysBefore(new Date(now), n - 1)), to: dayKey(now) };
+}
+
+/**
+ * Everything the printable summary shows, for the local days from `from` to `to` (day keys, both included).
+ * Built from the same helpers as stats() and the Insights tab, so the numbers agree.
+ */
+export function summarize(entries: Entry[], from: string, to: string) {
+  const inRange = entries.filter((e) => { const k = dayKey(e.ts); return k >= from && k <= to; });
+  const days = byDay(inRange);
+  const tags = new Map<string, number>();
+  for (const e of inRange) for (const id of e.tags) tags.set(id, (tags.get(id) ?? 0) + 1);
+  const emo = emotionCounts(inRange);
+  return {
+    entries: inRange,
+    checkins: inRange.length,
+    days,
+    average: mean(inRange.map((e) => e.mood)),
+    topEmotions: emo.top,
+    quadrants: emo.quadrants,
+    topTags: [...tags].sort((a, b) => b[1] - a[1]).slice(0, 8),
+    daily: [...days].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([key, d]) => ({ key, avg: d.avg, n: d.n })),
+  };
+}

@@ -43,6 +43,18 @@ export function quadrants(mood: Mood | null, energy: Energy | null): Quadrant[] 
 export const quadrantOf = (emotion: string) =>
   (Object.keys(EMOTIONS) as Quadrant[]).find((q) => EMOTIONS[q].includes(emotion));
 
+/**
+ * Which set of ideas fits a saved check-in: "red" (unpleasant, high energy), "blue" (unpleasant, low energy), or null.
+ * The feelings the person named decide first; without any, a low mood decides, with high energy meaning red.
+ */
+export function strategyQuadrant(mood: Mood, energy: Energy | null, emotions: string[]): "red" | "blue" | null {
+  const count = (q: Quadrant) => emotions.filter((e) => quadrantOf(e) === q).length;
+  const red = count("red"), blue = count("blue");
+  if (red + blue > 0) return red >= blue ? "red" : "blue";
+  if (mood <= 2) return energy === 3 ? "red" : "blue";
+  return null;
+}
+
 export type Tag = { id: string; label: string; icon: string; group: string };
 
 export const DEFAULT_TAGS: Tag[] = [

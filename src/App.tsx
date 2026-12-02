@@ -6,14 +6,16 @@ import { usePrefs } from "./lib/prefs";
 import { useSyncStatus } from "./lib/sync";
 import { modeOf, StoreContext, type Store, type Tab } from "./store";
 import Consent from "./views/Consent";
+import Help from "./views/Help";
 import History from "./views/History";
 import Insights from "./views/Insights";
 import LocalDataDialog from "./views/LocalData";
 import Privacy from "./views/Privacy";
 import Settings from "./views/Settings";
+import Summary from "./views/Summary";
 import Today from "./views/Today";
 
-const TABS: { id: Exclude<Tab, "privacy">; icon: string }[] = [
+const TABS: { id: Exclude<Tab, "privacy" | "summary">; icon: string }[] = [
   { id: "today", icon: "M12 4v16M4 12h16" },
   { id: "history", icon: "M4 5h16v15H4zM4 10h16M9 3v4M15 3v4" },
   { id: "insights", icon: "M4 20V10M10 20V4M16 20v-7M22 20H2" },
@@ -24,7 +26,7 @@ const DECLINED_KEY = "rasa.consent-declined";
 
 function tabFromUrl(): Tab {
   const tab = new URLSearchParams(location.search).get("tab");
-  return tab === "history" || tab === "insights" || tab === "settings" || tab === "privacy" ? tab : "today";
+  return tab === "history" || tab === "insights" || tab === "settings" || tab === "privacy" || tab === "summary" ? tab : "today";
 }
 
 export default function App() {
@@ -37,6 +39,7 @@ export default function App() {
   const previous = useRef<Tab>("today");
   const [editing, setEditing] = useState<Entry | null>(null);
   const [online, setOnline] = useState(navigator.onLine);
+  const [helpOpen, setHelpOpen] = useState(false);
 
   // "Keep on this device only" is remembered per account and consent version, so the question comes back when the version goes up (PR-07).
   const [declined, setDeclined] = useState(() => localStorage.getItem(DECLINED_KEY));
@@ -91,16 +94,19 @@ export default function App() {
   }, []);
 
   const go = useCallback((next: Tab) => {
-    setTab((cur) => { if (next === "privacy" && cur !== "privacy") previous.current = cur; return next; });
+    // Privacy and the summary are pages you step into and back out of.
+    setTab((cur) => { if ((next === "privacy" || next === "summary") && cur !== "privacy" && cur !== "summary") previous.current = cur; return next; });
     history.replaceState(null, "", next === "today" ? "/" : `/?tab=${next}`);
     scrollTo({ top: 0 });
   }, []);
   const goBack = useCallback(() => go(previous.current), [go]);
   const edit = useCallback((e: Entry | null) => { setEditing(e); if (e) go("today"); }, [go]);
 
+  const openHelp = useCallback(() => setHelpOpen(true), []);
+
   const store = useMemo<Store>(
-    () => ({ t, lang: prefs.lang, mode, go, goBack, edit, editing, openConsent }),
-    [t, prefs.lang, mode, go, goBack, edit, editing, openConsent],
+    () => ({ t, lang: prefs.lang, mode, go, goBack, edit, editing, openConsent, openHelp }),
+    [t, prefs.lang, mode, go, goBack, edit, editing, openConsent, openHelp],
   );
 
   return (
@@ -108,6 +114,9 @@ export default function App() {
       <div className="app">
         {!online && <div className="offline" role="status">{t.offline}</div>}
         {mode === "account" && sync.pending > 0 && <div className="sync-pill">{tpl(t.pendingSync, { count: countCheckins(t, sync.pending) })}</div>}
+        <header className="topbar no-print">
+          <button className="help-btn" onClick={openHelp}>{t.helpNow}</button>
+        </header>
         <main className="page">
           {showConsent ? (
             <Consent onDone={(r) => { if (r === "declined") rememberDecline(auth.userId); else setJustAgreed(true); }} />
@@ -118,10 +127,11 @@ export default function App() {
               {tab === "insights" && <Insights />}
               {tab === "settings" && <Settings />}
               {tab === "privacy" && <Privacy />}
+              {tab === "summary" && <Summary />}
             </>
           )}
         </main>
-        <nav className="tabbar" aria-label={t.mainNav}>
+        <nav className="tabbar no-print" aria-label={t.mainNav}>
           {TABS.map((x) => (
             <button key={x.id} className={tab === x.id ? "on" : ""} aria-current={tab === x.id ? "page" : undefined} onClick={() => go(x.id)}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d={x.icon} /></svg>
@@ -129,6 +139,7 @@ export default function App() {
             </button>
           ))}
         </nav>
+        <Help open={helpOpen} onClose={() => setHelpOpen(false)} />
         <LocalDataDialog open={decideLocalData} onClose={() => setDeferUpload(true)} />
       </div>
     </StoreContext.Provider>

@@ -15,15 +15,15 @@ export const t = STRINGS.en;
  * Data comes from the mocked src/lib modules (see fakeLib.ts); the language and mode follow them like in App.
  */
 export function renderWithStore(ui: ReactNode, opts: { editing?: Entry | null } = {}) {
-  const go = vi.fn(), goBack = vi.fn(), openConsent = vi.fn();
+  const go = vi.fn(), goBack = vi.fn(), openConsent = vi.fn(), openHelp = vi.fn();
   function Harness() {
     const [prefs] = usePrefs();
     const auth = useAuth();
     const [editing, setEditing] = useState<Entry | null>(opts.editing ?? null);
     const edit = useCallback((e: Entry | null) => setEditing(e), []);
     const mode = modeOf(auth);
-    const store: Store = { t: stringsFor(prefs.lang, mode), lang: prefs.lang, mode, go, goBack, edit, editing, openConsent };
+    const store: Store = { t: stringsFor(prefs.lang, mode), lang: prefs.lang, mode, go, goBack, edit, editing, openConsent, openHelp };
     return <StoreContext.Provider value={store}>{ui}</StoreContext.Provider>;
   }
-  return { go, goBack, openConsent, ...render(<Harness />) };
+  return { go, goBack, openConsent, openHelp, ...render(<Harness />) };
 }

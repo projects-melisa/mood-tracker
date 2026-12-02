@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from "react";
-import { word } from "../i18n";
+import { useEffect, useId, useRef, useState } from "react";
+import { EMOTION_DEFS, tpl, word } from "../i18n";
 import { saveEntry } from "../lib/data";
 import { usePrefs } from "../lib/prefs";
-import { EMOTIONS, MOODS, quadrants, type Energy, type Mood } from "../moods";
+import { EMOTIONS, MOODS, quadrants, strategyQuadrant, type Energy, type Mood } from "../moods";
 import { useStore } from "../store";
 import { dataMessage } from "./errors";
 
@@ -12,14 +12,18 @@ function toLocalInput(ts: number) {
 }
 
 export default function CheckIn() {
-  const { t, lang, editing, edit } = useStore();
+  const { t, lang, editing, edit, openHelp } = useStore();
+  const ids = useId();
   const [prefs] = usePrefs();
   const [mood, setMood] = useState<Mood | null>(editing?.mood ?? null);
   const [energy, setEnergy] = useState<Energy | null>(editing?.energy ?? null);
   const [emotions, setEmotions] = useState<string[]>(editing?.emotions ?? []);
   const [tags, setTags] = useState<string[]>(editing?.tags ?? []);
   const [note, setNote] = useState(editing?.note ?? "");
-  const [when, setWhen] = useState<number>(editing?.ts ?? Date.now());
+  // null means "now": the time is taken when the entry is saved. Anything else was picked by the person.
+  const [when, setWhen] = useState<number | null>(editing?.ts ?? null);
+  const [openDef, setOpenDef] = useState<string | null>(null);
+  const [tipsFor, setTipsFor] = useState<"red" | "blue" | null>(null);
   const [flash, setFlash] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -35,7 +39,7 @@ export default function CheckIn() {
 
   useEffect(() => {
     setMood(editing?.mood ?? null); setEnergy(editing?.energy ?? null); setEmotions(editing?.emotions ?? []);
-    setTags(editing?.tags ?? []); setNote(editing?.note ?? ""); setWhen(editing?.ts ?? Date.now()); setError(null);
+    setTags(editing?.tags ?? []); setNote(editing?.note ?? ""); setWhen(editing?.ts ?? null); setError(null);
     if (editing) top.current?.scrollIntoView({ behavior: "smooth" });
   }, [editing]);
 
@@ -43,16 +47,19 @@ export default function CheckIn() {
 
   async function save() {
     if (!mood || busy) return;
+    const ts = when ?? Date.now();
+    if (ts > Date.now()) { setError(t.futureError); return; }
     setBusy(true); setError(null);
     try {
-      await saveEntry({ id: editing?.id, ts: editing ? when : Date.now(), mood, energy, emotions, tags, note: note.trim() });
+      await saveEntry({ id: editing?.id, ts, mood, energy, emotions, tags, note: note.trim() });
     } catch (e) {
       setError(dataMessage(t, e));
       setBusy(false);
       return;
     }
     setBusy(false);
-    setMood(null); setEnergy(null); setEmotions([]); setTags([]); setNote("");
+    setTipsFor(editing ? null : strategyQuadrant(mood, energy, emotions));
+    setMood(null); setEnergy(null); setEmotions([]); setTags([]); setNote(""); setWhen(null); setOpenDef(null);
     edit(null);
     if (location.search) history.replaceState(null, "", "/");
     setFlash(true);
@@ -96,10 +103,17 @@ export default function CheckIn() {
             <p className="hint">{t.nameItHint}</p>
             <div className="chips">
               {shown.flatMap((q) => EMOTIONS[q].map((em) => (
-                <button key={em} className={`chip q-${q} ${emotions.includes(em) ? "on" : ""}`} aria-pressed={emotions.includes(em)} onClick={() => toggle(emotions, setEmotions, em)}>
-                  {word(lang, em)}
-                </button>
+                <span key={em} className="chip-wrap">
+                  <button className={`chip q-${q} ${emotions.includes(em) ? "on" : ""}`} aria-pressed={emotions.includes(em)} onClick={() => toggle(emotions, setEmotions, em)}>
+                    {word(lang, em)}
+                  </button>
+                  <button className="chip-info" aria-label={tpl(t.defButton, { word: word(lang, em) })} aria-expanded={openDef === em} aria-controls={`${ids}-def`}
+                    onClick={() => setOpenDef(openDef === em ? null : em)}>ⓘ</button>
+                </span>
               )))}
+            </div>
+            <div id={`${ids}-def`} className="def" aria-live="polite">
+              {openDef && <p><strong>{word(lang, openDef)}</strong> {EMOTION_DEFS[lang][openDef]}</p>}
             </div>
           </fieldset>
 
@@ -119,13 +133,13 @@ export default function CheckIn() {
             <textarea rows={3} value={note} maxLength={2000} placeholder={t.notePlaceholder} onChange={(e) => setNote(e.target.value)} />
           </label>
 
-          {editing && (
-            <label className="field">
-              <span className="legend">{t.when}</span>
-              <input type="datetime-local" value={toLocalInput(when)} max={toLocalInput(Date.now())}
-                onChange={(e) => { const v = new Date(e.target.value).getTime(); if (!Number.isNaN(v)) setWhen(v); }} />
-            </label>
-          )}
+          <div className="field">
+            <label className="legend" htmlFor={`${ids}-when`}>{t.when}</label>
+            <input id={`${ids}-when`} type="datetime-local" value={toLocalInput(when ?? Date.now())} max={toLocalInput(Date.now())} aria-describedby={`${ids}-when-hint`}
+              onChange={(e) => { const v = new Date(e.target.value).getTime(); if (!Number.isNaN(v)) setWhen(v); }} />
+            <p id={`${ids}-when-hint`} className="hint">{t.whenHint}</p>
+            {when !== null && <div className="actions start"><button className="btn ghost small" onClick={() => setWhen(null)}>{t.whenNow}</button></div>}
+          </div>
 
           {error && <p className="form-error" role="alert">{error}</p>}
           <div className="actions">
@@ -135,6 +149,17 @@ export default function CheckIn() {
         </div>
       )}
       <div className={`toast ${flash ? "show" : ""}`} role="status" aria-live="polite">{flash ? `✓ ${t.saved}` : ""}</div>
+      {tipsFor && (
+        <section className="tips" aria-labelledby={`${ids}-tips`}>
+          <h3 id={`${ids}-tips`}>{t.tipsTitle}</h3>
+          <p className="hint">{t.tipsIntro}</p>
+          <ul>
+            {t.tips[tipsFor].map((tip) => <li key={tip.title}><strong>{tip.title}</strong> {tip.body}</li>)}
+          </ul>
+          <p className="hint">{t.tipsMore} <button className="link" onClick={openHelp}>{t.helpNow}</button></p>
+          <div className="actions start"><button className="btn ghost small" onClick={() => setTipsFor(null)}>{t.tipsDismiss}</button></div>
+        </section>
+      )}
     </section>
   );
 }

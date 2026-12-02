@@ -6,7 +6,7 @@ import CheckIn from "./CheckIn";
 import EntryRow from "./EntryRow";
 
 export default function Today() {
-  const { t, lang } = useStore();
+  const { t, lang, openHelp } = useStore();
   const { ready, entries } = useEntries();
   const h = new Date().getHours();
   const greet = h < 11 ? t.greetMorning : h < 17 ? t.greetAfternoon : t.greetEvening;
@@ -28,7 +28,7 @@ export default function Today() {
         <aside className="card support" role="note">
           <h2>{t.supportTitle}</h2>
           <p>{t.supportBody}</p>
-          <a href="https://findahelpline.com" target="_blank" rel="noopener noreferrer">{t.supportLink} →</a>
+          <button className="btn primary" onClick={openHelp}>{t.supportLink}</button>
         </aside>
       )}
 

@@ -46,7 +46,7 @@ function TrendChart({ points, t, lang }: { points: { date: Date; avg: number | n
 }
 
 export default function Insights() {
-  const { t, lang } = useStore();
+  const { t, lang, go } = useStore();
   const { ready, entries } = useEntries();
   const [prefs] = usePrefs();
   const s = useMemo(() => stats(entries), [entries]);
@@ -61,13 +61,20 @@ export default function Insights() {
   const qTotal = Object.values(emo.quadrants).reduce((a, b) => a + b, 0);
   const weekOrder = [1, 2, 3, 4, 5, 6, 0];
 
+  const header = (
+    <header className="head row-between">
+      <h1>{t.insights}</h1>
+      <button className="btn small" onClick={() => go("summary")}>{t.summaryOpen}</button>
+    </header>
+  );
+
   if (entries.length === 0) {
-    return (<><header className="head"><h1>{t.insights}</h1></header><section className="card"><p className="muted">{ready ? t.noData : t.loading}</p></section></>);
+    return (<>{header}<section className="card"><p className="muted">{ready ? t.noData : t.loading}</p></section></>);
   }
 
   return (
     <>
-      <header className="head"><h1>{t.insights}</h1></header>
+      {header}
 
       <div className="stat-row">
         <div className="card stat"><span className="stat-n">{fmt(s.avg7)}</span><span className="muted">{t.avg7}</span></div>

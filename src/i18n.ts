@@ -122,6 +122,7 @@ const enBase = {
   summaryCheckins: "Check-ins", summaryDays: "Days with a check-in", summaryAverage: "Average mood",
   summaryOutOf: "of {n}", summaryTopEmotions: "Feelings named most", summaryTopTags: "Most used activities",
   summaryQuadrants: "Where the feelings sit", summaryDaily: "Day by day", summaryNone: "No check-ins in this period.",
+  summaryColMood: "Mood", summaryColCount: "Count",
   summaryNotes: "Notes", summaryFooter: "Made with Rasa on {date}. A self-reflection summary, not a medical record or an assessment.",
 
   // Account, sign-in, consent, privacy
@@ -330,6 +331,7 @@ const idBase: typeof enBase = {
   summaryCheckins: "Check-in", summaryDays: "Hari dengan check-in", summaryAverage: "Rata-rata suasana hati",
   summaryOutOf: "dari {n}", summaryTopEmotions: "Perasaan yang paling sering disebut", summaryTopTags: "Aktivitas yang paling sering",
   summaryQuadrants: "Sebaran perasaan", summaryDaily: "Hari demi hari", summaryNone: "Tidak ada check-in pada periode ini.",
+  summaryColMood: "Suasana hati", summaryColCount: "Jumlah",
   summaryNotes: "Catatan", summaryFooter: "Dibuat dengan Rasa pada {date}. Ringkasan refleksi diri, bukan rekam medis atau penilaian.",
 
   privacyLink: "Pemberitahuan privasi", privacyTitle: "Pemberitahuan privasi", privacyOffline: "Halaman ini bagian dari aplikasi, jadi bisa dibaca saat offline.",
