@@ -207,3 +207,8 @@ describe("the confirmation dialog", () => {
   });
 });
 
+describe("the Summary checkbox", () => {
+  it("keeps its hint a hair under the label instead of pulling it up into it", () => {
+    expect(rule(plain, ".check .hint")).toMatch(/margin:\s*2px 0 0/);
+  });
+});
