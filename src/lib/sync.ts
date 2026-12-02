@@ -291,7 +291,12 @@ function settle(next: SyncStatus): SyncStatus {
  * event updates auth and the status, so nothing is sent on the strength of an out-of-date flag (PR-28).
  */
 async function storedPause(): Promise<boolean> {
-  const stored = (await getMeta("paused").catch(() => undefined)) === true;
+  let stored: boolean;
+  try {
+    stored = (await getMeta("paused")) === true;
+  } catch {
+    return true; // cannot tell: the safe answer is "paused", so nothing is sent (PR-28)
+  }
   if (pauseWrites === 0 && stored !== pausedNow) dispatchEvent(new CustomEvent(EVENTS.syncPaused, { detail: stored }));
   return stored;
 }
@@ -378,7 +383,11 @@ export async function setSyncPaused(paused: boolean): Promise<void> {
 
 export function startSync(): () => void {
   const refreshPending = () => { void outboxSize().then((pending) => publish({ ...status, pending })).catch(() => undefined); };
-  const whenVisible = () => { if (document.visibilityState === "visible") fire(); };
+  const whenVisible = () => {
+    if (document.visibilityState !== "visible") return;
+    void storedPause(); // a pause or resume made in another tab, in a browser without BroadcastChannel
+    fire();
+  };
   const goneOffline = () => { void quietStatus("offline").catch(() => undefined); };
   listenForChanges();
   const seen = pauseChanges;

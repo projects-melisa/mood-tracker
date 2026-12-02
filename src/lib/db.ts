@@ -37,7 +37,7 @@ type Tx = IDBPTransaction<unknown, string[], "readwrite">;
 export const DB_NAME = "rasa";
 export const DB_VERSION = 2;
 
-/** What the v1 app accepted (src/db.ts `valid`). Rows that fail it are not migrated. */
+/** What the v1 app accepted. Rows that fail it are not migrated. */
 function wasValidInV1(x: unknown): x is { ts: number; energy?: number | null; note?: string } {
   const e = x as { id?: unknown; ts?: unknown; mood?: unknown; emotions?: unknown; tags?: unknown } | null;
   return !!e && typeof e.id === "string" && typeof e.ts === "number" && [1, 2, 3, 4, 5].includes(e.mood as number)
@@ -303,7 +303,7 @@ export async function toUuid(id: string): Promise<string> {
 }
 
 export const newId = (): string => crypto.randomUUID();
-/** Local calendar day, YYYY-MM-DD (same behavior as the old src/db.ts). */
+/** Local calendar day, YYYY-MM-DD. */
 export function dayKey(ts: number | Date): string {
   const d = new Date(ts);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;

@@ -7,8 +7,9 @@ import type { Lang } from "../i18n";
 import { getMeta, listEntries, markAllDirty, outboxSize, setMeta, wipeLocal } from "./db";
 import { wipeKeepingPause } from "./local";
 import { cancelSyncRuns, holdSync } from "./runstate";
-import { defaultPrefs, EVENTS, KEYS, OTP_LENGTH, readPrefs, readPrefsUpdatedAt, toIso, writePrefs } from "./internal";
+import { defaultPrefs, EVENTS, KEYS, normalizePrefs, OTP_LENGTH, parseTime, readPrefs, readPrefsUpdatedAt, sanitizeTags, toIso, writePrefs } from "./internal";
 import { disablePush } from "./push";
+import type { Prefs } from "./prefs";
 import { getSupabase } from "./supabase";
 import { requestSync, syncNow } from "./sync";
 
@@ -255,7 +256,8 @@ export async function giveConsent(opts: { locale: Lang; ageConfirmed: boolean })
   // the account starts with the defaults, and uploadLocalData() sends the device's settings if the user says yes.
   const waiting = state.localDecision === "pending";
   const prefs = waiting ? { ...defaultPrefs(), lang: device.lang, theme: device.theme } : device;
-  const changedAt = waiting ? Date.now() : (readPrefsUpdatedAt() || Date.now());
+  // The defaults sent while the question is open are a placeholder: stamped at the epoch, so they lose to any real setting.
+  const changedAt = waiting ? PLACEHOLDER_SETTINGS_AT : (readPrefsUpdatedAt() || Date.now());
   const { error } = await client.rpc("give_consent", {
     p_consent_version: CONSENT_VERSION, p_notice_version: NOTICE_VERSION, p_locale: opts.locale, p_age_confirmed: true,
     p_settings: {
@@ -278,18 +280,61 @@ export async function localDataCount(): Promise<number> {
   return (await listEntries()).length;
 }
 
+/** Settings stamped with this time were never chosen by anyone: any setting made on a device is newer. */
+const PLACEHOLDER_SETTINGS_AT = 0;
+
+type ServerSettings = { prefs: Pick<Prefs, "lang" | "tags" | "reminderTimes" | "skipIfLogged">; at: number };
+
+async function readServerSettings(client: SupabaseClient): Promise<ServerSettings | null> {
+  const { data, error } = await client.from("user_settings").select("lang,reminder_times,skip_if_logged,tags,client_updated_at").maybeSingle();
+  if (error) throw new AccountError(isNetwork(error as AuthApiError) ? "offline" : "server");
+  if (!data) return null;
+  const row = data as Record<string, unknown>;
+  const base = defaultPrefs();
+  const prefs = normalizePrefs({ lang: row.lang, tags: row.tags, reminderTimes: row.reminder_times, skipIfLogged: row.skip_if_logged }, base);
+  return { prefs: { lang: prefs.lang, tags: prefs.tags, reminderTimes: prefs.reminderTimes, skipIfLogged: prefs.skipIfLogged }, at: parseTime(row.client_updated_at) ?? PLACEHOLDER_SETTINGS_AT };
+}
+
+/**
+ * What the device's settings become when its data joins an account that has settings of its own.
+ * Tags are only ever added (by id; the device's label wins for the same id only if the device changed it later).
+ * Language, times and "skip if logged" follow whoever changed them last, by the device's own timestamp.
+ * Returns null when the account already has all of it.
+ */
+function mergeIntoAccount(device: Prefs, deviceAt: number, server: ServerSettings | null): { prefs: Prefs; at: number } | null {
+  if (!server || server.at <= PLACEHOLDER_SETTINGS_AT) return { prefs: device, at: deviceAt }; // nothing real to protect: the account holds our own defaults
+  const deviceWins = deviceAt > server.at;
+  const byId = new Map(server.prefs.tags.map((t) => [t.id, t]));
+  for (const t of device.tags) if (!byId.has(t.id) || deviceWins) byId.set(t.id, t);
+  const tags = sanitizeTags([...byId.values()]);
+  const chosen = deviceWins ? device : { ...device, ...server.prefs };
+  const prefs: Prefs = { ...device, lang: chosen.lang, reminderTimes: chosen.reminderTimes, skipIfLogged: chosen.skipIfLogged, tags };
+  const same = JSON.stringify(tags) === JSON.stringify(server.prefs.tags) && prefs.lang === server.prefs.lang
+    && JSON.stringify(prefs.reminderTimes) === JSON.stringify(server.prefs.reminderTimes) && prefs.skipIfLogged === server.prefs.skipIfLogged;
+  return same ? null : { prefs, at: Math.max(deviceAt, server.at + 1) };
+}
+
 export async function uploadLocalData(): Promise<{ queued: number }> {
-  requireAccountClient();
+  const client = requireAccountClient();
   if (state.consent !== "given") throw new AccountError("server");
   const owner = (await getMeta("ownerId")) ?? null;
   if (owner === state.userId) return { queued: 0 };
   if (owner !== null) throw new AccountError("server"); // another account's data is never uploaded
+  // Settings the user chose on this device go with its data. A device that never changed them has nothing to upload:
+  // the next sync takes the account's. Read the account's first, so a failure here changes nothing.
+  const device = readPrefs();
+  const untouched = JSON.stringify({ ...device, lang: "", theme: "" }) === JSON.stringify({ ...defaultPrefs(), lang: "", theme: "" });
+  const deviceAt = readPrefsUpdatedAt() || (untouched ? 0 : 1); // custom settings from before timestamps existed count as the oldest real choice
+  const merge = deviceAt > 0 ? mergeIntoAccount(device, deviceAt, await readServerSettings(client)) : null;
   // Queue first, claim second: if this is interrupted the user is asked again and queuing is safe to repeat.
   const queued = await markAllDirty();
   await setMeta("ownerId", state.userId);
-  // The device's own settings go with its data: newer than what consent stored, so they win and are pushed.
-  writePrefs(readPrefs(), Date.now());
-  await setMeta("settingsDirty", true);
+  if (merge) {
+    writePrefs(merge.prefs, merge.at);
+    await setMeta("settingsDirty", true);
+  } else if (deviceAt > 0) {
+    await setMeta("settingsDirty", false); // the account has all of it; the next sync takes the account's copy
+  }
   await refreshState();
   void syncNow().catch(() => undefined);
   return { queued };
