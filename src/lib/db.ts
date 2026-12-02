@@ -147,7 +147,8 @@ export async function putLocal(input: EntryInput): Promise<Entry> {
     const now = Date.now();
     // Strictly newer than what is stored, so LWW (strict >) never drops a quick second edit or an edit after a skewed clock.
     const updatedAt = Math.max(now, (prev?.updatedAt ?? 0) + 1, (legacy?.updatedAt ?? 0) + 1);
-    const row: StoredEntry = { ...fields, updatedAt, deletedAt: null };
+    // An edit of what the server already holds is still known to it (and is an edit, not a new entry, when the account is at its limit).
+    const row: StoredEntry = { ...fields, updatedAt, deletedAt: null, ...(prev?.syncedAt != null ? { syncedAt: prev.syncedAt } : {}) };
     await tx.objectStore("entries").put(row);
     await tx.objectStore("outbox").put({ id, queuedAt: now } satisfies OutboxRow);
     return asEntry(row);
@@ -177,15 +178,16 @@ export async function tombstoneLocal(id: string): Promise<void> {
   if (removed) notifyEntriesChanged();
 }
 
-export async function readOutbox(limit: number): Promise<StoredEntry[]> {
+/** The oldest queued rows, at most `limit`. `keep` is applied before the limit, so a long run of rows it rejects does not hide the ones behind. */
+export async function readOutbox(limit: number, keep?: (row: StoredEntry) => boolean): Promise<StoredEntry[]> {
   const tx = (await openDb()).transaction(["outbox", "entries"]);
   const queue = ((await tx.objectStore("outbox").getAll()) as OutboxRow[])
-    .sort((a, b) => a.queuedAt - b.queuedAt || (a.id < b.id ? -1 : 1))
-    .slice(0, limit);
+    .sort((a, b) => a.queuedAt - b.queuedAt || (a.id < b.id ? -1 : 1));
   const out: StoredEntry[] = [];
   for (const q of queue) {
+    if (out.length >= limit) break;
     const row = (await tx.objectStore("entries").get(q.id)) as StoredEntry | undefined;
-    if (row) out.push(row);
+    if (row && (!keep || keep(row))) out.push(row);
   }
   return out;
 }

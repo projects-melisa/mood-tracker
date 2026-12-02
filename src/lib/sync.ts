@@ -6,7 +6,7 @@ import { syncAllowed } from "./auth";
 import { ackOutbox, applyRemote, getMeta, listEntries, outboxSize, readOutbox, setMeta, type StoredEntry } from "./db";
 import { confirmedIds, settlePush } from "./local";
 import { bumpEpoch, currentEpoch, syncHeld, trackRun } from "./runstate";
-import { EVENTS, fromRemote, isServerQuota, normalizePrefs, parseTime, readPrefs, readPrefsUpdatedAt, sanitizeEntry, toIso, writePrefs } from "./internal";
+import { EVENTS, fromRemote, isEntryQuota, isServerQuota, normalizePrefs, parseTime, readPrefs, readPrefsUpdatedAt, sanitizeEntry, toIso, writePrefs } from "./internal";
 import { getSupabase } from "./supabase";
 
 export type SyncState = "disabled" | "idle" | "syncing" | "offline" | "error";
@@ -69,23 +69,57 @@ export function createSyncEngine(transport: SyncTransport, now: () => number = D
 
   async function push() {
     const tried = new Set<string>(); // id@version: a row the server did not answer for is not resent within this run
+    let held: unknown = null; // the entry-quota error of a batch of which some entries had to wait
+    let lastQuota: unknown = null;
+    let limited = false; // the server has refused this run's entries for the account's limit: only what can free room is worth sending now
+    const key = (r: StoredEntry) => `${r.id}@${r.updatedAt}`;
     for (let batches = 0; batches < MAX_PUSH_BATCHES; batches++) {
-      const queued = await readOutbox(PUSH_BATCH);
-      const batch = queued.filter((r) => !tried.has(`${r.id}@${r.updatedAt}`));
-      if (batch.length === 0) return;
-      for (const r of batch) tried.add(`${r.id}@${r.updatedAt}`);
+      // Once at the limit, look through the whole queue for deletes and edits (new entries held back must not hide them).
+      const queued = limited
+        ? await readOutbox(PUSH_BATCH, (r) => !tried.has(key(r)) && (r.deletedAt != null || r.syncedAt != null))
+        : await readOutbox(PUSH_BATCH);
+      const batch = queued.filter((r) => !tried.has(key(r)));
+      if (batch.length === 0) break;
+      for (const r of batch) tried.add(key(r));
       // A row that cannot be sent would make the server refuse the whole batch every time: drop it from the queue.
       const sendable = batch.filter((r) => r.deletedAt != null || sanitizeEntry(r) !== null);
       const unsendable = batch.filter((r) => !sendable.includes(r));
       if (unsendable.length > 0) await ackOutbox(unsendable.map((r) => ({ id: r.id, updatedAt: r.updatedAt })));
       if (sendable.length === 0) continue;
 
-      const reply = await transport.pushEntries(sendable.map(toRemote));
+      // At the limit the server refuses a batch that adds live entries or grows them (entry count or bytes), never a tombstone (D24).
+      // So a refused batch is tried again smaller, at most twice more, so a person at the limit can still free room:
+      // 1. the batch as it is, 2. only deletes and edits of what the server holds, 3. only the deletes.
+      // What was left out stays in the queue and the quota error is reported at the end of the run.
+      const steps = [sendable];
+      for (const smaller of [
+        sendable.filter((r) => r.deletedAt != null || r.syncedAt != null),
+        sendable.filter((r) => r.deletedAt != null),
+      ]) if (smaller.length > 0 && smaller.length < steps[steps.length - 1].length) steps.push(smaller);
+      let sent = sendable;
+      let reply: RemoteEntry[] | null = null;
+      for (const [i, step] of steps.entries()) {
+        try {
+          reply = await transport.pushEntries(step.map(toRemote));
+          sent = step;
+          if (i > 0) { held = held ?? lastQuota; limited = true; }
+          break;
+        } catch (e) {
+          if (!isEntryQuota(e)) throw e;
+          lastQuota = e;
+          if (i === steps.length - 1) { // nothing smaller to try: this batch waits, and the run goes on looking for what can free room
+            held = held ?? e;
+            limited = true;
+          }
+        }
+      }
+      if (!reply) continue;
 
       // One transaction: rows edited while the request was in flight keep their newer local version and stay queued;
       // the others leave the queue and take the server's version.
-      await settlePush(sendable, reply.map(fromRemote).filter((r): r is StoredEntry => r !== null));
+      await settlePush(sent, (reply ?? []).map(fromRemote).filter((r): r is StoredEntry => r !== null));
     }
+    if (held) throw held; // what could not go is still waiting: say so
   }
 
   async function pull() {
