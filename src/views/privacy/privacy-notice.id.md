@@ -20,7 +20,7 @@ Rasa adalah pencatat suasana hati untuk refleksi diri. Apa yang kamu catat tenta
 
 **Hanya di perangkat ini (tanpa akun, atau akun tanpa sinkron).** Check-in tersimpan di penyimpanan browser di perangkat ini. Kami tidak pernah menerimanya. Kalau data browser dihapus atau perangkat hilang, check-in ikut hilang kecuali sudah kamu ekspor.
 
-**Dengan akun dan sinkron.** Kamu masuk lewat tautan yang dikirim ke email. Setelah kamu setuju di layar persetujuan, check-in disimpan di server kami dan tersinkron ke perangkatmu yang lain.
+**Dengan akun dan sinkron.** Kamu masuk dengan kode sekali pakai atau tautan yang kami kirim ke email. Setelah kamu setuju di layar persetujuan, check-in disimpan di server kami dan tersinkron ke perangkatmu yang lain.
 
 ## Data yang kami simpan dan alasannya
 
@@ -39,12 +39,14 @@ Kami **tidak** mengumpulkan nama, kontak, lokasi, atau pengenal perangkatmu, dan
 
 Notifikasi pengingat selalu memakai teks umum seperti "Lagi merasa apa?". Notifikasi tidak pernah menampilkan mood atau catatanmu, karena bisa muncul di layar kunci. Pengingat diantar oleh layanan push browsermu (Google, Apple, Mozilla, atau Microsoft, tergantung browser). Layanan itu melihat alamat perangkat dan waktu pengiriman, tetapi isi pesannya terenkripsi.
 
+Pengingat hanya bisa jalan kalau sinkron aktif, karena jam pengingatmu disimpan bersama akunmu. Kalau kamu menarik persetujuan, pengaturan pengingat ikut terhapus dan pengingat berhenti sampai kamu setuju lagi.
+
 ## Pihak yang memproses data untuk kami
 
 | Penyedia | Tugasnya | Lokasi |
 |---|---|---|
 | Supabase | Database, login, backup | Database di **Singapura**. Log disimpan di Uni Eropa. Dukungan dari Amerika Serikat |
-| Vercel | Hosting aplikasi dan layanan pengingat | Amerika Serikat [dan Singapura untuk fungsi pengingat] |
+| Vercel | Hosting aplikasi dan layanan pengingat | Berkas aplikasi dari jaringan global Vercel; fungsi pengingat dan akun berjalan di Singapura. Vercel, Inc. berkedudukan di Amerika Serikat |
 | [EMAIL_PROVIDER] | Mengirim email tautan masuk | [EMAIL_PROVIDER_COUNTRY] |
 
 Setiap penyedia hanya boleh memakai datamu untuk menjalankan Rasa atas nama kami, berdasarkan perjanjian pemrosesan data. Sebagian negara tersebut belum ditetapkan memiliki pelindungan data yang setara dengan Indonesia atau Uni Eropa. Untuk transfer itu kami memakai pelindungan kontraktual yang mengikat (UU PDP Pasal 56 ayat (3); Klausul Kontrak Standar UE, GDPR Pasal 46). Dengan menyetujui layar persetujuan, kamu juga menyetujui transfer ini (UU PDP Pasal 56 ayat (4)).
@@ -52,10 +54,11 @@ Setiap penyedia hanya boleh memakai datamu untuk menjalankan Rasa atas nama kami
 ## Berapa lama kami menyimpannya
 
 - **Check-in dan tag:** sampai kamu menghapusnya, menarik persetujuan, atau menghapus akun. Saat kamu menghapus check-in, isinya langsung terhapus. Penanda penghapusan kecil (tanpa isi) yang dipakai untuk sinkron dihapus dalam 30 hari.
-- **Akun tidak aktif:** kalau kamu tidak masuk selama 24 bulan, kami mengirim email, lalu menghapus akun sebulan kemudian.
+- **Akun tidak aktif:** kalau akunmu tidak dipakai masuk atau sinkron selama 24 bulan, kami menghapusnya otomatis beserta semua datanya. Sekali masuk atau sinkron sudah cukup untuk mengulang hitungannya.
 - **Langganan push:** sampai kamu mematikan pengingat, keluar di perangkat itu, atau browser melaporkan langganannya kedaluwarsa.
-- **Log hosting:** Supabase paling lama [1 / 7] hari, Vercel paling lama [1 jam / 1 hari].
-- **Backup:** data yang sudah dihapus bisa tersisa di backup database paling lama [7] hari, lalu hilang.
+- **Log hosting:** Supabase paling lama 1 hari, Vercel paling lama 1 jam.
+- **Backup:** data yang sudah dihapus bisa tersisa di backup database paling lama 7 hari, lalu hilang.
+- **Catatan persetujuan:** disimpan selama akunmu ada, termasuk setelah kamu menarik persetujuan, agar kami bisa menunjukkan apa yang kamu setujui dan kapan. Ikut terhapus bersama akunmu.
 
 ## Hak-hakmu
 
@@ -70,7 +73,7 @@ Kapan saja kamu bisa:
 
 ## Usia
 
-Kamu harus berusia minimal 18 tahun untuk membuat akun dan memakai sinkron. Tanpa akun, tidak ada data tentangmu yang sampai ke kami.
+Kamu harus berusia minimal 18 tahun untuk membuat akun dan memakai sinkron. Tanpa akun, check-in dan pengaturanmu tidak pernah sampai ke kami; yang tercatat hanya log teknis singkat di penyedia hosting (lihat di atas) saat aplikasi dimuat.
 
 ## Keamanan
 
