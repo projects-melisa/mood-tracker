@@ -281,7 +281,7 @@ Hybrid, leaning flat. Depth is mostly tonal: page (`--bg`), card (`--surface`) a
 
 ## Shapes
 
-Soft and rounded, in a short ladder: `18px` for cards, dialogs and the install sheet (`--radius`); `14px` for mood tiles, quadrant cells, notices and the help-service panels; `12px` for buttons, text fields, segmented controls, notes and entry faces; `10px` for icon buttons and calendar days; `8px` for chart bars; `999px` for chips, the help pill and the toast. Borders are always `1px` (`--line` for surfaces, `--field` for text fields), except the selected mood tile (`1.5px` in its mood colour) and the check-in card, which has a `4px` top border tinted with the chosen mood (`--tint`) and `--line` before a mood is picked. Emoji faces sit in rounded tiles. No sharp corners, no pill-shaped cards.
+Soft and rounded, in a short ladder: `18px` for cards, dialogs and the install sheet (`--radius`); `14px` for mood tiles, quadrant cells, notices and the help-service panels; `12px` for buttons, text fields, segmented controls, notes and entry faces; `10px` for icon buttons and calendar days; `8px` for chart bars; `999px` for chips, the help pill and the toast. Borders are always `1px` (`--line` for surfaces, `--field` for text fields), except the selected mood tile (`1.5px` in its mood colour). The check-in card keeps the same `1px` edge, but once a mood is picked the whole edge shifts toward that mood (`--tint` at 45% over `--line`); there is no thicker stripe on one side, because a coloured band on one edge of a rounded card reads as a flaw. Emoji faces sit in rounded tiles. No sharp corners, no pill-shaped cards.
 
 ## Components
 
@@ -305,13 +305,13 @@ Soft and rounded, in a short ladder: `18px` for cards, dialogs and the install s
 ### Mood picker (signature component)
 - Five equal tiles in a 5-column grid with `6px` gaps: face (30px, 36px from 560px up, slightly desaturated at rest), then a 12px word. Each tile is a label around a visually hidden radio, in a `radiogroup`.
 - **Selected:** fill is the mood colour at 22% over the card, `1.5px` border in the mood colour, face un-greyed and scaled `1.12`, word goes `--ink` 600. Focus shows the ring on the tile via `:has(:focus-visible)`.
-- Picking a mood tints the check-in card's top border and reveals the details block (a `0.25s` rise, fade-only under reduced motion). Saving is allowed as soon as a mood is picked.
+- Picking a mood tints the check-in card's whole edge and reveals the details block (a `0.25s` rise, fade-only under reduced motion). Saving is allowed as soon as a mood is picked.
 
 ### Chips
 - **Style:** pill, `1px --line` border, `--surface` fill, Inter 13.5px, `6px 12px`. Hover darkens the border to `--ink-2`.
 - **Selected:** `--ink` fill with `--bg` text for activities; emotion words fill with their quadrant colour and fixed dark text. Always exposed as `aria-pressed` buttons.
 - **Static** (read-only counts, tags in Settings): `--raised` fill, no border, count in bold `--muted`. A remove "x" is a 24px minimum target.
-- **Info button:** a 24px round "i" beside each emotion word that opens its short definition in a raised panel (`aria-expanded`, polite live region).
+- **Info button:** a 24px round "i" beside each emotion word that opens its short definition in a raised panel (`aria-expanded`, polite live region). The icon is `--muted` at full strength (at least 5.3:1 on the card) and goes `--ink` on hover and focus.
 
 ### Segmented control and toggles
 - **Seg:** a raised track (`12px` radius, `3px` padding) of 2 to 3 options; the chosen one rises to `--surface` with weight 600 and a small shadow. Built from hidden radios (energy) or `aria-pressed` buttons (theme, summary range).
