@@ -391,10 +391,16 @@ describe.skipIf(!process.env.RASA_IT)("sync_entries (ARCHITECTURE §1.6, §2.4)"
       const usage = async () => {
         const { data, error } = await admin.rpc("global_quota_usage");
         expect(error).toBeNull();
-        return data as { used: number; limit: number; live_bytes: number; tombstones: number };
+        return data as { used: number; limit: number; live_bytes: number; tombstones: number; override: number | null };
       };
       const setLimit = async (bytes: number | null) => expect((await admin.rpc("set_global_quota_limit", { p_bytes: bytes })).error).toBeNull();
-      afterAll(async () => { await admin.rpc("set_global_quota_limit", { p_bytes: null }); });
+      // A reset that fails must fail the suite: a limit left behind would start production with the tripwire tripped.
+      afterAll(async () => {
+        const { error } = await admin.rpc("set_global_quota_limit", { p_bytes: null });
+        if (error) throw new Error(`could not restore the global quota limit: ${error.message}`);
+        const { data } = await admin.rpc("global_quota_usage");
+        if (data?.limit !== 314_572_800 || data?.override !== null) throw new Error("global quota limit is not back at the default");
+      });
 
       it("reports the default limit of 300 MiB and can only be lowered, never raised", async () => {
         await setLimit(null);
@@ -405,6 +411,7 @@ describe.skipIf(!process.env.RASA_IT)("sync_entries (ARCHITECTURE §1.6, §2.4)"
         expect((await usage()).limit).toBe(5_000);
         await setLimit(null);
         expect((await usage()).limit).toBe(314_572_800);
+        expect((await usage()).override).toBeNull();
       });
 
       it("refuses a NEW live entry over the limit with hint global; deletes, edits and tombstones still pass", async () => {
