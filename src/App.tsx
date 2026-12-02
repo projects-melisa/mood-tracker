@@ -105,6 +105,9 @@ export default function App() {
   useEffect(() => {
     if (shownTab.current === tab) return;
     shownTab.current = tab;
+    // Focus already went to something on the new screen (a reminder tapped from another tab puts it on the check-in): leave it there.
+    const at = document.activeElement;
+    if (at && at !== main.current && main.current?.contains(at)) return;
     const heading = main.current?.querySelector("h1");
     if (!heading) return;
     heading.setAttribute("tabindex", "-1");
@@ -164,9 +167,10 @@ export default function App() {
   return (
     <StoreContext.Provider value={store}>
       <div className="app">
-        {/* A live region has to be in the page before its text appears, or a screen reader may not announce it (WCAG 4.1.3). */}
-        <div className="statusbar no-print" role="status">
-          {!online && <div className="offline">{t.offline}</div>}
+        {/* A live region has to be in the page before its text appears, or a screen reader may not announce it (WCAG 4.1.3).
+            Only going offline is announced; the pending count changes often and is read when someone moves through the page. */}
+        <div className="statusbar no-print">
+          <div role="status">{!online && <div className="offline">{t.offline}</div>}</div>
           {mode === "account" && sync.pending > 0 && <div className="sync-pill">{tpl(t.pendingSync, { count: countCheckins(t, sync.pending) })}</div>}
         </div>
         <div role="status">

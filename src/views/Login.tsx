@@ -52,7 +52,12 @@ export default function Login() {
             {/* No maxLength: the browser would cut a pasted "1234 5678" or "1234-5678" before the separators are removed below (WCAG 3.3.8). */}
             <input ref={codeInput} type="text" inputMode="numeric" autoComplete="one-time-code" pattern={`[0-9]{${OTP_LENGTH}}`} value={code}
               aria-invalid={error ? true : undefined} aria-describedby={error ? `${sentId} ${errId}` : sentId}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, OTP_LENGTH))} />
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, OTP_LENGTH))}
+              onPaste={(e) => {
+                // A new code pasted over a full field replaces it, instead of being cut off at the old one.
+                const digits = e.clipboardData.getData("text").replace(/\D/g, "");
+                if (digits.length === OTP_LENGTH) { e.preventDefault(); setCode(digits); }
+              }} />
           </label>
         </>
       )}

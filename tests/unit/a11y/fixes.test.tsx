@@ -60,6 +60,26 @@ describe("3.3.8 Accessible Authentication: the code can be pasted, however it is
     expect(field).toHaveValue("12345678");
   });
 
+  it("replaces a full field when a new code of exactly 8 digits is pasted", async () => {
+    const { user, field } = await toCodeStep();
+    await user.type(field, "11112222");
+    expect(field).toHaveValue("11112222");
+    await user.click(field);
+    await user.paste("3333 4444");
+    expect(field).toHaveValue("33334444");
+  });
+
+  it("still cuts a longer paste to the first 8 digits, and adds a short one to what is there", async () => {
+    const { user, field } = await toCodeStep();
+    await user.click(field);
+    await user.paste("123456789012");
+    expect(field).toHaveValue("12345678");
+    await user.clear(field);
+    await user.type(field, "12");
+    await user.paste("34");
+    expect(field).toHaveValue("1234");
+  });
+
   it("describes the code field with the 'we sent a code' note, so it is read when the field gets focus", async () => {
     const { field } = await toCodeStep();
     const note = screen.getByRole("status");
@@ -69,18 +89,20 @@ describe("3.3.8 Accessible Authentication: the code can be pasted, however it is
 });
 
 describe("4.1.3 Status messages reach a screen reader without moving focus", () => {
-  it("the offline notice and the 'waiting to sync' pill live in one status region that is already in the page", () => {
+  it("only the offline notice is announced; the 'waiting to sync' pill sits beside the region, so a changing count is not read out each time", () => {
     fake.signIn();
     fake.sync.set({ state: "idle", pending: 0, lastSyncedAt: null, errorCode: null, paused: false });
     const { container } = render(<App />);
-    const bar = container.querySelector(".statusbar");
-    expect(bar).toHaveAttribute("role", "status");
-    expect(bar).toBeEmptyDOMElement();
+    const bar = container.querySelector(".statusbar") as HTMLElement;
+    const region = within(bar).getByRole("status");
+    expect(region).toBeEmptyDOMElement();
     act(() => { window.dispatchEvent(new Event("offline")); });
-    expect(within(bar as HTMLElement).getByText(ta.offline)).toBeInTheDocument();
+    expect(within(region).getByText(ta.offline)).toBeInTheDocument();
     act(() => { fake.sync.set((s) => ({ ...s, pending: 2 })); });
-    expect(within(bar as HTMLElement).getByText(tpl(ta.pendingSync, { count: "2 check-ins" }))).toBeInTheDocument();
-    expect(container.querySelector(".statusbar")).toBe(bar);
+    const pill = within(bar).getByText(tpl(ta.pendingSync, { count: "2 check-ins" }));
+    expect(region.contains(pill)).toBe(false);
+    expect(pill.closest("[role=status], [aria-live]")).toBeNull();
+    expect(bar.querySelector("[role=status]")).toBe(region);
   });
 
   it("'email address changed' is announced from a region that was there before the message", async () => {
@@ -175,6 +197,25 @@ describe("2.4.2 Page Titled and 2.4.3 Focus Order: moving to another screen", ()
     expect(screen.getByRole("heading", { level: 1, name: t.history })).toHaveFocus();
     await user.click(tab(t.settings));
     expect(screen.getByRole("heading", { level: 1, name: t.settings })).toHaveFocus();
+  });
+
+  it("leaves focus on the check-in when a reminder is tapped while another tab is showing", async () => {
+    const worker = new EventTarget();
+    Object.defineProperty(navigator, "serviceWorker", { value: worker, configurable: true });
+    try {
+      const user = userEvent.setup();
+      render(<App />);
+      await user.click(tab(t.history));
+      expect(screen.getByRole("heading", { level: 1, name: t.history })).toHaveFocus();
+      act(() => { worker.dispatchEvent(new MessageEvent("message", { data: { type: "open", url: `${location.origin}/?checkin=1` } })); });
+      await waitFor(() => expect(screen.queryByRole("heading", { level: 1, name: t.history })).toBeNull());
+      const heading = screen.getByRole("main").querySelector("h1")!;
+      const first = screen.getByRole("main").querySelector<HTMLElement>("input, button")!;
+      expect(first).toHaveFocus();
+      expect(heading).not.toHaveFocus();
+    } finally {
+      Reflect.deleteProperty(navigator, "serviceWorker");
+    }
   });
 
   it("does not steal focus on the first render", () => {

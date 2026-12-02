@@ -60,6 +60,18 @@ describe.each(Object.entries(themes))("colour contrast, %s theme", (_name, token
   });
 });
 
+describe.each(Object.entries(themes))("data marks, %s theme (1.4.11)", (_name, tokens) => {
+  // Year pixels, bars and chart points: the mood colour, with the edge from `color-mix(in srgb, var(--c) 40%, var(--ink))` when --edge-w is above 0.
+  const hex = (n: number) => Math.round(n).toString(16).padStart(2, "0");
+  const mix = (c: string, ink: string) => "#" + [0, 2, 4].map((i) => hex(0.4 * parseInt(c.slice(1 + i, 3 + i), 16) + 0.6 * parseInt(ink.slice(1 + i, 3 + i), 16))).join("");
+  const edged = parseFloat(tokens["--edge-w"]) > 0;
+
+  it.each(["--m1", "--m2", "--m3", "--m4", "--m5"])("the mark for %s reaches 3:1 on a card and on a raised panel", (m) => {
+    const mark = edged ? mix(tokens[m], tokens["--ink"]) : tokens[m];
+    for (const bg of ["--surface", "--raised"]) expect(ratio(mark, tokens[bg]), `${m} on ${bg}`).toBeGreaterThanOrEqual(3);
+  });
+});
+
 describe("selected chips (1.4.3)", () => {
   // `.chip.q-red.on { background: var(--q-red); ...; color: #14181f; }` and so on
   const chips = [...css.matchAll(/\.chip\.q-(\w+)\.on\s*\{\s*background:\s*var\(--q-(\w+)\);[^}]*?\bcolor:\s*(#[0-9a-f]{3,6})\s*;/gi)];
