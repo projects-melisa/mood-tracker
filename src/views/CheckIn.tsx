@@ -159,6 +159,7 @@ export default function CheckIn() {
 
           <fieldset className="field">
             <legend>{t.whatDoing}</legend>
+            <p className="hint">{t.whatDoingHint}</p>
             <div className="chips">
               {prefs.tags.map((tag) => (
                 <button key={tag.id} className={`chip ${tags.includes(tag.id) ? "on" : ""}`} aria-pressed={tags.includes(tag.id)} onClick={() => toggle(tags, setTags, tag.id)}>

@@ -171,3 +171,13 @@ describe("CheckIn: editing", () => {
     expect(screen.queryByRole("button", { name: t.update })).not.toBeInTheDocument();
   });
 });
+
+describe("CheckIn: activities", () => {
+  it("asks what you were doing or who you were with, and says the choice is optional and what it is for", async () => {
+    renderWithStore(<CheckIn />);
+    await userEvent.click(mood(t.good));
+    const group = screen.getByRole("group", { name: t.whatDoing });
+    expect(group).toHaveTextContent(t.whatDoingHint);
+    expect(t.whatDoingHint).toMatch(/^Opsional\./);
+  });
+});

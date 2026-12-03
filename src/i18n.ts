@@ -18,7 +18,7 @@ const base = {
   energy: "Energi", energyLow: "Rendah", energyMid: "Sedang", energyHigh: "Tinggi",
   nameIt: "Beri nama perasaanmu", nameItHint: "Menamai perasaan bisa sedikit meredakan intensitasnya.",
   defButton: "Arti {word}", defLabel: "Arti",
-  whatDoing: "Apa yang sedang terjadi?", note: "Catatan", notePlaceholder: "Ada yang ingin kamu ingat…",
+  whatDoing: "Lagi ngapain, atau sama siapa?", whatDoingHint: "Opsional. Nanti Wawasan menunjukkan aktivitas mana yang sering muncul di hari yang lebih baik atau lebih berat.", note: "Catatan", notePlaceholder: "Ada yang ingin kamu ingat…",
   when: "Kapan", whenHint: "Sekarang, kecuali kamu memilih waktu yang lebih awal untuk mencatat kejadian yang sudah lewat.", whenNow: "Atur ke sekarang",
   futureError: "Pilih waktu sekarang atau yang sudah lewat, bukan waktu yang akan datang.",
   saveFailed: "Check-in belum tersimpan. Isianmu masih ada, silakan coba lagi.",
