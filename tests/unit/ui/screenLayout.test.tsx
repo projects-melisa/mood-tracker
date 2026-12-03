@@ -74,6 +74,33 @@ describe("Insights columns", () => {
   });
 });
 
+describe("Insights weekday bars show their value", () => {
+  it("prints each day's average next to its label, hidden from assistive technology (the aria-label already says it)", () => {
+    // Fri 20 Nov and Sat 21 Nov 2026: two days with data, five without.
+    fake.setEntries([entry(at("2026-11-20T09:00"), { mood: 4 }), entry(at("2026-11-21T09:00"), { mood: 2 })]);
+    const { container } = renderWithStore(<Insights />);
+    const cols = [...container.querySelectorAll<HTMLElement>(".bar-col")];
+    expect(cols).toHaveLength(7);
+    const vals = cols.map((c) => c.querySelector<HTMLElement>(".bar-val")!);
+    for (const v of vals) {
+      expect(v).not.toBeNull();
+      expect(v).toHaveAttribute("aria-hidden", "true");
+    }
+    expect(vals.map((v) => v.textContent).filter(Boolean).sort()).toEqual(["2.0", "4.0"]);
+    // Empty on the five days without a check-in, not a dash: the bar is empty too, and the aria-label says there is nothing.
+    expect(vals.filter((v) => v.textContent === "")).toHaveLength(5);
+  });
+
+  it("puts the value between the bar and the day label, and leaves the item's accessible name as it was", () => {
+    fake.setEntries([entry(at("2026-11-20T09:00"), { mood: 4 })]);
+    const { container } = renderWithStore(<Insights />);
+    const col = [...container.querySelectorAll<HTMLElement>(".bar-col")].find((c) => c.querySelector(".bar-val")?.textContent === "4.0")!;
+    expect([...col.children].map((el) => el.className)).toEqual(["bar-track", "bar-val", "bar-label"]);
+    expect(col).toHaveAccessibleName(/4,0|4\.0/);
+    expect(screen.getAllByRole("listitem").filter((li) => li.classList.contains("bar-col"))).toHaveLength(7);
+  });
+});
+
 describe("Summary layout", () => {
   it("wraps the controls and the sheet in one layout element, controls first", () => {
     fake.setEntries([entry(at("2026-12-02T09:00"), { mood: 4 })]);

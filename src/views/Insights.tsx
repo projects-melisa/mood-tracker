@@ -106,6 +106,7 @@ export default function Insights() {
               return (
                 <div key={d} className="bar-col" role="listitem" aria-label={tpl(t.weekdayBar, { day: label, avg: fmt(w.avg), count: countCheckins(t, w.n) })} title={`${label}: ${fmt(w.avg)} (${w.n})`}>
                   <div className="bar-track" aria-hidden="true"><div className="bar" style={{ height: w.n ? `${((w.avg - 1) / 4) * 100}%` : 0, background: w.n ? moodOf(w.avg).color : undefined, ["--c" as string]: w.n ? moodOf(w.avg).color : undefined, ...(w.n ? {} : { border: 0 }) }} /></div>
+                  <span className="bar-val" aria-hidden="true">{w.n ? fmt(w.avg) : ""}</span>
                   <span className="bar-label" aria-hidden="true">{label}</span>
                 </div>
               );

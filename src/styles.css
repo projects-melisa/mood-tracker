@@ -241,6 +241,8 @@ input[type="time"] { width: auto; }
 .bar-track { width: 100%; max-width: 34px; height: 110px; background: var(--raised); border-radius: 8px; display: flex; align-items: flex-end; overflow: hidden; }
 .bar { width: 100%; border-radius: 8px; min-height: 4px; transition: height 0.4s; border: var(--edge-w) solid color-mix(in srgb, var(--c) 40%, var(--ink)); }
 .bar-label { font-size: 12px; color: var(--muted); }
+/* The value is drawn from 768px (the phone render is unchanged); the aria-label of the item already carries it for a screen reader. */
+.bar-val { display: none; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink-2); }
 .impact { list-style: none; padding: 0; margin: 0; }
 .impact li { display: flex; justify-content: space-between; padding: 7px 0; border-top: 1px solid var(--line); }
 .impact li:first-child { border-top: 0; }
@@ -452,6 +454,8 @@ html:has(.install-sheet) { scroll-padding-bottom: calc(env(safe-area-inset-botto
   main[data-screen="insights"] > .col:first-of-type > .card:last-child { flex: 1; display: flex; flex-direction: column; }
   main[data-screen="insights"] > .col:first-of-type > .card:last-child .bars { flex: 1; align-items: stretch; }
   main[data-screen="insights"] > .col:first-of-type > .card:last-child .bar-track { height: auto; flex: 1; min-height: 110px; }
+  /* A fixed 16px line, empty or not, so a day without a check-in keeps its bar and label on the same lines as the others. */
+  .bar-val { display: block; height: 16px; line-height: 16px; }
 
   /* Consent replaces the screen: one card with the five facts as label and text side by side, instead of stacked. */
   main[data-screen="consent"] .consent { max-width: 680px; margin-inline: auto; padding: 24px 28px; }

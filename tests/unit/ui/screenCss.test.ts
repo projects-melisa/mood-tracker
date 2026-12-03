@@ -234,11 +234,27 @@ describe("Insights, short column", () => {
   });
 });
 
+describe("Insights, weekday values", () => {
+  it("hides the value on phones in the base rule and shows it from 768px, so the phone render does not move", () => {
+    expect(rule(plain, ".bar-val")).toMatch(/display:\s*none/);
+    expect(rule(tablet.body, ".bar-val")).toMatch(/display:\s*block/);
+  });
+
+  it("is 12px in a colour that reads 4.5:1 on the card in both themes, and keeps its line when empty so the bars still end on one line", () => {
+    const r = rule(plain, ".bar-val")!;
+    expect(px(r, "font-size")).toBe(12);
+    expect(r).toMatch(/color:\s*var\(--ink-2\)/);
+    expect(r).toMatch(/font-variant-numeric:\s*tabular-nums/);
+    expect(px(rule(tablet.body, ".bar-val")!, "height")).toBeGreaterThanOrEqual(16);
+  });
+});
+
 describe("Summary, controls column", () => {
   it("starts the controls on the sheet's top edge from 1280px (the heading's 8px top padding is the only thing that pushed Back down)", () => {
     expect(rule(wide.body, ".summary-layout .head")).toMatch(/padding-top:\s*0/);
     expect(plain).not.toMatch(/\.summary-layout \.head[^{]*\{[^}]*padding-top/);
   });
+
 
   it("gives Back and Print the full width of the column, one per line, from 1280px only", () => {
     expect(rule(wide.body, ".summary-layout .head .btn")).toMatch(/flex:\s*1\s+1\s+100%/);
