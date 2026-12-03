@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { createApp, type ApiDeps } from "../../api/index.ts";
+import { createApp, type ApiDeps, type PasswordDeps } from "../../api/index.ts";
 
 type Row = Record<string, unknown>;
 type Filter = { op: "eq" | "is" | "in"; col: string; val: unknown };
@@ -148,7 +148,45 @@ export class FakeSupabase {
       const settings = this.tables.user_settings.find((r) => r.user_id === a.p_user);
       return { data: { result: "ok", id: row.id, endpoint: row.endpoint, p256dh: row.p256dh, auth: row.auth, lang: (settings?.lang as string | undefined) ?? "en" }, error: null };
     },
+    // The same rules as supabase/migrations/*0700_password_accounts.sql.
+    password_account_create: (a) => {
+      const email = String(a.p_email).toLowerCase();
+      if (this.passwordAccounts.some((r) => r.email === email || r.user_id === a.p_user)) return { data: "email_taken", error: null };
+      this.passwordAccounts.push({ user_id: String(a.p_user), email, auth_email: String(a.p_auth_email), password_hash: String(a.p_hash) });
+      return { data: "ok", error: null };
+    },
+    password_account_get: (a) => ({
+      data: this.passwordAccounts.filter((r) => r.email === String(a.p_email).toLowerCase())
+        .map(({ user_id, auth_email, password_hash }) => ({ user_id, auth_email, password_hash })),
+      error: null,
+    }),
+    password_account_of: (a) => ({
+      data: this.passwordAccounts.filter((r) => r.user_id === a.p_user).map(({ email, auth_email, password_hash }) => ({ email, auth_email, password_hash })),
+      error: null,
+    }),
+    password_account_set_hash: (a) => {
+      const row = this.passwordAccounts.find((r) => r.user_id === a.p_user);
+      if (row) row.password_hash = String(a.p_hash);
+      return { data: Boolean(row), error: null };
+    },
+    login_attempt_allowed: (a) => {
+      const now = Date.parse(String(a.p_now));
+      const keys = a.p_keys as string[], limits = a.p_limits as number[];
+      return { data: keys.every((k, i) => { const t = this.throttle.get(k); return !t || now - t.start >= 15 * 60_000 || t.failures < limits[i]; }), error: null };
+    },
+    login_attempt_failed: (a) => {
+      const now = Date.parse(String(a.p_now));
+      for (const k of a.p_keys as string[]) {
+        const t = this.throttle.get(k);
+        this.throttle.set(k, t && now - t.start < 15 * 60_000 ? { failures: t.failures + 1, start: t.start } : { failures: 1, start: now });
+      }
+      return { data: null, error: null };
+    },
+    login_attempt_clear: (a) => { this.throttle.delete(String(a.p_key)); return { data: null, error: null }; },
   };
+  /** private.password_accounts and private.login_throttle. */
+  passwordAccounts: { user_id: string; email: string; auth_email: string; password_hash: string }[] = [];
+  throttle = new Map<string, { failures: number; start: number }>();
   nextId() {
     return `sub-${++this.seq}`;
   }
@@ -255,8 +293,36 @@ export function setup(overrides: Partial<ApiDeps> = {}) {
     if (failure) throw failure;
     return { statusCode: 201 };
   };
+  /** Supabase Auth's side of password accounts: users by placeholder address, sessions issued, sessions ended. */
+  const auth = {
+    users: new Map<string, { id: string; loginEmail: string }>(),
+    sessions: [] as string[],
+    signedOutOthers: [] as string[],
+    failCreate: false,
+    failSession: false,
+  };
+  let userSeq = 0;
+  const passwords: PasswordDeps = {
+    createUser: async (authEmail, loginEmail) => {
+      if (auth.failCreate) return null;
+      const id = `aaaaaaaa-0000-4000-8000-${String(++userSeq).padStart(12, "0")}`;
+      auth.users.set(authEmail, { id, loginEmail });
+      return id;
+    },
+    deleteUser: async (id) => {
+      for (const [k, u] of auth.users) if (u.id === id) auth.users.delete(k);
+    },
+    session: async (authEmail) => {
+      if (auth.failSession || !auth.users.has(authEmail)) return null;
+      auth.sessions.push(authEmail);
+      return { access_token: `access-for-${authEmail}`, refresh_token: `refresh-${auth.sessions.length}` };
+    },
+    signOutOthers: async (jwt) => { auth.signedOutOthers.push(jwt); },
+  };
   const app = createApp({
     supabase: db.asClient(),
+    passwords,
+    scryptN: 16,
     sendNotification,
     now: () => state.clock,
     random: () => 0,
@@ -274,5 +340,5 @@ export function setup(overrides: Partial<ApiDeps> = {}) {
     if (body !== undefined) headers["Content-Type"] = "application/json";
     return app.request(path, { method, headers, body });
   };
-  return { app, db, sent, state, call };
+  return { app, db, sent, state, call, auth };
 }

@@ -1,16 +1,20 @@
 // Rasa API: one Vercel function (ARCHITECTURE.md §4). Health data never passes through here: the client writes to
 // Supabase directly under RLS. This function only holds push devices, the reminder cron, and account deletion.
 // Push needs no account (D26): a device registers its own subscription and reminder settings, and proves it owns that
-// registration with the subscription's `auth` secret.
+// registration with the subscription's `auth` secret. Email and password sign-in is checked here too (D29): the password
+// lives in Rasa's own table as a scrypt hash, and a correct one is turned into an ordinary Supabase session.
 // Single file on purpose: it imports npm packages and erased types only, so it does not depend on how Vercel
 // resolves relative runtime imports.
-import { ECDH } from "node:crypto";
+import { createHmac, ECDH, randomBytes, randomUUID, scrypt, timingSafeEqual as sameBytes } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { timingSafeEqual } from "hono/utils/buffer";
 import * as webpush from "web-push";
-import type { AccountDeleteRequest, ApiError, ApiErrorCode, CronSummary, OkResponse, PushKeyResponse, PushPayload, SubscribeResponse } from "../shared/api-contract.ts";
+import type {
+  AccountDeleteRequest, ApiError, ApiErrorCode, CronSummary, OkResponse, PasswordAuthRequest, PasswordChangeRequest, PasswordSessionResponse,
+  PushKeyResponse, PushPayload, SubscribeResponse,
+} from "../shared/api-contract.ts";
 
 export type Jwks = NonNullable<NonNullable<Parameters<SupabaseClient["auth"]["getClaims"]>[1]>["jwks"]>;
 export type PushTarget = { endpoint: string; keys: { p256dh: string; auth: string } };
@@ -23,6 +27,20 @@ export type ApiDeps = {
   /** The project's public signing keys (GET <project>/auth/v1/.well-known/jwks.json). */
   fetchJwks: () => Promise<Jwks>;
   env: { VAPID_PUBLIC_KEY: string; VAPID_PRIVATE_KEY: string; VAPID_SUBJECT: string; CRON_SECRET: string };
+  /** The Supabase Auth side of password accounts. Absent: the /auth routes answer server_misconfigured. */
+  passwords?: PasswordDeps | null;
+  /** scrypt cost for new hashes (tests use a small one). Verification always uses the cost stored in the hash. */
+  scryptN?: number;
+};
+
+export type PasswordDeps = {
+  /** Creates the Supabase Auth user behind a password account (placeholder address, confirmed, nothing sent). Its id, or null. */
+  createUser: (authEmail: string, loginEmail: string) => Promise<string | null>;
+  deleteUser: (userId: string) => Promise<void>;
+  /** A new session for that user, issued and verified on the server: an admin magic link that is never sent. null on failure. */
+  session: (authEmail: string) => Promise<PasswordSessionResponse | null>;
+  /** Ends every session of the token's user except the token's own. */
+  signOutOthers: (accessToken: string) => Promise<void>;
 };
 
 // Push-service host allowlist (SSRF). Must stay identical to private.push_endpoint_allowed() in
@@ -44,6 +62,7 @@ const STATUS = {
   bad_request: 400, unauthorized: 401, consent_required: 403, not_found: 404, payload_too_large: 413,
   endpoint_not_allowed: 422, subscription_limit: 409, rate_limited: 429, push_failed: 502, forbidden: 403,
   server_misconfigured: 500, delete_incomplete: 500, internal: 500,
+  invalid_credentials: 401, email_taken: 409, weak_password: 400,
 } as const satisfies Record<ApiErrorCode, number>;
 
 const err = (c: Context, code: ApiErrorCode) => c.json({ error: { code } } satisfies ApiError, STATUS[code]);
@@ -107,6 +126,52 @@ function jwtHeader(token: string): { alg: unknown; kid: string } | null {
     return null;
   }
 }
+
+// ---- passwords (D29) ------------------------------------------------------------------------------
+
+export const PASSWORD_MIN = 8;
+export const PASSWORD_MAX = 128;
+export const SCRYPT_N = 1 << 15;
+/** Failures allowed per 15 minutes: per sign-in address, per network address, and registrations per network address. */
+export const LOGIN_EMAIL_LIMIT = 5;
+export const LOGIN_IP_LIMIT = 30;
+export const REGISTER_IP_LIMIT = 5;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const AUTH_EMAIL_DOMAIN = "users.rasa.invalid";
+const HASH = /^scrypt\$(\d{1,8})\$(\d{1,2})\$(\d)\$([A-Za-z0-9_-]{16,64})\$([A-Za-z0-9_-]{32,128})$/;
+
+const derive = (password: string, salt: Buffer, length: number, N: number, r: number, p: number) =>
+  new Promise<Buffer>((resolve, reject) =>
+    scrypt(password.normalize("NFKC"), salt, length, { N, r, p, maxmem: 256 * N * r }, (e, key) => (e ? reject(e) : resolve(key))));
+
+export async function hashPassword(password: string, N = SCRYPT_N): Promise<string> {
+  const salt = randomBytes(16);
+  const key = await derive(password, salt, 32, N, 8, 1);
+  return `scrypt$${N}$8$1$${salt.toString("base64url")}$${key.toString("base64url")}`;
+}
+
+/** Uses the cost stored in the hash, within bounds, so a raised cost later still verifies older hashes. */
+export async function verifyPassword(password: string, stored: string): Promise<boolean> {
+  const m = HASH.exec(stored);
+  if (!m) return false;
+  const [N, r, p] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (N < 2 || N > 1 << 17 || (N & (N - 1)) !== 0 || r < 1 || r > 16 || p < 1 || p > 4) return false;
+  const expected = Buffer.from(m[5], "base64url");
+  try {
+    const key = await derive(password, Buffer.from(m[4], "base64url"), expected.length, N, r, p);
+    return sameBytes(key, expected);
+  } catch {
+    return false;
+  }
+}
+
+/** A sign-in address as stored: trimmed and lower case. null when it cannot be one. */
+function loginEmail(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const e = v.trim().toLowerCase();
+  return e.length >= 3 && e.length <= 254 && EMAIL.test(e) && !e.endsWith(`@${AUTH_EMAIL_DOMAIN}`) ? e : null;
+}
+const passwordOk = (v: unknown): v is string => typeof v === "string" && [...v].length >= PASSWORD_MIN && v.length <= PASSWORD_MAX && v.trim() !== "";
 
 type Caller = { sub: string; sessionId: string | null };
 type DeviceRow = { id: string; endpoint: string; p256dh: string; auth: string; failure_count: number };
@@ -342,6 +407,118 @@ export function createApp(deps: ApiDeps): Hono {
     return err(c, "push_failed");
   });
 
+  // ---- email and password (D29) ----------------------------------------------------------------------
+
+  /** Failure counters are keyed by an HMAC of the address, so the table never holds an email or IP address. */
+  const throttleKey = (kind: "e" | "i" | "r", value: string) =>
+    `${kind}:${createHmac("sha256", env.CRON_SECRET).update(`rasa-throttle:${kind}:${value}`).digest("base64url")}`;
+  // Vercel sets x-forwarded-for to the client's address itself, overwriting anything the client sent.
+  const clientIp = (c: Context) => c.req.header("x-forwarded-for")?.split(",")[0]?.trim() || c.req.header("x-real-ip") || "unknown";
+  const passwordsReady = () => Boolean(deps.supabase && deps.passwords && env.CRON_SECRET.length >= MIN_CRON_SECRET_LENGTH);
+
+  async function allowed(keys: string[], limits: number[]): Promise<boolean | "error"> {
+    const { data, error } = await deps.supabase!.rpc("login_attempt_allowed", { p_keys: keys, p_limits: limits, p_now: deps.now().toISOString() });
+    return error ? "error" : data === true;
+  }
+  const failed = (keys: string[]) => deps.supabase!.rpc("login_attempt_failed", { p_keys: keys, p_now: deps.now().toISOString() });
+
+  // A sign-in for an address without an account costs the same scrypt work as one with an account, so timing does not tell.
+  let dummy: Promise<string> | null = null;
+  const dummyHash = () => (dummy ??= hashPassword(randomUUID(), deps.scryptN ?? SCRYPT_N));
+
+  async function issue(c: Context, authEmail: string, status: 200 | 201 = 200) {
+    const s = await deps.passwords!.session(authEmail);
+    if (!s) { console.error("password_session_failed"); return err(c, "internal"); }
+    return c.json({ access_token: s.access_token, refresh_token: s.refresh_token } satisfies PasswordSessionResponse, status);
+  }
+
+  app.post("/auth/register", smallBody, async (c) => {
+    if (!passwordsReady()) return err(c, "server_misconfigured");
+    const db = deps.supabase!, pw = deps.passwords!;
+    const body = (await readJson(c)) as Partial<PasswordAuthRequest> | undefined;
+    if (!isObject(body)) return err(c, "bad_request");
+    const email = loginEmail(body.email);
+    if (!email) return err(c, "bad_request");
+    if (!passwordOk(body.password)) return err(c, "weak_password");
+
+    const ipKey = throttleKey("r", clientIp(c));
+    const ok = await allowed([ipKey], [REGISTER_IP_LIMIT]);
+    if (ok === "error") return err(c, "internal");
+    if (!ok) return err(c, "rate_limited");
+    await failed([ipKey]); // every registration counts against the network address, made or not
+
+    const existing = await db.rpc("password_account_get", { p_email: email });
+    if (existing.error) return err(c, "internal");
+    if (Array.isArray(existing.data) && existing.data.length > 0) return err(c, "email_taken");
+
+    const hash = await hashPassword(body.password, deps.scryptN ?? SCRYPT_N);
+    const authEmail = `pw-${randomUUID()}@${AUTH_EMAIL_DOMAIN}`;
+    const userId = await pw.createUser(authEmail, email);
+    if (!userId) { console.error("password_user_create_failed"); return err(c, "internal"); }
+    const made = await db.rpc("password_account_create", { p_user: userId, p_email: email, p_auth_email: authEmail, p_hash: hash });
+    if (made.error || made.data !== "ok") {
+      await pw.deleteUser(userId).catch(() => console.error("password_user_cleanup_failed"));
+      return made.data === "email_taken" ? err(c, "email_taken") : err(c, "internal");
+    }
+    return issue(c, authEmail, 201);
+  });
+
+  app.post("/auth/login", smallBody, async (c) => {
+    if (!passwordsReady()) return err(c, "server_misconfigured");
+    const db = deps.supabase!;
+    const body = (await readJson(c)) as Partial<PasswordAuthRequest> | undefined;
+    if (!isObject(body) || typeof body.email !== "string" || typeof body.password !== "string") return err(c, "bad_request");
+    const email = loginEmail(body.email);
+    const password = body.password.length <= PASSWORD_MAX ? body.password : "";
+
+    const keys = [throttleKey("e", email ?? body.email.trim().toLowerCase().slice(0, 254)), throttleKey("i", clientIp(c))];
+    const ok = await allowed(keys, [LOGIN_EMAIL_LIMIT, LOGIN_IP_LIMIT]);
+    if (ok === "error") return err(c, "internal");
+    if (!ok) return err(c, "rate_limited");
+
+    const found = email ? await db.rpc("password_account_get", { p_email: email }) : { data: [], error: null };
+    if (found.error) return err(c, "internal");
+    const row = (found.data as { auth_email: string; password_hash: string }[] | null)?.[0];
+    const match = await verifyPassword(password, row?.password_hash ?? await dummyHash());
+    if (!row || !match || !password) {
+      await failed(keys);
+      return err(c, "invalid_credentials");
+    }
+    await db.rpc("login_attempt_clear", { p_key: keys[0] });
+    return issue(c, row.auth_email);
+  });
+
+  app.post("/auth/password", smallBody, async (c) => {
+    if (!passwordsReady()) return err(c, "server_misconfigured");
+    const caller = await authenticate(c);
+    if (caller instanceof Response) return caller;
+    const db = deps.supabase!;
+    const body = (await readJson(c)) as Partial<PasswordChangeRequest> | undefined;
+    if (!isObject(body) || typeof body.current !== "string") return err(c, "bad_request");
+    if (!passwordOk(body.next)) return err(c, "weak_password");
+
+    const found = await db.rpc("password_account_of", { p_user: caller.sub });
+    if (found.error) return err(c, "internal");
+    const row = (found.data as { email: string; password_hash: string }[] | null)?.[0];
+    if (!row) return err(c, "forbidden"); // a Google account has no password here
+
+    const key = throttleKey("e", row.email);
+    const ok = await allowed([key], [LOGIN_EMAIL_LIMIT]);
+    if (ok === "error") return err(c, "internal");
+    if (!ok) return err(c, "rate_limited");
+    if (body.current.length > PASSWORD_MAX || !(await verifyPassword(body.current, row.password_hash))) {
+      await failed([key]);
+      return err(c, "invalid_credentials");
+    }
+    const set = await db.rpc("password_account_set_hash", { p_user: caller.sub, p_hash: await hashPassword(body.next, deps.scryptN ?? SCRYPT_N) });
+    if (set.error || set.data !== true) return err(c, "internal");
+    await db.rpc("login_attempt_clear", { p_key: key });
+    // Whoever knew the old password is signed out everywhere else.
+    const token = /^Bearer\s+(\S+)$/i.exec(c.req.header("Authorization") ?? "")?.[1] ?? "";
+    await deps.passwords!.signOutOthers(token).catch(() => console.error("password_signout_others_failed"));
+    return c.json({ ok: true } satisfies OkResponse);
+  });
+
   app.post("/account/delete", smallBody, async (c) => {
     const caller = await authenticate(c);
     if (caller instanceof Response) return caller;
@@ -413,8 +590,27 @@ function defaultDeps(): ApiDeps {
   const supabase = e.SUPABASE_URL && e.SUPABASE_SECRET_KEY
     ? createClient(e.SUPABASE_URL, e.SUPABASE_SECRET_KEY, { auth: { persistSession: false, autoRefreshToken: false } })
     : null;
+  const sessionOpts = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } };
+  const passwords: PasswordDeps | null = supabase ? {
+    createUser: async (authEmail, login) => {
+      const { data, error } = await supabase.auth.admin.createUser({ email: authEmail, email_confirm: true, user_metadata: { login_email: login } });
+      return error ? null : data.user?.id ?? null;
+    },
+    deleteUser: async (id) => { await supabase.auth.admin.deleteUser(id); },
+    session: async (authEmail) => {
+      const link = await supabase.auth.admin.generateLink({ type: "magiclink", email: authEmail });
+      const hash = link.data?.properties?.hashed_token;
+      if (link.error || !hash) return null;
+      // A client of its own, so the shared service client never holds a user's session.
+      const once = createClient(e.SUPABASE_URL!, e.SUPABASE_SECRET_KEY!, sessionOpts);
+      const { data, error } = await once.auth.verifyOtp({ token_hash: hash, type: "magiclink" });
+      return error || !data.session ? null : { access_token: data.session.access_token, refresh_token: data.session.refresh_token };
+    },
+    signOutOthers: async (jwt) => { await supabase.auth.admin.signOut(jwt, "others"); },
+  } : null;
   return {
     supabase,
+    passwords,
     sendNotification: (sub, payload, options) => webpush.sendNotification(sub, payload, options as webpush.RequestOptions),
     now: () => new Date(),
     random: Math.random,

@@ -98,7 +98,7 @@ export const remote = (over: Partial<RemoteEntry> & { id: string }): RemoteEntry
 
 // ---------------------------------------------------------------- Supabase client
 
-type FakeUser = { id: string; email: string };
+type FakeUser = { id: string; email: string; user_metadata?: Record<string, unknown> };
 type Listener = (event: string, session: unknown) => void;
 
 export function createFakeSupabase(server: FakeServer) {

@@ -148,7 +148,7 @@ h2 { font-size: 16px; line-height: 1.35; margin-bottom: 12px; }
 .field { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .field legend, .field .legend { font-weight: 700; font-size: 15px; padding: 0; margin-bottom: 8px; }
 .field .hint { margin: -6px 0 2px; }
-textarea, input[type="text"], input:not([type]), input[type="time"], input[type="datetime-local"] {
+textarea, input[type="text"], input[type="email"], input[type="password"], input:not([type]), input[type="time"], input[type="datetime-local"] {
   width: 100%; border: 1px solid var(--field); background: var(--bg); border-radius: 12px; padding: 10px 12px; resize: vertical;
 }
 input[type="time"] { width: auto; }
@@ -358,7 +358,7 @@ input[type="time"] { width: auto; }
 .danger-solid { background: var(--danger); border-color: var(--danger); color: var(--accent-ink); }
 .sync-pill { text-align: center; font-size: 14px; padding: 4px 12px; background: var(--raised); color: var(--ink-2); }
 .inline-form.stacked { flex-direction: column; align-items: stretch; }
-.login { display: flex; flex-direction: column; gap: 12px; }
+.login { display: flex; flex-direction: column; gap: 12px; max-width: 440px; }
 
 /* Dialog */
 .dialog-root { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 16px; }
@@ -646,3 +646,19 @@ html:has(.install-sheet) { scroll-padding-bottom: calc(env(safe-area-inset-botto
 @media (forced-colors: active) {
   .tabbar button[aria-current="page"] span { text-decoration: underline 2px; text-underline-offset: 4px; }
 }
+
+/* Sign-in: Google's button follows Google's branding (its mark on a light, neutral button), the email route is a plain link under it. */
+.btn.google { display: inline-flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 48px;
+  background: var(--surface); border: 1px solid var(--field); color: var(--ink); }
+.btn.google:hover { background: var(--raised); }
+.google-mark { flex: none; }
+.login-alt { align-self: flex-start; min-height: 24px; }
+.login .actions { align-items: center; gap: 12px 16px; }
+.login .actions .login-alt { align-self: center; }
+/* The show button sits inside the field's frame, so the field stays one control wide. */
+.password-row { position: relative; display: block; }
+.password-row input { padding-right: 104px; }
+.password-row .reveal { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); min-height: 36px; padding: 4px 12px; }
+.password-row .reveal[aria-pressed="true"] { background: var(--raised); }
+.hint-block .hint { margin: 0 0 4px; }
+.subhead { margin: 8px 0 0; font: 400 19px/1.25 var(--serif); }

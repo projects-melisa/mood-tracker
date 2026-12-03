@@ -43,13 +43,13 @@ Rasa adalah pencatat suasana hati untuk refleksi diri. Apa yang kamu catat tenta
 
 **Hanya di perangkat ini (tanpa akun, atau akun tanpa sinkron).** Check-in tersimpan di penyimpanan browser di perangkat ini. Kami tidak pernah menerimanya. Kalau data browser dihapus atau perangkat hilang, check-in ikut hilang kecuali sudah kamu ekspor.
 
-**Dengan akun dan sinkron.** Kamu masuk dengan kode sekali pakai atau tautan yang kami kirim ke email. Setelah kamu setuju di layar persetujuan, check-in disimpan di server kami dan tersinkron ke perangkatmu yang lain.
+**Dengan akun dan sinkron.** Kamu masuk dengan akun Google, atau dengan alamat email dan kata sandi yang kamu buat di Rasa. Rasa tidak mengirim email ke alamat itu. Setelah kamu setuju di layar persetujuan, check-in disimpan di server kami dan tersinkron ke perangkatmu yang lain.
 
 #### Data yang kami simpan dan alasannya
 
 | Data | Untuk apa | Dasar hukum |
 |---|---|---|
-| Alamat email dan catatan masuk (sesi, waktu masuk) | Memasukkanmu ke akun dan menjaga keamanannya | Menjalankan layanan yang kamu minta (UU PDP Pasal 20 ayat (2) huruf b; GDPR Pasal 6(1)(b)) |
+| Alamat email dan catatan masuk (sesi, waktu masuk). Bila kamu masuk dengan Google: nama dan foto profil yang dikirim Google. Bila kamu memakai kata sandi: hash kata sandi, tidak pernah kata sandinya | Memasukkanmu ke akun dan menjaga keamanannya | Menjalankan layanan yang kamu minta (UU PDP Pasal 20 ayat (2) huruf b; GDPR Pasal 6(1)(b)) |
 | Check-in: mood, energi, kata emosi, aktivitas/tag, catatan, dan waktunya. Tag buatanmu | Menyimpan dan menyinkronkan jurnalmu | **Persetujuan eksplisit darimu** (UU PDP Pasal 20 ayat (2) huruf a; GDPR Pasal 6(1)(a) dan 9(2)(a)) |
 | Pengaturan pengingat tiap perangkat: jam, zona waktu, "lewati kalau sudah check-in", dan, hanya selama opsi itu aktif, tanggal check-in terakhir (tanpa mood atau isinya) | Mengirim pengingat pada waktu yang tepat | Menjalankan layanan yang kamu minta saat menyalakan pengingat (UU PDP Pasal 20 ayat (2) huruf b) |
 | Langganan push untuk tiap perangkat yang pengingatnya kamu aktifkan (alamat web dan kunci dari browser) | Mengantar pengingat | Menjalankan layanan, plus izin notifikasi browsermu |
@@ -70,7 +70,7 @@ Pengingat tidak butuh akun. Saat kamu menyalakannya, perangkat ini mengirim lang
 |---|---|---|
 | Supabase | Database, login, backup | Database di **Singapura**. Log disimpan di Uni Eropa. Dukungan dari Amerika Serikat |
 | Vercel | Hosting aplikasi dan layanan pengingat | Berkas aplikasi dari jaringan global Vercel; fungsi pengingat dan akun berjalan di Singapura. Vercel, Inc. berkedudukan di Amerika Serikat |
-| [EMAIL_PROVIDER] | Mengirim email untuk masuk (kode dan tautan) | [EMAIL_PROVIDER_COUNTRY] |
+| Google | Masuk dengan Google, bila kamu memilihnya: Google memastikan siapa kamu lalu mengirim alamat email, nama, dan foto profilmu | Amerika Serikat |
 
 Setiap penyedia hanya boleh memakai datamu untuk menjalankan Rasa atas nama kami, berdasarkan perjanjian pemrosesan data. Sebagian negara tersebut belum ditetapkan memiliki pelindungan data yang setara dengan Indonesia atau Uni Eropa. Untuk transfer itu kami memakai pelindungan kontraktual yang mengikat (UU PDP Pasal 56 ayat (3); Klausul Kontrak Standar UE, GDPR Pasal 46). Dengan menyetujui layar persetujuan, kamu juga menyetujui transfer ini (UU PDP Pasal 56 ayat (4)).
 
@@ -78,7 +78,7 @@ Setiap penyedia hanya boleh memakai datamu untuk menjalankan Rasa atas nama kami
 
 - **Check-in dan tag:** sampai kamu menghapusnya, menarik persetujuan, atau menghapus akun. Saat kamu menghapus check-in, isinya langsung terhapus. Penanda penghapusan kecil (tanpa isi) yang dipakai untuk sinkron dihapus dalam 30 hari.
 - **Akun tidak aktif:** kalau akunmu tidak dipakai masuk atau sinkron selama 24 bulan, kami menghapusnya otomatis beserta semua datanya. Sekali masuk atau sinkron sudah cukup untuk mengulang hitungannya.
-- **Pendaftaran yang tidak selesai:** kalau kamu meminta kode tetapi tidak pernah masuk, alamat emailmu dihapus setelah 7 hari.
+- **Hitungan percobaan masuk yang gagal:** paling lama 1 hari.
 - **Langganan dan pengaturan pengingat:** sampai kamu mematikan pengingat, menghapus data di perangkat itu, browser melaporkan langganannya kedaluwarsa, pengiriman gagal 5 kali berturut-turut, atau 90 hari tanpa pengiriman berhasil dan tanpa aplikasi dibuka. Catatan pengiriman disimpan 7 hari.
 - **Log hosting:** Supabase paling lama 1 hari, Vercel paling lama 1 jam.
 - **Backup:** data yang sudah dihapus bisa tersisa di backup database paling lama 7 hari, lalu hilang.
@@ -89,7 +89,7 @@ Setiap penyedia hanya boleh memakai datamu untuk menjalankan Rasa atas nama kami
 Kapan saja kamu bisa:
 
 - **Melihat dan mengunduh datamu.** Pengaturan → Ekspor (JSON atau CSV). Termasuk check-in, pengaturan, dan riwayat persetujuan.
-- **Memperbaikinya.** Ubah check-in mana pun, atau ganti email.
+- **Memperbaikinya.** Ubah check-in mana pun. Akun dengan kata sandi bisa mengganti kata sandinya di Pengaturan. Untuk mengganti alamat email, hubungi kami.
 - **Menarik persetujuan.** Pengaturan → "Berhenti sinkron dan hapus data mood saya dari server". Rasa tetap jalan di perangkatmu.
 - **Menghapus akun.** Pengaturan → Hapus akun. Akun dan semua data terkait dihapus dari server kami, dan data Rasa di perangkat ini dibersihkan.
 - **Menghubungi kami** untuk membatasi pemrosesan, menanyakan isi pemberitahuan ini, atau permintaan yang tidak bisa dilakukan di aplikasi. Kirim email ke [PRIVACY_EMAIL]. Permintaan akses, perbaikan, pembatasan, atau penghentian pemrosesan kami jalankan paling lambat **3 x 24 jam** (tenggat UU PDP), dan permintaan lain kami jawab paling lambat satu bulan.
@@ -137,13 +137,13 @@ Rasa is a mood tracker for self-reflection. What you log about your mood can say
 
 **On this device only (no account, or account without sync).** Your check-ins live in your browser's storage on this device. We never receive them. If you clear your browser data or lose the device, they are gone unless you exported them.
 
-**With an account and sync.** You sign in with a one-time code or link that we send to your email. After you agree on the consent page, your check-ins are stored on our server and synced to your other devices.
+**With an account and sync.** You sign in with your Google account, or with an email address and a password you create in Rasa. Rasa sends no email to that address. After you agree on the consent page, your check-ins are stored on our server and synced to your other devices.
 
 #### What we store and why
 
 | What | Why | Legal basis |
 |---|---|---|
-| Your email address and sign-in records (sessions, sign-in times) | To sign you in and keep your account secure | Providing the service you asked for (GDPR Art. 6(1)(b); UU PDP Art. 20(2)(b)) |
+| Your email address and sign-in records (sessions, sign-in times). If you sign in with Google: the name and profile photo Google sends. If you use a password: a hash of it, never the password itself | To sign you in and keep your account secure | Providing the service you asked for (GDPR Art. 6(1)(b); UU PDP Art. 20(2)(b)) |
 | Your check-ins: mood, energy, emotion words, activities/tags, notes, and when you logged them. Your custom tags | To keep and sync your journal | **Your explicit consent** (GDPR Art. 6(1)(a) and 9(2)(a); UU PDP Art. 20(2)(a)) |
 | Reminder settings: times, time zone, language, "skip if I already checked in", and the date of your last check-in | To send reminders at the right time | Providing the service (Art. 6(1)(b); UU PDP Art. 20(2)(b)) |
 | Push subscription for each device where you turn on reminders (a web address and keys from your browser) | To deliver reminders | Providing the service, and your browser's notification permission |
@@ -164,7 +164,7 @@ Reminders need sync to be on, because your reminder times are stored with your a
 |---|---|---|
 | Supabase | Database, sign-in, backups | Database in **Singapore**. Logs are stored in the EU. Support from the US |
 | Vercel | Hosts the app and the reminder service | App files from Vercel's global network; the reminder and account functions run in Singapore. Vercel, Inc. is in the United States |
-| [EMAIL_PROVIDER] | Sends your sign-in emails | [EMAIL_PROVIDER_COUNTRY] |
+| Google | Sign-in with Google, if you choose it: Google confirms who you are and sends your email address, name and profile photo | United States |
 
 Each provider may only use your data to run Rasa for us, under a data processing agreement. Some of these countries do not have data protection law that the EU or Indonesia has recognised as equivalent. For those transfers we rely on contractual safeguards, the EU Standard Contractual Clauses (GDPR Art. 46; UU PDP Art. 56(3)). By agreeing on the consent page you also accept these transfers (UU PDP Art. 56(4)).
 
@@ -172,7 +172,7 @@ Each provider may only use your data to run Rasa for us, under a data processing
 
 - **Check-ins and tags:** until you delete them, withdraw consent, or delete your account. When you delete a check-in, its content is erased immediately, and a small deletion marker (no content) used for syncing is removed within 30 days.
 - **Inactive accounts:** if there has been no sign-in or sync on your account for 24 months, we delete it automatically, with all its data. Signing in or syncing once resets the clock.
-- **Unfinished sign-ups:** if you ask for a code but never sign in, your email address is deleted after 7 days.
+- **Failed sign-in counts:** up to 1 day.
 - **Push subscriptions:** until you turn reminders off, sign out on that device, or the browser reports the subscription as expired.
 - **Hosting logs:** Supabase up to 1 day, Vercel up to 1 hour.
 - **Backups:** deleted data can remain in database backups for up to 7 days, then disappears.
@@ -183,7 +183,7 @@ Each provider may only use your data to run Rasa for us, under a data processing
 You can, at any time:
 
 - **See and download your data.** Settings → Export (JSON or CSV). This includes check-ins, settings and your consent history.
-- **Correct it.** Edit any check-in, or change your email.
+- **Correct it.** Edit any check-in. An account with a password can change it in Settings. To change your email address, contact us.
 - **Withdraw consent.** Settings → "Stop syncing and delete my mood data from the server". Rasa keeps working on your device.
 - **Delete your account.** Settings → Delete account. This erases your account and everything linked to it from our server and clears Rasa from this device.
 - **Ask us** to restrict processing, explain anything in this notice, or handle a request the app can't. Write to [PRIVACY_EMAIL]. We act on requests to access, correct, restrict or stop processing within **3 x 24 hours** (the Indonesian legal deadline), and answer any other request within one month at the latest.
@@ -233,7 +233,7 @@ Aplikasi tidak boleh dirilis publik selama salah satunya masih ada: `npm run che
 ### Peran
 
 - **Pengendali data:** kamu (atau badan hukummu), setelah mengisi `[CONTROLLER]`.
-- **Prosesor:** Supabase, Vercel, dan penyedia SMTP. Layanan push (Google, Apple, Mozilla, Microsoft) dipilih oleh browser pengguna, bukan oleh Rasa. Mereka hanya menerima alamat langganan dan muatan terenkripsi ([RFC 8291](https://www.rfc-editor.org/rfc/rfc8291)).
+- **Prosesor:** Supabase, Vercel, dan Google (hanya untuk orang yang memilih masuk dengan Google). Sejak D29 Rasa tidak mengirim email, jadi tidak ada penyedia SMTP. Layanan push (Google, Apple, Mozilla, Microsoft) dipilih oleh browser pengguna, bukan oleh Rasa. Mereka hanya menerima alamat langganan dan muatan terenkripsi ([RFC 8291](https://www.rfc-editor.org/rfc/rfc8291)).
 
 ### Data yang diproses dan retensinya
 
@@ -241,7 +241,9 @@ Peta ini juga berfungsi sebagai catatan aktivitas pemrosesan (GDPR Pasal 30). Ja
 
 | Data | Kategori | Disimpan di | Tujuan | Berapa lama (menurut kode) |
 |---|---|---|---|---|
-| Alamat email, metadata Auth (id, waktu daftar dan masuk, sesi) | Umum | Supabase Auth, Singapura | Masuk dan keamanan sesi | Sampai akun dihapus |
+| Alamat email, metadata Auth (id, waktu daftar dan masuk, sesi). Akun Google: nama dan foto profil dari Google (di `auth.identities` dan `raw_user_meta_data`). Akun kata sandi (D29): alamat `pw-<uuid>@users.rasa.invalid` sebagai pengganti di `auth.users`, alamat asli di `user_metadata.login_email` | Umum | Supabase Auth, Singapura | Masuk dan keamanan sesi | Sampai akun dihapus |
+| `private.password_accounts` (D29): alamat email untuk masuk dan hash scrypt kata sandi | Umum | Supabase, hanya dibaca fungsi Vercel (`service_role`) | Masuk dengan email dan kata sandi | Sampai akun dihapus (cascade dari `auth.users`) |
+| `private.login_throttle` (D29): jumlah percobaan masuk yang gagal per HMAC alamat email, per HMAC alamat IP, dan pendaftaran per HMAC alamat IP. Kunci HMAC adalah `CRON_SECRET` | Teknis | Supabase | Mencegah tebak kata sandi | Jendela 15 menit; baris dihapus setelah 1 hari (`private.purge_login_throttle_at`, job `rasa-purge-throttle` 03:41 UTC) |
 | `entries`: waktu, mood, energi, kata emosi, tag, catatan | **Kesehatan** | Supabase Postgres, Singapura, dan backup | Menyimpan dan menyinkronkan check-in | Sampai pengguna menghapus, menarik persetujuan, atau menghapus akun. Check-in yang dihapus dikosongkan isinya saat itu juga; penanda kosongnya dihapus setelah 30 hari |
 | `user_settings`: tag kustom (bisa sensitif), jam pengingat, zona waktu, bahasa, opsi lewati | Tag: kesehatan. Sisanya umum | Supabase | Sinkron tag dan pengaturan antarperangkat (sejak D26 tidak lagi dipakai untuk mengirim pengingat) | Sampai diubah, persetujuan ditarik, atau akun dihapus |
 | `consents`: versi persetujuan, versi pemberitahuan, bahasa, waktu setuju dan tarik | Umum | Supabase | Membuktikan persetujuan | Selama akun ada (juga setelah ditarik). Ikut terhapus bersama akun |
@@ -268,7 +270,7 @@ Peta ini juga berfungsi sebagai catatan aktivitas pemrosesan (GDPR Pasal 30). Ja
 |---|---|---|---|---|
 | Supabase | Database, Auth, backup | Database di Singapura. Log, telemetri, dukungan, dan penagihan bisa diproses di luar region; log disimpan di UE | DPA berlaku dengan menerima ketentuan layanan, dan memuat Klausul Kontrak Standar UE ([Data residency FAQ](https://supabase.com/legal/privacy-resources/data-residency-and-transfers-faq), [DPA](https://supabase.com/legal/customer-resources/data-processing-addendum)) | Unduh dan simpan salinan DPA versi berlaku. Langganan notifikasi perubahan sub-prosesor ([daftar](https://supabase.com/legal/subprocessors)) |
 | Vercel | Hosting aplikasi dan fungsi pengingat/akun | Fungsi di Singapura (`regions: ["sin1"]` di `vercel.json`). Berkas aplikasi disajikan dari jaringan global. Vercel, Inc. berkedudukan di AS | DPA Vercel berlaku untuk paket **Pro dan Enterprise** ([DPA](https://vercel.com/legal/dpa)); syarat layanan membatasi Hobby untuk pemakaian pribadi atau non-komersial ([Terms](https://vercel.com/legal/terms)) | Putuskan paket (K-04) dengan memperhatikan itu ⚖️. Jangan aktifkan Web Analytics, Speed Insights, Log Drains, atau Observability Plus tanpa merevisi pemberitahuan |
-| Penyedia SMTP | Mengirim email masuk (kode dan tautan) | Tergantung penyedia | Wajib punya DPA | Pilih penyedia (K-05), isi `[EMAIL_PROVIDER]` dan `[EMAIL_PROVIDER_COUNTRY]` |
+| Google | Masuk dengan Google (OAuth): memastikan identitas, mengirim email, nama, dan foto profil ke Supabase Auth | Google LLC, AS | Google API Services User Data Policy berlaku untuk klien OAuth; Rasa hanya meminta cakupan `openid email profile` | Buat klien OAuth di Google Cloud dengan layar persetujuan yang menautkan pemberitahuan privasi ⚖️ |
 | Layanan push browser | Mengantar notifikasi | Dipilih browser pengguna | Di luar kendalimu | Isi notifikasi selalu teks umum dan terenkripsi |
 
 Data pengguna bisa berpindah ke Singapura (database), UE (log Supabase), dan AS (Vercel, penyedia SMTP, dukungan Supabase, layanan push). Menurut analisis privasi, Singapura tidak punya keputusan kecukupan UE dan lembaga PDP Indonesia belum menetapkan negara "setara", jadi pemberitahuan bersandar pada pelindungan kontraktual (SCC di DPA; UU PDP Pasal 56 ayat (3)) dan persetujuan pengguna (Pasal 56 ayat (4)). ⚖️ Minta pengacara memastikan ini sebelum rilis publik.
@@ -282,7 +284,7 @@ Target internal: **3 x 24 jam** untuk setiap permintaan akses, perbaikan, pembat
 | Hak | Cara di aplikasi | Bila lewat email ke `[PRIVACY_EMAIL]` |
 |---|---|---|
 | Melihat dan mengunduh data | Pengaturan, Ekspor JSON atau CSV | Arahkan ke aplikasi. Lihat catatan ekspor di bawah untuk riwayat persetujuan |
-| Memperbaiki | Ubah check-in. Ganti email dengan dua konfirmasi | Arahkan ke aplikasi |
+| Memperbaiki | Ubah check-in. Akun kata sandi mengganti kata sandinya di Pengaturan. Email tidak bisa diganti di aplikasi sejak D29 | Ganti alamat email secara manual: untuk akun kata sandi ubah `private.password_accounts.email` dan `user_metadata.login_email` sesudah memastikan pemiliknya |
 | Menarik persetujuan | Pengaturan, "Berhenti sinkron dan hapus data mood saya dari server": menghapus entri, tag, dan pengaturan dari server saat itu juga. Akun tetap ada. Pengingat milik perangkat (D26), jadi tetap jalan sampai dimatikan di Pengaturan | Arahkan ke aplikasi |
 | Menghapus akun | Pengaturan, Hapus akun (ketik kata konfirmasi). Menghapus semua baris, baris log audit Auth, dan user Auth, lalu membersihkan data di perangkat. Aplikasi juga mematikan pengingat perangkat itu (baris `push_devices`-nya dihapus) | Lihat prosedur di bawah |
 | Membatasi atau menunda | Jeda sinkron di Pengaturan, dan mode "hanya di perangkat ini" | Tangani manual dan catat |

@@ -66,7 +66,7 @@ supabase link --project-ref <project-ref>
 
 ### 2.2 Terapkan migrasi
 
-Migrasi ada di `supabase/migrations/` dan dijalankan berurutan menurut nama berkas: `20261203000100` sampai `20261203000600`.
+Migrasi ada di `supabase/migrations/` dan dijalankan berurutan menurut nama berkas: `20261203000100` sampai `20261203000700`.
 
 | Berkas | Isi |
 |---|---|
@@ -80,6 +80,7 @@ Migrasi ada di `supabase/migrations/` dan dijalankan berurutan menurut nama berk
 | `0505` | Mengembalikan batas global ke bawaan selalu diizinkan |
 | `0506` | `account_footprint` menghitung baris log audit lewat email juga (alat bukti hapus akun) |
 | `0600` | Pengingat tanpa akun (D26): tabel `push_devices` dan `device_reminder_log`, fungsi `register_push_device`, `claim_push_device_test`, `claim_due_device_reminders`, job `rasa-purge-devices` |
+| `0700` | Masuk dengan email dan kata sandi (D29): tabel `private.password_accounts` (hash scrypt) dan `private.login_throttle` (hitungan gagal per hash alamat), fungsi `password_account_*` dan `login_attempt_*` (hanya `service_role`), job `rasa-purge-throttle`, `account_footprint` ikut menghitung akun kata sandi |
 
 ```sh
 supabase migration list     # kolom Local dan Remote
@@ -89,7 +90,7 @@ supabase db push
 
 - [ ] `supabase db push --dry-run` kamu baca dan daftarnya sesuai harapan.
 - [ ] `supabase db push` selesai tanpa galat. Pesan `does not exist, skipping` untuk `drop ... if exists` normal (migrasinya idempoten).
-- [ ] `supabase migration list` menunjukkan setiap versi `20261203000100` sampai `20261203000600` ada di **Local dan Remote**.
+- [ ] `supabase migration list` menunjukkan setiap versi `20261203000100` sampai `20261203000700` ada di **Local dan Remote**.
 
 Bila `db push` gagal pada ekstensi, aktifkan `pg_cron`, `pg_net`, dan `supabase_vault` di dashboard (Database, Extensions) lalu ulangi. Periksa di dashboard: lokasi menu bisa berubah.
 
@@ -207,6 +208,8 @@ Semua langkah di sini memengaruhi proyek produksi, dan sebagian tidak bisa dilak
 
 ### 4.1 SMTP kustom
 
+> **Sejak D29 langkah ini opsional.** Layar masuk memakai Google dan email dengan kata sandi (4.7), dan tidak mengirim email. SMTP hanya diperlukan bila kelak masuk dengan kode atau reset kata sandi lewat email dihidupkan.
+
 Template email Rasa (kode 8 digit dan tautan dalam satu email) **ditolak** oleh proyek tier Free yang memakai email bawaan: API menjawab `400 entitlement_required` untuk `auth.email_templates`, dan seluruh patch Auth ikut ditolak (pengalaman pembuat backend saat `supabase config push`). Tanpa template Rasa, email masuk memakai template bawaan Supabase yang hanya berisi tautan dan **tanpa kode**, sehingga pengguna iOS dengan aplikasi terpasang tidak bisa masuk.
 
 **Bila kamu memilih tanpa SMTP kustom** (seperti deploy pertama proyek ini, 2026-12-03): email masuk memakai template bawaan Supabase, yang hanya berisi tautan, tanpa kode. Aplikasi menerima tautan itu (sesi di `#access_token=…`, `completeLinkSignIn` di `src/lib/auth.ts`), jadi masuk lewat tautan berhasil di browser yang membuka tautan. Konsekuensinya:
@@ -278,6 +281,21 @@ Tidak ada kunci `config.toml` untuk ini. Janji privasi dan retensi mengandaikan 
 
 - [ ] Di dashboard proyek produksi, Authentication, bagian Configuration, **Audit Logs**: matikan **Write audit logs to the database** (lokasi menurut [dokumentasi Auth audit logs](https://supabase.com/docs/guides/auth/audit-logs), 2026-12-03; periksa di dashboard). Pada proyek dev, login sungguhan menghasilkan 0 baris di `auth.audit_log_entries`, jadi mungkin sudah mati, tetapi konfirmasi di dashboard.
 
+### 4.7 Masuk dengan Google (D29)
+
+Rasa memakai Google lewat Supabase Auth. Email dan kata sandi dicek oleh fungsi Vercel di tabel Rasa sendiri (migrasi `0700`) dan **tidak mengirim email**, jadi tidak perlu SMTP.
+
+1. Di [Google Cloud Console](https://console.cloud.google.com/apis/credentials), buat **OAuth client ID** jenis *Web application*.
+   - Authorized JavaScript origins: alamat produksi, misalnya `https://rasa-mood-tracker.vercel.app`.
+   - Authorized redirect URIs: `https://<ref-proyek>.supabase.co/auth/v1/callback`.
+   - Layar persetujuan OAuth: cakupan `openid`, `email`, `profile` saja, dengan tautan ke pemberitahuan privasi.
+2. Masukkan Client ID dan Client secret di dashboard Supabase (Authentication, Sign In / Providers, Google), atau lewat Management API (`external_google_enabled`, `external_google_client_id`, `external_google_secret`). Jangan tulis keduanya di repo; `config.toml` hanya merujuk `env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)` dan `env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)`.
+3. Authentication, URL Configuration: Site URL sama dengan alamat produksi, dan Redirect URLs memuat persis `<alamat>/` dan `<alamat>/?auth=oauth`.
+
+- [ ] Tombol "Masuk dengan Google" membuka halaman Google, lalu kembali ke Rasa dalam keadaan masuk.
+- [ ] Selama Google belum aktif, tombol itu menampilkan "Masuk dengan Google belum tersedia" dan masuk dengan email tetap jalan.
+- [ ] `CRON_SECRET` di Vercel ada dan minimal 32 karakter: rute `/api/auth/*` memakainya sebagai kunci HMAC hitungan gagal, dan menjawab 500 tanpanya.
+
 ## 5. Pengingat: pg_cron ke Vercel
 
 Job `rasa-reminders` (tiap menit) dan `rasa-purge` (tiap hari 03:17 UTC) sudah dibuat oleh migrasi `0400` (jadwal keduanya ada di `cron.job`). Keduanya **tidak melakukan apa-apa** sampai dua rahasia Vault ada: `rasa_app_url` dan `rasa_cron_secret`. Fungsi `private.invoke_reminders()` mengembalikan `null` bila salah satunya tidak ada. Artinya pengingat tidak terkirim, tanpa galat apa pun.
@@ -298,10 +316,10 @@ select name from vault.decrypted_secrets where name in ('rasa_app_url', 'rasa_cr
 select jobname, schedule, active from cron.job where jobname like 'rasa-%';
 ```
 
-**Harus tampak:** dua baris nama, dan tiga job (`rasa-reminders` dengan `* * * * *`, `rasa-purge` dengan `17 3 * * *`, `rasa-purge-devices` dengan `29 3 * * *` dari migrasi `0600`), semuanya `active`.
+**Harus tampak:** dua baris nama, dan empat job (`rasa-reminders` dengan `* * * * *`, `rasa-purge` dengan `17 3 * * *`, `rasa-purge-devices` dengan `29 3 * * *` dari migrasi `0600`, `rasa-purge-throttle` dengan `41 3 * * *` dari migrasi `0700`), semuanya `active`.
 
 - [ ] Dua rahasia Vault ada.
-- [ ] Tiga job cron aktif.
+- [ ] Empat job cron aktif.
 - [ ] Setelah satu atau dua menit, `select * from net._http_response order by created desc limit 5;` menunjukkan permintaan dengan `status_code` 200, dan `select * from cron.job_run_details order by start_time desc limit 5;` menunjukkan eksekusi `succeeded`. Nama dan kolom tabel respons bergantung pada versi `pg_net`; lihat [dokumentasi pg_net](https://supabase.com/docs/guides/database/extensions/pg_net). Status 401 berarti rahasia di Vault tidak sama dengan `CRON_SECRET` di Vercel. Status 500 berarti `CRON_SECRET` di Vercel kurang dari 32 karakter atau variabel Supabase belum terisi. Status 401 atau 403 dengan halaman HTML berarti Deployment Protection aktif (langkah 3.5).
 
 **Ganti domain = ganti `rasa_app_url`.** Rahasia ini menyimpan alamat produksi apa adanya. Kalau domain Vercel berubah (misalnya alias baru), alamat lama menjawab 404, `net._http_response` penuh status 404, dan **tidak ada pengingat yang terkirim** tanpa galat apa pun. Perbarui dengan `vault.update_secret` ke domain baru, lalu periksa lagi status 200 di atas. Ini terjadi sekali pada 2026-12-03.
@@ -513,7 +531,7 @@ Tiga konsekuensi yang perlu kamu tahu:
 
 ## 9. Rollback
 
-`supabase/rollback/down.sql` membongkar semua objek Rasa: job cron, fungsi, tabel, dan skema `private`. Ia mengembalikan hak default ke bawaan Supabase dan menghapus catatan versi `20261203000100` sampai `20261203000600` dari `supabase_migrations.schema_migrations`.
+`supabase/rollback/down.sql` membongkar semua objek Rasa: job cron, fungsi, tabel, dan skema `private`. Ia mengembalikan hak default ke bawaan Supabase dan menghapus catatan versi `20261203000100` sampai `20261203000700` dari `supabase_migrations.schema_migrations`.
 
 **Peringatan:**
 

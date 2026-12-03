@@ -24,13 +24,13 @@ describe.each(["en", "id"] as const)("privacy notice (%s) matches the behaviour"
     expect(text).not.toMatch(/\[1 \/ 7\]|\[1 hour|\[1 jam|\[7\]|and Singapore for|dan Singapura untuk/);
   });
 
-  it("names the controller, the contact, the email provider and the effective date, with no placeholder left", () => {
+  it("names the controller, the contact, Google as a provider and the effective date, with no placeholder left", () => {
     expect(text).toMatch(lang === "en" ? /Effective 2026-12-03\./ : /Berlaku sejak 2026-12-03\./);
     expect(text).toMatch(/NRZNGR, Indonesia,/);
     expect(text).toContain("https://github.com/projects-melisa/mood-tracker/issues");
     // The contact is a public issue tracker: the notice must warn against posting health details there.
     expect(text).toMatch(lang === "en" ? /never write your check-ins or other health details/ : /jangan pernah menulis check-in atau detail kesehatan/);
-    expect(text).toMatch(lang === "en" ? /\| Supabase \(built-in email service\) \| Sends your sign-in emails \| United States \|/ : /\| Supabase \(layanan email bawaan\) \| Mengirim email untuk masuk \| Amerika Serikat \|/);
+    expect(text).toMatch(lang === "en" ? /\| Google \| Sign-in with Google, if you choose it: .* \| United States \|/ : /\| Google \| Masuk dengan Google, bila kamu memilihnya: .* \| Amerika Serikat \|/);
     expect(text.match(/\[[A-Z][A-Z_]*\]/g)).toBeNull();
   });
 
@@ -49,10 +49,21 @@ describe.each(["en", "id"] as const)("privacy notice (%s) matches the behaviour"
     expect(section).toMatch(lang === "en" ? /short-lived technical logs/ : /log teknis singkat/);
   });
 
-  it("says sign-in is by a one-time code or link sent by email (D10)", () => {
+  it("says sign-in is with Google or an email and password, and that no email is sent (D29)", () => {
     const section = text.split(/^## /m).find((s) => /^(Two ways to use Rasa|Dua cara memakai Rasa)\n/.test(s))!;
-    expect(section).toContain(lang === "en" ? "You sign in with a one-time code or link that we send to your email." : "Kamu masuk dengan kode sekali pakai atau tautan yang kami kirim ke email.");
-    expect(section).not.toMatch(lang === "en" ? /with a link sent to your email/ : /lewat tautan yang dikirim/);
+    expect(section).toContain(lang === "en"
+      ? "You sign in with your Google account, or with an email address and a password you create in Rasa. Rasa sends no email to that address."
+      : "Kamu masuk dengan akun Google, atau dengan alamat email dan kata sandi yang kamu buat di Rasa. Rasa tidak mengirim email ke alamat itu.");
+    expect(section).not.toMatch(/one-time code|kode sekali pakai/);
+  });
+
+  it("names what Google sends, that only a password hash is kept, and the failed sign-in counts (D29)", () => {
+    expect(text).toMatch(lang === "en" ? /the name and profile photo Google sends/ : /nama dan foto profil yang dikirim Google/);
+    expect(text).toMatch(lang === "en" ? /a hash of it, never the password itself/ : /hash kata sandi, tidak pernah kata sandinya/);
+    expect(text).toMatch(lang === "en" ? /Counts of failed sign-in attempts, per email address and per IP address, stored only as keyed hashes/
+      : /Hitungan percobaan masuk yang gagal, per alamat email dan per alamat IP, yang disimpan hanya sebagai hash berkunci/);
+    expect(text).toMatch(lang === "en" ? /\*\*Failed sign-in counts:\*\* up to 1 day\./ : /\*\*Hitungan percobaan masuk yang gagal:\*\* paling lama 1 hari\./);
+    expect(text).toMatch(lang === "en" ? /Passwords are stored as scrypt hashes/ : /Kata sandi disimpan sebagai hash scrypt/);
   });
 
   it("states the same deadlines in both languages (V-3)", () => {
@@ -70,15 +81,9 @@ describe.each(["en", "id"] as const)("privacy notice (%s) matches the behaviour"
     expect(section).not.toMatch(/dan lembaga bila diwajibkan/);
   });
 
-  it("says the email provider sends the sign-in emails, without promising a code the default template does not send (V-5)", () => {
-    expect(text).toMatch(lang === "en" ? /\| Sends your sign-in emails \|/ : /\| Mengirim email untuk masuk \|/);
-    expect(text).not.toContain("Mengirim email tautan masuk");
-  });
-
-  it("says an unfinished sign-up is deleted after 7 days (V-6)", () => {
-    expect(text).toContain(lang === "en"
-      ? "- **Unfinished sign-ups:** if you ask for a code but never sign in, your email address is deleted after 7 days."
-      : "- **Pendaftaran yang tidak selesai:** kalau kamu meminta kode tetapi tidak pernah masuk, alamat emailmu dihapus setelah 7 hari.");
+  it("promises no sign-in email, since Rasa sends none (V-5, D29)", () => {
+    expect(text).not.toMatch(/Sends your sign-in emails|Mengirim email untuk masuk|layanan email bawaan|built-in email service/);
+    expect(text).not.toMatch(/Unfinished sign-ups|Pendaftaran yang tidak selesai/);
   });
 
   it("explains how long the consent record is kept (P-8)", () => {

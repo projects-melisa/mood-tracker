@@ -69,10 +69,12 @@ describe("local-only mode (VITE_SUPABASE_* empty)", () => {
   beforeEach(() => { h.sb = null; h.configured = false; });
 
   it("reports unconfigured, never allows sync, and every flow fails with a code instead of throwing from the network", async () => {
-    expect(auth.getAuthState()).toEqual({ status: "unconfigured", userId: null, email: null, consent: "unknown", localDecision: "none" });
+    expect(auth.getAuthState()).toEqual({ status: "unconfigured", userId: null, email: null, consent: "unknown", localDecision: "none", passwordAccount: false });
     expect(auth.syncAllowed()).toBe(false);
     await expect(auth.requestCode("a@b.co")).rejects.toMatchObject({ code: "unconfigured" });
     await expect(auth.verifyCode("a@b.co", "12345678")).rejects.toMatchObject({ code: "unconfigured" });
+    await expect(auth.signInWithPassword("a@b.co", "benang biru tua")).rejects.toMatchObject({ code: "unconfigured" });
+    await expect(auth.registerWithPassword("a@b.co", "benang biru tua")).rejects.toMatchObject({ code: "unconfigured" });
     await expect(auth.giveConsent({ locale: "en", ageConfirmed: true })).rejects.toMatchObject({ code: "server" });
     expect(await auth.completeLinkSignIn()).toBe("none");
   });
@@ -95,7 +97,7 @@ describe("state", () => {
   it("starts as loading and becomes signed-out when there is no session", async () => {
     expect(auth.getAuthState().status).toBe("loading");
     await vi.waitFor(() => expect(auth.getAuthState().status).toBe("signed-out"));
-    expect(auth.getAuthState()).toEqual({ status: "signed-out", userId: null, email: null, consent: "unknown", localDecision: "none" });
+    expect(auth.getAuthState()).toEqual({ status: "signed-out", userId: null, email: null, consent: "unknown", localDecision: "none", passwordAccount: false });
     expect(auth.syncAllowed()).toBe(false);
   });
 
@@ -103,7 +105,7 @@ describe("state", () => {
     server.state.consents.push(consentRow(1));
     await db.setMeta("ownerId", ME.id);
     await signedIn();
-    expect(auth.getAuthState()).toEqual({ status: "signed-in", userId: ME.id, email: ME.email, consent: "given", localDecision: "none" });
+    expect(auth.getAuthState()).toEqual({ status: "signed-in", userId: ME.id, email: ME.email, consent: "given", localDecision: "none", passwordAccount: false });
     expect(auth.syncAllowed()).toBe(true);
   });
 
@@ -389,7 +391,7 @@ describe("local data decision (§2.6, PR-06)", () => {
   it("no owner, empty device, but consent not given yet: ownership is not claimed", async () => {
     server.state.consents.length = 0;
     await signedIn();
-    expect(auth.getAuthState()).toMatchObject({ consent: "none", localDecision: "none" });
+    expect(auth.getAuthState()).toMatchObject({ consent: "none", localDecision: "none", passwordAccount: false });
     expect(await db.getMeta("ownerId")).toBeNull();
   });
 
@@ -705,6 +707,81 @@ describe("signOut (§2.7, PR-24)", () => {
     await auth.signOut({ wipeDevice: false, discardPending: false });
     await signedIn(OTHER);
     expect(auth.getAuthState().localDecision).toBe("foreign");
+  });
+});
+
+describe("email and password (D29)", () => {
+  const fetchMock = vi.fn();
+  const PW_USER = { id: "user-pw", email: "pw-0b7d3c3e-8f3a-4c55-9a51-2f0c4b8e7a10@users.rasa.invalid", user_metadata: { login_email: "sari@example.com" } };
+  const tokens = { access_token: "at.pw.sig", refresh_token: "rt-pw" };
+  const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal("fetch", fetchMock);
+    sb.client.auth.setSession.mockImplementation(async () => {
+      sb.signIn(PW_USER);
+      return { data: { session: { access_token: "jwt-user-pw", user: PW_USER }, user: PW_USER }, error: null } as never;
+    });
+  });
+
+  it.each([
+    ["signInWithPassword", "/api/auth/login"],
+    ["registerWithPassword", "/api/auth/register"],
+  ] as const)("%s posts to %s, stores the session it gets, and shows the address the person signs in with", async (fnName, path) => {
+    fetchMock.mockResolvedValue(json(fnName === "registerWithPassword" ? 201 : 200, tokens));
+    await auth[fnName](" sari@example.com ", "benang biru tua");
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(path);
+    expect(JSON.parse(init.body)).toEqual({ email: "sari@example.com", password: "benang biru tua" });
+    expect(sb.client.auth.setSession).toHaveBeenCalledWith(tokens);
+    expect(auth.getAuthState()).toMatchObject({ status: "signed-in", userId: "user-pw", email: "sari@example.com", passwordAccount: true });
+  });
+
+  it("a Google or email-code account is not a password account and keeps its own address", async () => {
+    await signedIn();
+    expect(auth.getAuthState()).toMatchObject({ email: ME.email, passwordAccount: false });
+  });
+
+  it.each([
+    ["invalid_credentials", 401, "invalid_credentials"],
+    ["email_taken", 409, "email_taken"],
+    ["weak_password", 400, "weak_password"],
+    ["rate_limited", 429, "rate_limited"],
+    ["bad_request", 400, "invalid_email"],
+    ["internal", 500, "unknown"],
+  ])("maps the API's %s to a code, and stores no session", async (apiCode, status, expected) => {
+    fetchMock.mockResolvedValue(json(status, { error: { code: apiCode } }));
+    await expect(auth.signInWithPassword("sari@example.com", "benang biru tua")).rejects.toMatchObject({ code: expected });
+    expect(sb.client.auth.setSession).not.toHaveBeenCalled();
+  });
+
+  it("checks the address, and a new password's length, before asking the server", async () => {
+    await expect(auth.signInWithPassword("sari", "benang biru tua")).rejects.toMatchObject({ code: "invalid_email" });
+    await expect(auth.registerWithPassword("sari@example.com", "pendek")).rejects.toMatchObject({ code: "weak_password" });
+    await expect(auth.registerWithPassword("sari@example.com", "         ")).rejects.toMatchObject({ code: "weak_password" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("offline, or a request that never arrives, is offline", async () => {
+    online(false);
+    await expect(auth.signInWithPassword("sari@example.com", "benang biru tua")).rejects.toMatchObject({ code: "offline" });
+    online(true);
+    fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+    await expect(auth.signInWithPassword("sari@example.com", "benang biru tua")).rejects.toMatchObject({ code: "offline" });
+  });
+
+  it("changePassword sends the current and new password with the session's token; a wrong current one is wrong_password", async () => {
+    await signedIn();
+    fetchMock.mockResolvedValueOnce(json(200, { ok: true }));
+    await auth.changePassword("benang lama", "benang baru sekali");
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("/api/auth/password");
+    expect(init.headers).toMatchObject({ Authorization: "Bearer jwt-user-1" });
+    expect(JSON.parse(init.body)).toEqual({ current: "benang lama", next: "benang baru sekali" });
+    fetchMock.mockResolvedValueOnce(json(401, { error: { code: "invalid_credentials" } }));
+    await expect(auth.changePassword("salah", "benang baru sekali")).rejects.toMatchObject({ code: "wrong_password" });
+    await expect(auth.changePassword("benang lama", "pendek")).rejects.toMatchObject({ code: "weak_password" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });
 

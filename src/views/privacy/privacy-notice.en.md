@@ -21,20 +21,21 @@ NRZNGR, Indonesia, is responsible for your data (the "controller"). Contact for 
 
 **On this device only (no account, or account without sync).** Your check-ins live in your browser's storage on this device. We never receive them. If you clear your browser data or lose the device, they are gone unless you exported them.
 
-**With an account and sync.** You sign in with a one-time code or link that we send to your email. After you agree on the consent page, your check-ins are stored on our server and synced to your other devices.
+**With an account and sync.** You sign in with your Google account, or with an email address and a password you create in Rasa. Rasa sends no email to that address. After you agree on the consent page, your check-ins are stored on our server and synced to your other devices.
 
 ## What we store and why
 
 | What | Why | Legal basis |
 |---|---|---|
-| Your email address and sign-in records (sessions, sign-in times) | To sign you in and keep your account secure | Providing the service you asked for (GDPR Art. 6(1)(b); UU PDP Art. 20(2)(b)) |
+| Your email address and sign-in records (sessions, sign-in times). If you sign in with Google: the name and profile photo Google sends. If you use a password: a hash of it, never the password itself | To sign you in and keep your account secure | Providing the service you asked for (GDPR Art. 6(1)(b); UU PDP Art. 20(2)(b)) |
 | Your check-ins: mood, energy, emotion words, activities/tags, notes, and when you logged them. Your custom tags | To keep and sync your journal | **Your explicit consent** (GDPR Art. 6(1)(a) and 9(2)(a); UU PDP Art. 20(2)(a)) |
 | Reminder settings for each device: times, time zone, "skip if I already checked in", and, only while that option is on, the date of your last check-in (no mood or content) | To send reminders at the right time | Providing the service you asked for when you turned reminders on (Art. 6(1)(b); UU PDP Art. 20(2)(b)) |
 | Push subscription for each device where you turn on reminders (a web address and keys from your browser) | To deliver reminders | Providing the service, and your browser's notification permission |
 | Your consent record (which version you agreed to, and when) | To prove that you agreed, as the law requires | Legal obligation (GDPR Art. 7(1); UU PDP Art. 24) |
+| Counts of failed sign-in attempts, per email address and per IP address, stored only as keyed hashes | To stop people guessing passwords | Legitimate interest in keeping the service secure (GDPR Art. 6(1)(f); UU PDP Art. 20(2)(f)) |
 | Technical logs kept by our hosting providers (IP address, page or API path, browser type, time) | Security and fixing errors | Legitimate interest in keeping the service secure (GDPR Art. 6(1)(f); UU PDP Art. 20(2)(f)) |
 
-We do **not** collect your name, contacts, location, or device identifiers, and we do not build a profile of you. Insights and the low-mood support card are calculated **on your device**. They are not sent to us.
+Apart from the name and photo Google sends when you choose to sign in with Google, we do **not** collect your name, contacts, location, or device identifiers, and we do not build a profile of you. Insights and the low-mood support card are calculated **on your device**. They are not sent to us.
 
 ## Reminders
 
@@ -48,7 +49,7 @@ Reminders do not need an account. When you turn them on, this device sends its p
 |---|---|---|
 | Supabase | Database, sign-in, backups | Database in **Singapore**. Logs are stored in the EU. Support from the US |
 | Vercel | Hosts the app and the reminder service | App files from Vercel's global network; the reminder and account functions run in Singapore. Vercel, Inc. is in the United States |
-| Supabase (built-in email service) | Sends your sign-in emails | United States |
+| Google | Sign-in with Google, if you choose it: Google confirms who you are and sends your email address, name and profile photo | United States |
 
 Each provider may only use your data to run Rasa for us, under a data processing agreement. Some of these countries do not have data protection law that the EU or Indonesia has recognised as equivalent. For those transfers we rely on contractual safeguards, the EU Standard Contractual Clauses (GDPR Art. 46; UU PDP Art. 56(3)). By agreeing on the consent page you also accept these transfers (UU PDP Art. 56(4)).
 
@@ -56,7 +57,7 @@ Each provider may only use your data to run Rasa for us, under a data processing
 
 - **Check-ins and tags:** until you delete them, withdraw consent, or delete your account. When you delete a check-in, its content is erased immediately, and a small deletion marker (no content) used for syncing is removed within 30 days.
 - **Inactive accounts:** if there has been no sign-in or sync on your account for 24 months, we delete it automatically, with all its data. Signing in or syncing once resets the clock.
-- **Unfinished sign-ups:** if you ask for a code but never sign in, your email address is deleted after 7 days.
+- **Failed sign-in counts:** up to 1 day.
 - **Reminder subscriptions and settings:** until you turn reminders off, clear the data on that device, the browser reports the subscription as expired, 5 deliveries in a row fail, or 90 days pass with no successful delivery and the app not opened. The delivery log is kept for 7 days.
 - **Hosting logs:** Supabase up to 1 day, Vercel up to 1 hour.
 - **Backups:** deleted data can remain in database backups for up to 7 days, then disappears.
@@ -67,7 +68,7 @@ Each provider may only use your data to run Rasa for us, under a data processing
 You can, at any time:
 
 - **See and download your data.** Settings → Export (JSON or CSV). This includes check-ins, settings and your consent history.
-- **Correct it.** Edit any check-in, or change your email.
+- **Correct it.** Edit any check-in. An account with a password can change it in Settings. To change your email address, contact us.
 - **Withdraw consent.** Settings → "Stop syncing and delete my mood data from the server". Rasa keeps working on your device.
 - **Delete your account.** Settings → Delete account. This erases your account and everything linked to it from our server and clears Rasa from this device.
 - **Ask us** to restrict processing, explain anything in this notice, or handle a request the app can't. Open an issue at https://github.com/projects-melisa/mood-tracker/issues (public: no health details in it). We act on requests to access, correct, restrict or stop processing within **3 x 24 hours** (the Indonesian legal deadline), and answer any other request within one month at the latest.
@@ -79,7 +80,7 @@ You must be at least 18 to create an account and sync. Without an account, none 
 
 ## Security
 
-Data travels encrypted (HTTPS). Database access rules allow each account to reach only its own rows. Secret keys stay on the server. Access by our team is limited and protected with two-factor sign-in. If a breach affects your data, we will tell you and the Indonesian data protection authority in writing within 3 x 24 hours (UU PDP Art. 46), and the EU authority within 72 hours where required (GDPR Art. 33).
+Data travels encrypted (HTTPS). Database access rules allow each account to reach only its own rows. Secret keys stay on the server. Passwords are stored as scrypt hashes, so not even we can read them. Access by our team is limited and protected with two-factor sign-in. If a breach affects your data, we will tell you and the Indonesian data protection authority in writing within 3 x 24 hours (UU PDP Art. 46), and the EU authority within 72 hours where required (GDPR Art. 33).
 
 ## Not a medical device
 

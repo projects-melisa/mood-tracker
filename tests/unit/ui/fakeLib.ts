@@ -25,7 +25,7 @@ function cell<T>(initial: () => T) {
   };
 }
 
-const initialAuth = (): AuthState => ({ status: "signed-out", userId: null, email: null, consent: "unknown", localDecision: "none" });
+const initialAuth = (): AuthState => ({ status: "signed-out", userId: null, email: null, consent: "unknown", localDecision: "none", passwordAccount: false });
 const initialPrefs = (): Prefs => ({ lang: "en", theme: "auto", tags: DEFAULT_TAGS, reminderTimes: ["20:00"], skipIfLogged: true });
 const initialSync = (): SyncStatus => ({ state: "disabled", pending: 0, lastSyncedAt: null, errorCode: null, paused: false });
 
@@ -66,6 +66,10 @@ export const fn = {
 
   requestCode: spy(async (_email: string) => {}),
   verifyCode: spy(async (_email: string, _code: string) => {}),
+  signInWithGoogle: spy(async () => {}),
+  signInWithPassword: spy(async (_email: string, _password: string) => {}),
+  registerWithPassword: spy(async (_email: string, _password: string) => {}),
+  changePassword: spy(async (_current: string, _next: string) => {}),
   requestEmailChange: spy(async (_email: string) => {}),
   giveConsent: spy(async (_o: { locale: string; ageConfirmed: boolean }) => {}),
   localDataCount: spy(async () => 0),
@@ -88,7 +92,7 @@ export const fake = {
   entries, prefs, auth, sync, push, platform,
   setEntries(list: Entry[]) { entries.set({ ready: true, entries: [...list].sort((a, b) => a.ts - b.ts) }); },
   signIn(over: Partial<AuthState> = {}) {
-    auth.set({ status: "signed-in", userId: "u1", email: "ada@example.com", consent: "given", localDecision: "none", ...over });
+    auth.set({ status: "signed-in", userId: "u1", email: "ada@example.com", consent: "given", localDecision: "none", passwordAccount: false, ...over });
   },
   reset() {
     [entries, prefs, auth, sync, push, platform].forEach((c) => c.reset());
@@ -122,7 +126,8 @@ export async function authModule() {
     useAuth: () => useSyncExternalStore(auth.subscribe, auth.get),
     getAuthState: auth.get,
     syncAllowed: () => auth.get().status === "signed-in",
-    requestCode: fn.requestCode, verifyCode: fn.verifyCode, requestEmailChange: fn.requestEmailChange,
+    requestCode: fn.requestCode, verifyCode: fn.verifyCode, signInWithGoogle: fn.signInWithGoogle, requestEmailChange: fn.requestEmailChange,
+    signInWithPassword: fn.signInWithPassword, registerWithPassword: fn.registerWithPassword, changePassword: fn.changePassword,
     completeLinkSignIn: async () => "none" as const,
     giveConsent: fn.giveConsent, localDataCount: fn.localDataCount, uploadLocalData: fn.uploadLocalData,
     discardLocalData: fn.discardLocalData, forgetServerData: fn.forgetServerData, signOut: fn.signOut, deleteAccount: fn.deleteAccount,

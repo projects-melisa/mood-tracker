@@ -1,8 +1,8 @@
-// Sign-in (code + link), consent, device data decisions, sign-out, account deletion
+// Sign-in (Google, email and password, and the older code + link), consent, device data decisions, sign-out, account deletion
 // (ARCHITECTURE.md §2.6, §2.7, §3, §6, §7.6). Signatures are frozen; failures are codes, never text.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { useSyncExternalStore } from "react";
-import type { AccountDeleteRequest } from "../../shared/api-contract";
+import type { AccountDeleteRequest, PasswordAuthRequest, PasswordChangeRequest, PasswordSessionResponse } from "../../shared/api-contract";
 import type { Lang } from "../i18n";
 import { getMeta, listEntries, markAllDirty, outboxSize, setMeta, wipeLocal } from "./db";
 import { detachFromAccount, matchServerIds, unconfirmedCount, wipeKeepingPause } from "./local";
@@ -20,13 +20,17 @@ export type LocalDecision = "none" | "pending" | "foreign";
 export type AuthState = {
   status: AuthStatus; userId: string | null; email: string | null;
   consent: ConsentStatus; localDecision: LocalDecision;
+  /** Signed in with an email and password kept by Rasa (D29), not with Google: such an account can change its password here. */
+  passwordAccount: boolean;
 };
 /** Same as private.min_consent_version() in SQL. Bump both together (PR-07). */
 export const CONSENT_VERSION = 1;
 /** Version of the privacy notice text shown to the user. */
 export const NOTICE_VERSION = "2026-12-03";
 
-export type AuthErrorCode = "invalid_email" | "rate_limited" | "invalid_code" | "expired" | "offline" | "unconfigured" | "unknown";
+export type AuthErrorCode =
+  | "invalid_email" | "rate_limited" | "invalid_code" | "expired" | "offline" | "unconfigured" | "provider_disabled"
+  | "invalid_credentials" | "email_taken" | "weak_password" | "wrong_password" | "unknown";
 export class AuthFlowError extends Error {
   constructor(public code: AuthErrorCode) { super(code); }
 }
@@ -35,14 +39,14 @@ export class AccountError extends Error {
   constructor(public code: AccountErrorCode) { super(code); }
 }
 
-type Session = { user: { id: string; email?: string | null }; access_token?: string };
+type Session = { user: { id: string; email?: string | null; user_metadata?: Record<string, unknown> }; access_token?: string };
 type AuthApiError = { status?: number; code?: string; message?: string; name?: string };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const LINK_TYPES = ["email", "email_change"] as const;
 
-const SIGNED_OUT: AuthState = { status: "signed-out", userId: null, email: null, consent: "unknown", localDecision: "none" };
-let state: AuthState = { status: "loading", userId: null, email: null, consent: "unknown", localDecision: "none" };
+const SIGNED_OUT: AuthState = { status: "signed-out", userId: null, email: null, consent: "unknown", localDecision: "none", passwordAccount: false };
+let state: AuthState = { ...SIGNED_OUT, status: "loading" };
 const subscribers = new Set<() => void>();
 let started = false;
 let paused = false;
@@ -175,14 +179,19 @@ async function refreshState() {
   const client = getSupabase();
   if (!client) { apply({ ...SIGNED_OUT, status: "unconfigured" }); return; }
   if (!session) { apply(SIGNED_OUT); return; }
-  const userId = session.user.id, email = session.user.email ?? null;
+  const userId = session.user.id;
+  // A password account's Auth address is a placeholder that never receives mail; the address the person signs in with is kept
+  // beside it (D29).
+  const passwordAccount = (session.user.email ?? "").endsWith(`@${PASSWORD_AUTH_DOMAIN}`);
+  const login = session.user.user_metadata?.login_email;
+  const email = passwordAccount ? (typeof login === "string" ? login : null) : session.user.email ?? null;
   const { status: consent, grantId } = await readConsent(client, userId);
   const localDecision = await decideLocal(userId, consent, { client, id: grantId });
   if (run !== generation) return;
   await bindPrefs(userId, consent, localDecision);
   if (run !== generation) return;
   const wasAllowed = syncAllowed();
-  apply({ status: "signed-in", userId, email, consent, localDecision });
+  apply({ status: "signed-in", userId, email, consent, localDecision, passwordAccount });
   // Sync may have just become allowed: start at once, instead of showing "disabled" until a debounce runs out.
   if (!wasAllowed && syncAllowed()) void syncNow().catch(() => undefined);
   else requestSync();
@@ -246,6 +255,117 @@ function authError(e: AuthApiError, during: "request" | "verify"): AuthFlowError
 
 const redirectTo = () => `${location.origin}/`;
 
+// ---- Google -------------------------------------------------------------------------------------
+
+/** Set just before leaving for Google; a return without it (a link someone else made) is not signed in. */
+const OAUTH_PENDING = "rasa.oauth.pending";
+const OAUTH_MAX_AGE_MS = 15 * 60_000;
+export const OAUTH_RETURN = "/?auth=oauth";
+
+/**
+ * Leaves for Google's sign-in page. Google sends the person back to /?auth=oauth with the session in the fragment, which
+ * completeLinkSignIn() takes. Refuses up front when the project has Google turned off, so nobody lands on a raw error page.
+ */
+export async function signInWithGoogle(): Promise<void> {
+  const client = requireClient();
+  if (navigator.onLine === false) throw new AuthFlowError("offline");
+  let settings: { external?: { google?: boolean } } | null = null;
+  try {
+    const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/auth/v1/settings`, { headers: { apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? "" } });
+    settings = res.ok ? await res.json() : null;
+  } catch {
+    throw new AuthFlowError("offline");
+  }
+  if (!settings) throw new AuthFlowError("unknown");
+  if (settings.external?.google !== true) throw new AuthFlowError("provider_disabled");
+  try { localStorage.setItem(OAUTH_PENDING, String(Date.now())); } catch { /* the return is then refused; nothing is lost */ }
+  const { error } = await client.auth.signInWithOAuth({
+    provider: "google",
+    options: { redirectTo: `${location.origin}${OAUTH_RETURN}`, queryParams: { prompt: "select_account" } },
+  });
+  if (error) {
+    try { localStorage.removeItem(OAUTH_PENDING); } catch { /* nothing stored */ }
+    throw authError(error, "request");
+  }
+}
+
+/** Back from Google: #access_token=…&refresh_token=… (or #error=… / ?error=…). Only a return this browser started is taken. */
+async function completeOAuthSignIn(params: URLSearchParams, fragment: URLSearchParams): Promise<"signed-in" | "error"> {
+  history.replaceState(null, "", "/");
+  let started = NaN;
+  try { started = Number(localStorage.getItem(OAUTH_PENDING)); localStorage.removeItem(OAUTH_PENDING); } catch { /* treated as not started */ }
+  if (!(Date.now() - started <= OAUTH_MAX_AGE_MS)) return "error";
+  if (params.has("error") || fragment.has("error") || fragment.has("error_code")) return "error";
+  const access = fragment.get("access_token"), refresh = fragment.get("refresh_token");
+  const client = getSupabase();
+  if (!client || !access || !refresh || access.length > 8192 || refresh.length > 512) return "error";
+  const { data, error } = await client.auth.setSession({ access_token: access, refresh_token: refresh });
+  if (error || !data.session) return "error";
+  session = data.session as Session;
+  await refreshState();
+  return "signed-in";
+}
+
+// ---- email and password (D29) -------------------------------------------------------------------
+
+/** Same as PASSWORD_MIN and PASSWORD_MAX in api/index.ts. */
+export const PASSWORD_MIN = 8;
+export const PASSWORD_MAX = 128;
+const PASSWORD_AUTH_DOMAIN = "users.rasa.invalid";
+
+const PASSWORD_ERRORS: Record<string, AuthErrorCode> = {
+  invalid_credentials: "invalid_credentials", email_taken: "email_taken", weak_password: "weak_password",
+  rate_limited: "rate_limited", bad_request: "invalid_email",
+};
+
+async function postAuth(path: string, body: unknown, token?: string): Promise<Response> {
+  if (navigator.onLine === false) throw new AuthFlowError("offline");
+  try {
+    return await fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new AuthFlowError("offline");
+  }
+}
+
+/** The API checks the password against Rasa's own table and answers with an ordinary Supabase session. */
+async function passwordSession(path: "/api/auth/login" | "/api/auth/register", email: string, password: string): Promise<void> {
+  const client = requireClient();
+  const address = email.trim();
+  if (!EMAIL_RE.test(address)) throw new AuthFlowError("invalid_email");
+  if (path === "/api/auth/register" && ([...password].length < PASSWORD_MIN || password.length > PASSWORD_MAX || !password.trim())) {
+    throw new AuthFlowError("weak_password");
+  }
+  const res = await postAuth(path, { email: address, password } satisfies PasswordAuthRequest);
+  if (!res.ok) throw new AuthFlowError(PASSWORD_ERRORS[(await apiErrorCode(res)) ?? ""] ?? "unknown");
+  let tokens: PasswordSessionResponse;
+  try { tokens = (await res.json()) as PasswordSessionResponse; } catch { throw new AuthFlowError("unknown"); }
+  const { data, error } = await client.auth.setSession({ access_token: tokens.access_token, refresh_token: tokens.refresh_token });
+  if (error || !data.session) throw new AuthFlowError(error && isNetwork(error) ? "offline" : "unknown");
+  session = data.session as Session;
+  await refreshState();
+}
+
+export const signInWithPassword = (email: string, password: string) => passwordSession("/api/auth/login", email, password);
+export const registerWithPassword = (email: string, password: string) => passwordSession("/api/auth/register", email, password);
+
+/** A password account replaces its password. Every other device signed in to it is signed out. */
+export async function changePassword(current: string, next: string): Promise<void> {
+  const client = requireClient();
+  if ([...next].length < PASSWORD_MIN || next.length > PASSWORD_MAX || !next.trim()) throw new AuthFlowError("weak_password");
+  const token = (await client.auth.getSession()).data.session?.access_token;
+  if (!token) throw new AuthFlowError("unknown");
+  const res = await postAuth("/api/auth/password", { current, next } satisfies PasswordChangeRequest, token);
+  if (res.ok) return;
+  const code = await apiErrorCode(res);
+  throw new AuthFlowError(code === "invalid_credentials" ? "wrong_password" : PASSWORD_ERRORS[code ?? ""] ?? "unknown");
+}
+
+// ---- email code and link (accounts made before D29) -----------------------------------------------
+
 export async function requestCode(email: string): Promise<void> {
   const client = requireClient();
   const address = email.trim();
@@ -294,6 +414,8 @@ async function completeFragmentSignIn(fragment: URLSearchParams): Promise<"signe
  */
 export async function completeLinkSignIn(): Promise<"signed-in" | "email-changed" | "none" | "error"> {
   const fragment = new URLSearchParams(location.hash.slice(1));
+  const query = new URLSearchParams(location.search);
+  if (query.get("auth") === "oauth") return completeOAuthSignIn(query, fragment);
   if (fragment.has("access_token") || fragment.has("error") || fragment.has("error_code") || (fragment.has("message") && fragment.size === 1)) {
     return completeFragmentSignIn(fragment);
   }

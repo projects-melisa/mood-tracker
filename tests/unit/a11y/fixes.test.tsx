@@ -4,7 +4,6 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../../../src/App";
 import { stringsFor, tpl } from "../../../src/i18n";
-import { OTP_LENGTH } from "../../../src/lib/internal";
 import Account from "../../../src/views/Account";
 import Settings from "../../../src/views/Settings";
 import Summary from "../../../src/views/Summary";
@@ -28,62 +27,32 @@ beforeEach(() => {
   document.title = "Rasa — Mood Tracker";
 });
 
-describe("3.3.8 Accessible Authentication: the code can be pasted, however it is formatted", () => {
-  async function toCodeStep() {
+describe("3.3.8 Accessible Authentication: a password manager can fill the form, and pasting works", () => {
+  function toPasswordStep() {
     const user = userEvent.setup();
     renderWithStore(<Account />);
-    await user.type(screen.getByRole("textbox", { name: t.emailLabel }), "ada@example.com");
-    await user.click(screen.getByRole("button", { name: t.sendCode }));
-    return { user, field: await screen.findByRole("textbox", { name: tpl(t.codeLabel, { n: OTP_LENGTH }) }) };
+    return user.click(screen.getByRole("button", { name: t.signInEmailInstead })).then(() => user);
   }
 
-  it("asks the browser for a one-time code and allows paste", async () => {
-    const { field } = await toCodeStep();
-    expect(field).toHaveAttribute("autocomplete", "one-time-code");
-    expect(field).toHaveAttribute("inputmode", "numeric");
+  it("names the saved login for a password manager", async () => {
+    await toPasswordStep();
+    expect(screen.getByRole("textbox", { name: t.emailLabel })).toHaveAttribute("autocomplete", "username");
+    expect(screen.getByLabelText(t.passwordLabel)).toHaveAttribute("autocomplete", "current-password");
   });
 
-  it("keeps all digits of a pasted code that has a space or dash in it", async () => {
-    const { user, field } = await toCodeStep();
+  it("takes a pasted password whole", async () => {
+    const user = await toPasswordStep();
+    const field = screen.getByLabelText(t.passwordLabel);
     await user.click(field);
-    await user.paste("1234 5678");
-    expect(field).toHaveValue("12345678");
-    expect(screen.getByRole("button", { name: t.signIn })).toBeEnabled();
+    await user.paste("tempel dari pengelola 123");
+    expect(field).toHaveValue("tempel dari pengelola 123");
   });
 
-  it("does not cut a pasted '1234-5678' short at the maxlength before the separators are removed", async () => {
-    const { user, field } = await toCodeStep();
-    expect(field).not.toHaveAttribute("maxlength");
-    await user.click(field);
-    await user.paste("1234-5678");
-    expect(field).toHaveValue("12345678");
-  });
-
-  it("replaces a full field when a new code of exactly 8 digits is pasted", async () => {
-    const { user, field } = await toCodeStep();
-    await user.type(field, "11112222");
-    expect(field).toHaveValue("11112222");
-    await user.click(field);
-    await user.paste("3333 4444");
-    expect(field).toHaveValue("33334444");
-  });
-
-  it("still cuts a longer paste to the first 8 digits, and adds a short one to what is there", async () => {
-    const { user, field } = await toCodeStep();
-    await user.click(field);
-    await user.paste("123456789012");
-    expect(field).toHaveValue("12345678");
-    await user.clear(field);
-    await user.type(field, "12");
-    await user.paste("34");
-    expect(field).toHaveValue("1234");
-  });
-
-  it("describes the code field with the 'we sent a code' note, so it is read when the field gets focus", async () => {
-    const { field } = await toCodeStep();
-    const note = screen.getByRole("status");
-    expect(field.getAttribute("aria-describedby")?.split(" ")).toContain(note.id);
-    expect(note.id).not.toBe("");
+  it("the show button is not part of the field's name, and its own name starts with what it says", async () => {
+    await toPasswordStep();
+    expect(screen.getByLabelText(t.passwordLabel)).toHaveAccessibleName(t.passwordLabel);
+    const reveal = screen.getByRole("button", { name: new RegExp(`^${t.showPassword}`) });
+    expect(reveal.textContent).toBe(t.showPassword);
   });
 });
 
@@ -124,14 +93,15 @@ describe("4.1.3 Status messages reach a screen reader without moving focus", () 
     expect(screen.getByText(ta.syncIdle)).toBe(line);
   });
 
-  it("'confirmation sent' after changing the email appears in a region that was already in the page", async () => {
-    fake.signIn();
+  it("'password changed' appears in a region that was already in the page", async () => {
+    fake.signIn({ passwordAccount: true });
     const user = userEvent.setup();
     const { container } = renderWithStore(<Account />);
     const before = new Set(container.querySelectorAll("[role=status]"));
-    await user.type(screen.getByRole("textbox", { name: ta.newEmailLabel }), "new@example.com");
-    await user.click(screen.getByRole("button", { name: ta.sendConfirmation }));
-    const region = (await screen.findByText(ta.emailChangeSent)).closest("[role=status]");
+    await user.type(screen.getByLabelText(ta.currentPasswordLabel), "benang lama sekali");
+    await user.type(screen.getByLabelText(ta.newPasswordLabel), "benang baru sekali");
+    await user.click(screen.getByRole("button", { name: ta.savePassword }));
+    const region = (await screen.findByText(ta.passwordChanged)).closest("[role=status]");
     expect(region).not.toBeNull();
     expect(before.has(region!)).toBe(true);
   });

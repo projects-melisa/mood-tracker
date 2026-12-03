@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { countCheckins, LOCALE, tpl } from "../i18n";
-import { AccountError, deleteAccount, forgetServerData, localDataCount, requestEmailChange, signOut, useAuth } from "../lib/auth";
+import { AccountError, PASSWORD_MIN, changePassword, deleteAccount, forgetServerData, localDataCount, signOut, useAuth } from "../lib/auth";
 import { useEntries } from "../lib/data";
 import { setSyncPaused, syncNow, useSyncStatus } from "../lib/sync";
 import { useStore } from "../store";
@@ -8,7 +8,7 @@ import { ConfirmDialog } from "./Dialog";
 import { accountMessage, authMessage, genericMessage } from "./errors";
 import { saveExport } from "./exportFiles";
 import LocalDataDialog from "./LocalData";
-import Login from "./Login";
+import Login, { PasswordField } from "./Login";
 import PrivacyLink from "./PrivacyLink";
 
 function ago(ts: number) {
@@ -141,7 +141,7 @@ function SignedIn() {
         )}
       </div>
 
-      <ChangeEmail />
+      {auth.passwordAccount && <ChangePassword />}
 
       <div className="actions start wrap mt">
         <button className="btn" onClick={() => open("signout")}>{t.signOut}</button>
@@ -178,34 +178,35 @@ function SignedIn() {
   );
 }
 
-function ChangeEmail() {
+/** Only for an account signed in with a password kept by Rasa (D29). Google accounts change nothing here. */
+function ChangePassword() {
   const { t } = useStore();
-  const [email, setEmail] = useState("");
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [sent, setSent] = useState(false);
-  const errId = useId();
+  const [done, setDone] = useState(false);
+  const errId = useId(), ruleId = useId();
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    setBusy(true); setError(null); setSent(false);
-    try { await requestEmailChange(email.trim()); setSent(true); setEmail(""); }
+    if (busy) return;
+    setBusy(true); setError(null); setDone(false);
+    try { await changePassword(current, next); setDone(true); setCurrent(""); setNext(""); }
     catch (err) { setError(authMessage(t, err)); }
     finally { setBusy(false); }
   }
 
   return (
-    <form className="inline-form stacked mt" onSubmit={(e) => void submit(e)} noValidate>
-      <label className="field">
-        <span className="legend">{t.newEmailLabel}</span>
-        <input type="email" inputMode="email" autoComplete="email" value={email} aria-invalid={error ? true : undefined}
-          aria-describedby={error ? errId : undefined} onChange={(e) => setEmail(e.target.value)} />
-      </label>
-      <p className="hint">{t.changeEmailNote}</p>
-      <button className="btn" type="submit" disabled={busy || !email.trim()}>{t.sendConfirmation}</button>
+    <form className="inline-form stacked mt" onSubmit={(e) => void submit(e)} noValidate aria-labelledby={`${ruleId}-title`}>
+      <h3 id={`${ruleId}-title`} className="subhead">{t.changePassword}</h3>
+      <PasswordField label={t.currentPasswordLabel} value={current} onChange={setCurrent} autoComplete="current-password" invalid={Boolean(error)} errorId={errId} />
+      <PasswordField label={t.newPasswordLabel} value={next} onChange={setNext} autoComplete="new-password" hintId={ruleId} invalid={Boolean(error)} errorId={errId} />
+      <p id={ruleId} className="hint">{tpl(t.passwordRule, { n: PASSWORD_MIN })}</p>
+      <button className="btn" type="submit" disabled={busy || !current || !next}>{busy ? t.savingPassword : t.savePassword}</button>
       {error && <p id={errId} className="form-error" role="alert">{error}</p>}
       {/* Already in the page when the text arrives, so a screen reader announces it (WCAG 4.1.3). */}
-      <div role="status">{sent && <p className="note">{t.emailChangeSent}</p>}</div>
+      <div role="status">{done && <p className="note">{t.passwordChanged}</p>}</div>
     </form>
   );
 }

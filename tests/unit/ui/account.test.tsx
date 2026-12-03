@@ -23,11 +23,12 @@ afterEach(() => vi.restoreAllMocks());
 const ta = stringsFor("account");
 
 describe("Account card: not signed in", () => {
-  it("shows the email sign-in with an optional-account explanation", () => {
+  it("shows the sign-in (Google, then email) with an optional-account explanation", () => {
     renderWithStore(<Account />);
     expect(screen.getByRole("heading", { name: t.accountTitle })).toBeInTheDocument();
     expect(screen.getByText(t.accountIntro)).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: t.emailLabel })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: t.signInGoogle })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: t.signInEmailInstead })).toBeInTheDocument();
     // The sign-in form carries the privacy link; the card does not repeat it.
     expect(screen.getAllByRole("link", { name: t.privacyLink })).toHaveLength(1);
   });
@@ -36,7 +37,7 @@ describe("Account card: not signed in", () => {
     fake.auth.set((a) => ({ ...a, status: "unconfigured" }));
     renderWithStore(<Account />);
     expect(screen.getByText(t.accountUnconfigured)).toBeInTheDocument();
-    expect(screen.queryByRole("textbox", { name: t.emailLabel })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: t.signInGoogle })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: t.privacyLink })).toBeInTheDocument();
   });
 
@@ -44,7 +45,7 @@ describe("Account card: not signed in", () => {
     fake.auth.set((a) => ({ ...a, status: "loading" }));
     renderWithStore(<Account />);
     expect(screen.getByText(t.loading)).toBeInTheDocument();
-    expect(screen.queryByRole("textbox", { name: t.emailLabel })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: t.signInGoogle })).not.toBeInTheDocument();
   });
 });
 
@@ -293,33 +294,48 @@ describe("Account card: delete account (PR-27)", () => {
   }
 });
 
-describe("Account card: change email (PR-26)", () => {
-  beforeEach(() => fake.signIn());
+describe("Account card: change password (D29)", () => {
+  const current = () => screen.getByLabelText(t.currentPasswordLabel);
+  const next = () => screen.getByLabelText(t.newPasswordLabel);
 
-  it("sends a confirmation to the new address", async () => {
+  it("shows the address the person signs in with, and offers a password change only to a password account", () => {
+    fake.signIn({ email: "sari@example.com", passwordAccount: true });
+    const { unmount } = renderWithStore(<Account />);
+    expect(screen.getByText(tpl(t.signedInAs, { email: "sari@example.com" }))).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: t.changePassword })).toBeInTheDocument();
+    unmount();
+    fake.signIn({ passwordAccount: false });
+    renderWithStore(<Account />);
+    expect(screen.queryByRole("heading", { name: t.changePassword })).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: /email/i })).not.toBeInTheDocument(); // no email change: Rasa sends no email
+  });
+
+  it("sends the current and the new password, then clears both and says other devices were signed out", async () => {
+    fake.signIn({ passwordAccount: true });
     const user = userEvent.setup();
     renderWithStore(<Account />);
-    await user.type(screen.getByRole("textbox", { name: t.newEmailLabel }), "new@example.com");
-    await user.click(screen.getByRole("button", { name: t.sendConfirmation }));
-    expect(fn.requestEmailChange).toHaveBeenCalledWith("new@example.com");
-    expect((await screen.findByText(t.emailChangeSent)).closest("[role=status]")).not.toBeNull();
+    expect(current()).toHaveAttribute("autocomplete", "current-password");
+    expect(next()).toHaveAttribute("autocomplete", "new-password");
+    expect(next().getAttribute("aria-describedby")).toBe(screen.getByText(tpl(t.passwordRule, { n: 8 })).id);
+    await user.type(current(), "benang lama sekali");
+    await user.type(next(), "benang baru sekali");
+    await user.click(screen.getByRole("button", { name: t.savePassword }));
+    expect(fn.changePassword).toHaveBeenCalledWith("benang lama sekali", "benang baru sekali");
+    expect((await screen.findByText(t.passwordChanged)).closest("[role=status]")).not.toBeNull();
+    expect(current()).toHaveValue("");
+    expect(next()).toHaveValue("");
   });
 
-  it("says before sending that a confirmation goes to the old address AND the new one (double_confirm_changes)", () => {
+  it.each(["wrong_password", "weak_password", "rate_limited", "offline"] as const)("shows the message for %s and keeps what was typed", async (code) => {
+    fake.signIn({ passwordAccount: true });
+    fn.changePassword.mockRejectedValueOnce(new AuthFlowError(code));
+    const user = userEvent.setup();
     renderWithStore(<Account />);
-    expect(screen.getByText(t.changeEmailNote)).toBeInTheDocument();
-    for (const s of [stringsFor("local"), stringsFor("local")]) {
-      expect(s.changeEmailNote).toMatch(/current|saat ini|lama/i);
-      expect(s.changeEmailNote).toMatch(/new|baru/i);
-      expect(s.emailChangeSent).toMatch(/both|kedua/i);
-    }
-  });
-
-  it("shows the message for a rejected address", async () => {
-    fn.requestEmailChange.mockRejectedValueOnce(new AuthFlowError("invalid_email"));
-    renderWithStore(<Account />);
-    await userEvent.type(screen.getByRole("textbox", { name: t.newEmailLabel }), "nope");
-    await userEvent.click(screen.getByRole("button", { name: t.sendConfirmation }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(t.authErr.invalid_email);
+    await user.type(current(), "benang lama sekali");
+    await user.type(next(), "benang baru sekali");
+    await user.click(screen.getByRole("button", { name: t.savePassword }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(t.authErr[code]);
+    expect(current()).toHaveValue("benang lama sekali");
+    expect(screen.queryByText(t.passwordChanged)).not.toBeInTheDocument();
   });
 });

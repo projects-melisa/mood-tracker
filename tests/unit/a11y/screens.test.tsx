@@ -146,27 +146,35 @@ describe("axe: no WCAG 2.2 A/AA violations", () => {
       await expectNoAxeViolations();
     });
 
-    it("Settings, signed out: email step then code step", async () => {
+    it("Settings, signed out: Google first, then the email and password form, then creating an account", async () => {
       const user = userEvent.setup();
       renderWithStore(<Settings />);
       await expectNoAxeViolations();
-      await user.type(screen.getByRole("textbox", { name: local.emailLabel }), "ada@example.com");
-      await user.click(screen.getByRole("button", { name: local.sendCode }));
-      await screen.findByRole("textbox", { name: /8/ });
+      await user.click(screen.getByRole("button", { name: local.signInEmailInstead }));
+      await expectNoAxeViolations();
+      await user.click(screen.getByRole("button", { name: local.toRegister }));
       await expectNoAxeViolations();
     });
 
-    it("login: an error under the email field", async () => {
+    it("login: an error under the fields", async () => {
       const user = userEvent.setup();
-      fn.requestCode.mockRejectedValueOnce(new (await import("../../../src/lib/auth")).AuthFlowError("invalid_email"));
+      fn.signInWithPassword.mockRejectedValueOnce(new (await import("../../../src/lib/auth")).AuthFlowError("invalid_credentials"));
       renderWithStore(<Account />);
-      await user.type(screen.getByRole("textbox", { name: local.emailLabel }), "nope");
-      await user.click(screen.getByRole("button", { name: local.sendCode }));
+      await user.click(screen.getByRole("button", { name: local.signInEmailInstead }));
+      await user.type(screen.getByRole("textbox", { name: local.emailLabel }), "ada@example.com");
+      await user.type(screen.getByLabelText(local.passwordLabel), "salah sekali");
+      await user.click(screen.getByRole("button", { name: local.signIn }));
       await screen.findByRole("alert");
       await expectNoAxeViolations();
     });
 
-    it("Settings, signed in and synced, with the email-change form", async () => {
+    it("Settings, signed in with a password account: the change-password form", async () => {
+      fake.signIn({ passwordAccount: true });
+      renderWithStore(<Settings />);
+      await expectNoAxeViolations();
+    });
+
+    it("Settings, signed in and synced", async () => {
       fake.signIn();
       fake.sync.set({ state: "idle", pending: 0, lastSyncedAt: now - 5 * 60_000, errorCode: null, paused: false });
       renderWithStore(<Settings />);

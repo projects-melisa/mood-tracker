@@ -1,4 +1,4 @@
--- Rollback for supabase/migrations/20261203*.sql (0100-0400, round 1: 0500-0502, round 2: 0503, round 3: 0504, 0505, 0506, D26: 0600). DESTRUCTIVE: drops every Rasa table and all data in them.
+-- Rollback for supabase/migrations/20261203*.sql (0100-0400, round 1: 0500-0502, round 2: 0503, round 3: 0504, 0505, 0506, D26: 0600, D29: 0700). DESTRUCTIVE: drops every Rasa table and all data in them.
 -- Run by hand in the SQL editor, only before there is production data. After launch, fix forward with a new migration.
 -- It does not remove auth users, the Vault secrets, or the extensions (other things may use them).
 
@@ -7,7 +7,19 @@ begin
   if exists (select 1 from cron.job where jobname = 'rasa-reminders') then perform cron.unschedule('rasa-reminders'); end if;
   if exists (select 1 from cron.job where jobname = 'rasa-purge') then perform cron.unschedule('rasa-purge'); end if;
   if exists (select 1 from cron.job where jobname = 'rasa-purge-devices') then perform cron.unschedule('rasa-purge-devices'); end if;
+  if exists (select 1 from cron.job where jobname = 'rasa-purge-throttle') then perform cron.unschedule('rasa-purge-throttle'); end if;
 end $$;
+
+drop function if exists public.password_account_create(uuid, text, text, text);
+drop function if exists public.password_account_get(text);
+drop function if exists public.password_account_of(uuid);
+drop function if exists public.password_account_set_hash(uuid, text);
+drop function if exists public.login_attempt_allowed(text[], int[], timestamptz);
+drop function if exists public.login_attempt_failed(text[], timestamptz);
+drop function if exists public.login_attempt_clear(text);
+drop function if exists private.purge_login_throttle_at(timestamptz);
+drop table if exists private.login_throttle;
+drop table if exists private.password_accounts;
 
 drop function if exists public.register_push_device(text, text, text, text, text[], boolean, date);
 drop function if exists public.claim_push_device_test(text, text, timestamptz);
@@ -76,4 +88,4 @@ alter default privileges for role postgres grant execute on functions to public;
 
 delete from supabase_migrations.schema_migrations where version in ('20261203000100', '20261203000200', '20261203000300', '20261203000400',
                                                           '20261203000500', '20261203000501', '20261203000502', '20261203000503', '20261203000504', '20261203000505', '20261203000506',
-                                                          '20261203000600');
+                                                          '20261203000600', '20261203000700');

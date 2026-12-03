@@ -104,7 +104,8 @@ describe("Supabase auth config and email templates (PR-18)", () => {
     const auth = section("auth");
     const site = auth.match(/^site_url = "([^"]+)"$/m)?.[1] ?? "";
     expect(site).toMatch(/^https:\/\/[a-z0-9.-]+$/);
-    expect(auth).toContain(`additional_redirect_urls = ["${site}/"]`);
+    // The site itself (email links) and the return from Google (D29), nothing else.
+    expect(auth).toContain(`additional_redirect_urls = ["${site}/", "${site}/?auth=oauth"]`);
     expect(auth.split("\n").filter((l) => !l.trimStart().startsWith("#")).join("\n")).not.toMatch(/localhost|127\.0\.0\.1|\*/);
     expect(auth).toMatch(/^jwt_expiry = 3600$/m);
   });
@@ -121,6 +122,15 @@ describe("Supabase auth config and email templates (PR-18)", () => {
     expect(totp).toMatch(/^verify_enabled = false$/m);
     expect(section("auth.hook.custom_access_token")).toMatch(/^enabled = true$/m);
     expect(section("auth.hook.custom_access_token")).toContain('uri = "pg-functions://postgres/private/custom_access_token_hook"');
+  });
+
+  // D29: Google through Supabase Auth, with its credentials from the environment only and the nonce check left on.
+  it("turns Google on with secrets from the environment, never in the file", () => {
+    const google = section("auth.external.google");
+    expect(google).toMatch(/^enabled = true$/m);
+    expect(google).toContain('client_id = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)"');
+    expect(google).toContain('secret = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)"');
+    expect(google).toMatch(/^skip_nonce_check = false$/m);
   });
 
   it("exposes only the public schema through the Data API (no GraphQL, appsec F11.2)", () => {
