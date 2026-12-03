@@ -552,8 +552,10 @@ html:has(.install-sheet) { scroll-padding-bottom: calc(env(safe-area-inset-botto
   /* Summary: the controls (Back, Print, period) in a 300px column, the sheet beside it. The sheet stops at 760px, which is about 85 characters of
      text, and the pair is centred. The sheet itself is untouched: print never sees these rules. */
   .summary-layout { display: grid; grid-template-columns: 300px minmax(0, 760px); column-gap: 24px; justify-content: center; align-items: start; }
-  /* In 300px, Back and Print do not fit on one line. */
-  .summary-layout .head { flex-wrap: wrap; }
+  /* In 300px, Back and Print do not fit on one line, so each takes a line and the full width of the column, the edge of the card below. The
+     heading's own 8px top padding goes, so Back starts where the sheet's top edge is. */
+  .summary-layout .head { flex-wrap: wrap; padding-top: 0; }
+  .summary-layout .head .btn { flex: 1 1 100%; justify-content: center; }
   main[data-screen="today"], main[data-screen="history"], main[data-screen="insights"], main[data-screen="settings"], main[data-screen="summary"] { max-width: 1280px; }
 }
 /* The controls follow the sheet down the page, but only where they fit in the window with the sheet's top still in view. */

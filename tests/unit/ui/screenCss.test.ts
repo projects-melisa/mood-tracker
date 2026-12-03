@@ -234,6 +234,18 @@ describe("Insights, short column", () => {
   });
 });
 
+describe("Summary, controls column", () => {
+  it("starts the controls on the sheet's top edge from 1280px (the heading's 8px top padding is the only thing that pushed Back down)", () => {
+    expect(rule(wide.body, ".summary-layout .head")).toMatch(/padding-top:\s*0/);
+    expect(plain).not.toMatch(/\.summary-layout \.head[^{]*\{[^}]*padding-top/);
+  });
+
+  it("gives Back and Print the full width of the column, one per line, from 1280px only", () => {
+    expect(rule(wide.body, ".summary-layout .head .btn")).toMatch(/flex:\s*1\s+1\s+100%/);
+    expect(plain).not.toMatch(/\.summary-layout \.head \.btn/);
+  });
+});
+
 describe("the check-in list on a wide window", () => {
   it("gives a long note the width under the words and the buttons from 1280px, without a new DOM order", () => {
     const r = rule(wide.body, ".entry")!;
