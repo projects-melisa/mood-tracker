@@ -25,24 +25,24 @@ Dokumen ini untuk orang yang ingin menjalankan Rasa di komputernya, lalu men-dep
 - Aplikasi web yang bisa dipasang (PWA) dan tetap bisa dipakai tanpa internet setelah kunjungan pertama. Selama belum terpasang, panel kecil di atas bilah tab menawarkan pemasangan (di iPhone dan iPad berupa dua langkah lewat Safari); "Nanti saja" menundanya 14 hari.
 - Dua cara pakai: **tanpa akun** (data hanya di perangkat) atau **dengan akun** (masuk lewat kode 8 digit atau tautan yang dikirim ke email, lalu setuju menyimpan dan menyinkronkan check-in ke server).
 
-Pengingat dikirim dari server, jadi hanya jalan untuk akun yang sudah setuju menyinkronkan data (`src/i18n.ts`, kunci `pushNeedsAccount`).
+Pengingat tidak butuh akun (D26). Saat dinyalakan, perangkat mendaftarkan langganan push-nya beserta jam pengingat, zona waktu, dan opsi lewati ke `/api/push/subscribe`, dan memperbaruinya sendiri saat pengaturan atau check-in berubah (`startPushDeviceSync` di `src/lib/push.ts`). Server menyimpannya di tabel `push_devices` tanpa akun; perangkat membuktikan kepemilikannya dengan kunci `auth` dari langganan itu. Perangkat baru langsung menerima satu notifikasi "Pengingat aktif".
 
 ## Cara kerja
 
-Aplikasi berjalan di browser dan menyimpan check-in di IndexedDB lebih dulu. Bila kamu masuk dan setuju, perubahan dikirim ke Supabase (Postgres di Singapura) dan ditarik kembali di perangkat lain. Penulisan ke tabel `entries` hanya lewat fungsi database `sync_entries`, dan row level security membatasi setiap akun pada barisnya sendiri. Satu fungsi Vercel (`api/index.ts`, Hono) mengurus hal yang tidak boleh dilakukan browser: langganan push, hapus akun, dan pengingat. Pengingat dijadwalkan oleh `pg_cron` di Supabase, yang tiap menit memanggil `/api/cron/reminders` lewat `pg_net`.
+Aplikasi berjalan di browser dan menyimpan check-in di IndexedDB lebih dulu. Bila kamu masuk dan setuju, perubahan dikirim ke Supabase (Postgres di Singapura) dan ditarik kembali di perangkat lain. Penulisan ke tabel `entries` hanya lewat fungsi database `sync_entries`, dan row level security membatasi setiap akun pada barisnya sendiri. Satu fungsi Vercel (`api/index.ts`, Hono) mengurus hal yang tidak boleh dilakukan browser: perangkat push (tanpa akun), hapus akun, dan pengingat. Pengingat dijadwalkan oleh `pg_cron` di Supabase, yang tiap menit memanggil `/api/cron/reminders` lewat `pg_net`.
 
 ```
 Browser (PWA, React)
   IndexedDB  <-- sumber utama, bekerja offline
   Service worker: cache aplikasi, menerima push
       |                                   |
-      | supabase-js (RLS)                 | fetch /api/*  (Bearer token Supabase)
+      | supabase-js (RLS)                 | fetch /api/*
       v                                   v
 Supabase                              Vercel Function  api/index.ts
-  Auth (kode/tautan email)              /api/push/key|subscribe|unsubscribe|test
-  Postgres: entries, user_settings,     /api/account/delete
-    consents, push_subscriptions,       /api/cron/reminders  (hanya dengan CRON_SECRET)
-    reminder_log
+  Auth (kode/tautan email)              /api/push/key|subscribe|unsubscribe|test  (tanpa akun)
+  Postgres: entries, user_settings,     /api/account/delete  (Bearer token Supabase)
+    consents, push_devices,             /api/cron/reminders  (hanya dengan CRON_SECRET)
+    device_reminder_log
   pg_cron (tiap menit) --pg_net POST-->  --> web-push --> layanan push browser
 ```
 

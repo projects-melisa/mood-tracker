@@ -119,7 +119,9 @@ export const AUTH = "A".repeat(22);
 export async function addPushSub(userId: string, endpoint: string, extra: Record<string, unknown> = {}) {
   return admin.from("push_subscriptions").insert({ user_id: userId, endpoint, p256dh: P256DH, auth: AUTH, ...extra }).select("id").single();
 }
-export const fcm = () => `https://fcm.googleapis.com/fcm/send/${uuid()}`;
+/** Every test endpoint carries this marker, so cleanup can remove the push devices tests registered (they have no user). */
+export const IT_MARK = "rasa-it-";
+export const fcm = () => `https://fcm.googleapis.com/fcm/send/${IT_MARK}${uuid()}`;
 
 /** A user with consent, settings and one device, written with the secret key: for tests that need many candidates. */
 export async function seedReminderUser(settings: { tz: string; reminder_times: string[]; lang?: string }) {
@@ -164,6 +166,7 @@ const report = (failed: DeleteFailure[]) =>
 export async function cleanup() {
   // delete_account also removes the user's auth audit-log rows; the plain admin delete is the fallback.
   for (const [id, sessionId] of created) if (sessionId) await admin.rpc("delete_account", { p_user: id, p_session: sessionId });
+  await admin.from("push_devices").delete().like("endpoint", `%/${IT_MARK}%`);
   const failed = [
     ...(await deleteUsers((u) => created.has(u.id))),
     ...(await deleteUsers((u) => Date.now() - new Date(u.created_at).getTime() > 3_600_000)),
@@ -182,7 +185,8 @@ export async function sweepAllAndCount() {
   if (failed.length > 0) console.error(report(failed));
   const users = (await listAllUsers()).filter((u) => u.email?.endsWith(TEST_DOMAIN)).length;
   const counts: Record<string, number> = { "auth.users (*@rasa.test)": users, "users that failed to delete": failed.length };
-  for (const t of ["entries", "user_settings", "consents", "push_subscriptions", "reminder_log"]) {
+  await admin.from("push_devices").delete().like("endpoint", `%/${IT_MARK}%`);
+  for (const t of ["entries", "user_settings", "consents", "push_subscriptions", "reminder_log", "push_devices", "device_reminder_log"]) {
     const { count, error } = await admin.from(t).select("*", { count: "exact", head: true });
     if (error) throw error;
     counts[`public.${t}`] = count ?? -1;

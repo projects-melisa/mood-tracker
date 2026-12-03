@@ -1,6 +1,6 @@
 # Pemberitahuan privasi Rasa
 
-Berlaku sejak 2026-12-03. Versi 2026-12-02.
+Berlaku sejak 2026-12-03. Versi 2026-12-03.
 
 Rasa adalah pencatat suasana hati untuk refleksi diri. Apa yang kamu catat tentang mood bisa menggambarkan kesehatan mentalmu. Karena itu kami memperlakukannya sebagai **data kesehatan** dan hanya mengumpulkan seperlunya.
 
@@ -8,6 +8,7 @@ Rasa adalah pencatat suasana hati untuk refleksi diri. Apa yang kamu catat tenta
 
 - Kamu bisa memakai Rasa tanpa akun. Check-in-mu hanya tersimpan di perangkatmu.
 - Kalau kamu masuk dan setuju, kami menyimpan check-in di server agar tersinkron di semua perangkatmu.
+- Pengingat bisa dinyalakan tanpa akun. Untuk itu server kami menyimpan langganan push perangkatmu dan jam pengingatnya, tanpa mood atau catatan.
 - Tanpa iklan, tanpa analitik, tanpa pelacak. Kami tidak pernah menjual atau membagikan datamu untuk pemasaran.
 - Kamu bisa mengekspor semua data atau menghapus akun kapan saja, langsung di Pengaturan.
 - Rasa bukan alat medis dan tidak mendiagnosis atau mengobati apa pun.
@@ -28,7 +29,7 @@ NRZNGR, Indonesia, bertanggung jawab atas datamu (Pengendali Data Pribadi). Kont
 |---|---|---|
 | Alamat email dan catatan masuk (sesi, waktu masuk) | Memasukkanmu ke akun dan menjaga keamanannya | Menjalankan layanan yang kamu minta (UU PDP Pasal 20 ayat (2) huruf b; GDPR Pasal 6(1)(b)) |
 | Check-in: mood, energi, kata emosi, aktivitas/tag, catatan, dan waktunya. Tag buatanmu | Menyimpan dan menyinkronkan jurnalmu | **Persetujuan eksplisit darimu** (UU PDP Pasal 20 ayat (2) huruf a; GDPR Pasal 6(1)(a) dan 9(2)(a)) |
-| Pengaturan pengingat: jam, zona waktu, bahasa, "lewati kalau sudah check-in", dan tanggal check-in terakhir | Mengirim pengingat pada waktu yang tepat | Menjalankan layanan (UU PDP Pasal 20 ayat (2) huruf b) |
+| Pengaturan pengingat tiap perangkat: jam, zona waktu, "lewati kalau sudah check-in", dan, hanya selama opsi itu aktif, tanggal check-in terakhir (tanpa mood atau isinya) | Mengirim pengingat pada waktu yang tepat | Menjalankan layanan yang kamu minta saat menyalakan pengingat (UU PDP Pasal 20 ayat (2) huruf b) |
 | Langganan push untuk tiap perangkat yang pengingatnya kamu aktifkan (alamat web dan kunci dari browser) | Mengantar pengingat | Menjalankan layanan, plus izin notifikasi browsermu |
 | Catatan persetujuan (versi yang kamu setujui dan waktunya) | Membuktikan persetujuanmu, sesuai kewajiban hukum | Kewajiban hukum (UU PDP Pasal 24; GDPR Pasal 7(1)) |
 | Log teknis di penyedia hosting (alamat IP, path halaman atau API, jenis browser, waktu) | Keamanan dan memperbaiki galat | Kepentingan yang sah untuk menjaga keamanan layanan (UU PDP Pasal 20 ayat (2) huruf f; GDPR Pasal 6(1)(f)) |
@@ -39,7 +40,7 @@ Kami **tidak** mengumpulkan nama, kontak, lokasi, atau pengenal perangkatmu, dan
 
 Notifikasi pengingat selalu memakai teks umum seperti "Lagi merasa apa?". Notifikasi tidak pernah menampilkan mood atau catatanmu, karena bisa muncul di layar kunci. Pengingat diantar oleh layanan push browsermu (Google, Apple, Mozilla, atau Microsoft, tergantung browser). Layanan itu melihat alamat perangkat dan waktu pengiriman, tetapi isi pesannya terenkripsi.
 
-Pengingat hanya bisa jalan kalau sinkron aktif, karena jam pengingatmu disimpan bersama akunmu. Kalau kamu menarik persetujuan, pengaturan pengingat ikut terhapus dan pengingat berhenti sampai kamu setuju lagi.
+Pengingat tidak butuh akun. Saat kamu menyalakannya, perangkat ini mengirim langganan push dan pengaturan pengingatnya ke server kami. Data itu milik perangkat, tidak terhubung ke akun, nama, atau email. Menarik persetujuan sinkron atau keluar dari akun tidak mematikan pengingat; matikan lewat Pengaturan. Menghapus akun, atau keluar sambil menghapus data di perangkat, ikut mematikan pengingat di perangkat itu.
 
 ## Pihak yang memproses data untuk kami
 
@@ -56,7 +57,7 @@ Setiap penyedia hanya boleh memakai datamu untuk menjalankan Rasa atas nama kami
 - **Check-in dan tag:** sampai kamu menghapusnya, menarik persetujuan, atau menghapus akun. Saat kamu menghapus check-in, isinya langsung terhapus. Penanda penghapusan kecil (tanpa isi) yang dipakai untuk sinkron dihapus dalam 30 hari.
 - **Akun tidak aktif:** kalau akunmu tidak dipakai masuk atau sinkron selama 24 bulan, kami menghapusnya otomatis beserta semua datanya. Sekali masuk atau sinkron sudah cukup untuk mengulang hitungannya.
 - **Pendaftaran yang tidak selesai:** kalau kamu meminta kode tetapi tidak pernah masuk, alamat emailmu dihapus setelah 7 hari.
-- **Langganan push:** sampai kamu mematikan pengingat, keluar di perangkat itu, atau browser melaporkan langganannya kedaluwarsa.
+- **Langganan dan pengaturan pengingat:** sampai kamu mematikan pengingat, menghapus data di perangkat itu, browser melaporkan langganannya kedaluwarsa, pengiriman gagal 5 kali berturut-turut, atau 90 hari tanpa pengiriman berhasil dan tanpa aplikasi dibuka. Catatan pengiriman disimpan 7 hari.
 - **Log hosting:** Supabase paling lama 1 hari, Vercel paling lama 1 jam.
 - **Backup:** data yang sudah dihapus bisa tersisa di backup database paling lama 7 hari, lalu hilang.
 - **Catatan persetujuan:** disimpan selama akunmu ada, termasuk setelah kamu menarik persetujuan, agar kami bisa menunjukkan apa yang kamu setujui dan kapan. Ikut terhapus bersama akunmu.
@@ -74,7 +75,7 @@ Kapan saja kamu bisa:
 
 ## Usia
 
-Kamu harus berusia minimal 18 tahun untuk membuat akun dan memakai sinkron. Tanpa akun, check-in dan pengaturanmu tidak pernah sampai ke kami; yang tercatat hanya log teknis singkat di penyedia hosting (lihat di atas) saat aplikasi dimuat.
+Kamu harus berusia minimal 18 tahun untuk membuat akun dan memakai sinkron. Tanpa akun, check-in-mu tidak pernah sampai ke kami. Yang sampai hanya log teknis singkat di penyedia hosting (lihat di atas) saat aplikasi dimuat, dan, kalau kamu menyalakan pengingat, langganan push serta pengaturan pengingat perangkatmu.
 
 ## Keamanan
 

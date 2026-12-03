@@ -24,7 +24,7 @@ export type AuthState = {
 /** Same as private.min_consent_version() in SQL. Bump both together (PR-07). */
 export const CONSENT_VERSION = 1;
 /** Version of the privacy notice text shown to the user. */
-export const NOTICE_VERSION = "2026-12-02";
+export const NOTICE_VERSION = "2026-12-03";
 
 export type AuthErrorCode = "invalid_email" | "rate_limited" | "invalid_code" | "expired" | "offline" | "unconfigured" | "unknown";
 export class AuthFlowError extends Error {
@@ -471,7 +471,7 @@ export async function forgetServerData(): Promise<void> {
     const { error } = await client.rpc("forget_my_data");
     if (error) throw new AccountError(isNetwork(error) ? "offline" : "server");
     await detachFromAccount(); // the entries stay and are the device's own again; consent asks what to do with them (D21)
-    await disablePush().catch(() => undefined);
+    // Reminders belong to the device, not the account (D26), so they keep running.
     await refreshState(); // consent is now "none", so syncAllowed() stays false once the hold ends
   } finally {
     release();
@@ -499,7 +499,8 @@ export async function signOut(opts: { wipeDevice: boolean; discardPending: boole
   const client = getSupabase();
   if (navigator.onLine !== false && syncAllowed()) await syncNow().catch(() => undefined);
   if (opts.wipeDevice && !opts.discardPending && (await unsentCount()) > 0) throw new AccountError("pending_changes");
-  await disablePush().catch(() => undefined); // needs the session, so before it ends
+  // Reminders belong to the device (D26): signing out keeps them, unless the device is being cleared for someone else.
+  if (opts.wipeDevice) await disablePush().catch(() => undefined);
   if (client) {
     const { error } = await client.auth.signOut({ scope: "local" }).catch((e: unknown) => ({ error: e }));
     if (error) throw new AccountError("server"); // never wipe the device while the session is still alive
@@ -528,6 +529,7 @@ export async function deleteAccount(): Promise<void> {
   if (navigator.onLine === false) throw new AccountError("offline");
   const token = (await client.auth.getSession()).data.session?.access_token;
   if (!token) throw new AccountError("server");
+  // Deleting the account clears this device too (every rasa.* key and the database), so its reminders stop as well.
   await disablePush().catch(() => undefined);
   let res: Response;
   try {

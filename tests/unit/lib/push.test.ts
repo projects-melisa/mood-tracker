@@ -1,15 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { disablePush, enablePush, isIos, isStandalone, pushState, PushError, registerSW, testPush } from "../../../src/lib/push";
+import { disablePush, enablePush, isIos, isStandalone, pushState, PushError, registerSW, startPushDeviceSync, testPush } from "../../../src/lib/push";
 
 const h = vi.hoisted(() => ({
-  auth: { status: "signed-in", consent: "given" } as Record<string, string>,
-  session: { access_token: "jwt-1" } as { access_token: string } | null,
-  refreshSession: vi.fn(async () => ({ data: { session: { access_token: "jwt-2" } }, error: null })),
+  prefs: { reminderTimes: ["20:00"], skipIfLogged: true } as { reminderTimes: string[]; skipIfLogged: boolean },
+  entries: [] as { ts: number }[],
 }));
-vi.mock("../../../src/lib/auth", () => ({ getAuthState: () => h.auth }));
-vi.mock("../../../src/lib/supabase", () => ({
-  getSupabase: () => ({ auth: { getSession: async () => ({ data: { session: h.session } }), refreshSession: h.refreshSession } }),
-}));
+vi.mock("../../../src/lib/prefs", () => ({ getPrefs: () => h.prefs }));
+vi.mock("../../../src/lib/db", () => ({ listEntries: async () => h.entries }));
 
 const KEY = "BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSKzKYp-6IUTu1YVjMBOGrTSGcWLzCwlIg";
 type Sub = { endpoint: string; toJSON: () => unknown; unsubscribe: ReturnType<typeof vi.fn> };
@@ -42,11 +39,11 @@ function installBrowser() {
 beforeEach(() => {
   current = null;
   permission = "default";
-  Object.assign(h.auth, { status: "signed-in", consent: "given" });
-  h.session = { access_token: "jwt-1" };
-  h.refreshSession.mockClear();
+  h.prefs = { reminderTimes: ["20:00"], skipIfLogged: true };
+  h.entries = [];
+  localStorage.clear();
   installBrowser();
-  fetchMock = vi.fn(async (url: string) => (url === "/api/push/key" ? json(200, { publicKey: KEY }) : json(200, { id: "dev-1", ok: true })));
+  fetchMock = vi.fn(async (url: string) => (url === "/api/push/key" ? json(200, { publicKey: KEY }) : json(200, { id: "dev-1", created: true, ok: true })));
   vi.stubGlobal("fetch", fetchMock);
 });
 afterEach(() => {
@@ -56,6 +53,8 @@ afterEach(() => {
 });
 
 const calls = (path: string) => fetchMock.mock.calls.filter(([u]) => u === path);
+const bodyOf = (path: string, i = 0) => JSON.parse((calls(path)[i][1] as RequestInit).body as string);
+const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const uaIos = () => vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) Safari/604.1");
 
 describe("platform helpers", () => {
@@ -101,11 +100,9 @@ describe("pushState", () => {
     uaIos();
     expect(await pushState()).toBe("ios-needs-install");
   });
-  it("needs-account until the user is signed in", async () => {
-    h.auth.status = "signed-out";
-    expect(await pushState()).toBe("needs-account");
-    h.auth.status = "unconfigured";
-    expect(await pushState()).toBe("needs-account");
+  it("needs no account: a signed-out device can turn reminders on", async () => {
+    permission = "default";
+    expect(await pushState()).toBe("off");
   });
   it("denied, off, on", async () => {
     permission = "denied";
@@ -114,11 +111,13 @@ describe("pushState", () => {
     expect(await pushState()).toBe("off");
     current = mkSub();
     expect(await pushState()).toBe("on");
+    permission = "default"; // a subscription without permission (reset in the browser) shows nothing
+    expect(await pushState()).toBe("off");
   });
 });
 
 describe("enablePush", () => {
-  it("asks permission first, subscribes with the server key, and registers the subscription with the user's token", async () => {
+  it("asks permission first, subscribes with the server key, and registers this device without any account", async () => {
     await enablePush();
     expect(requestPermission).toHaveBeenCalledTimes(1);
     const opts = subscribe.mock.calls[0][0] as { userVisibleOnly: boolean; applicationServerKey: Uint8Array };
@@ -127,15 +126,23 @@ describe("enablePush", () => {
     expect(opts.applicationServerKey.length).toBe(65);
     const [, init] = calls("/api/push/subscribe")[0] as [string, RequestInit];
     expect(init.method).toBe("POST");
-    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer jwt-1");
-    expect(JSON.parse(init.body as string)).toEqual({ subscription: current!.toJSON() });
+    expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
     expect(await pushState()).toBe("on");
   });
 
-  it("sends no reminder times, zone or language: the server reads user_settings", async () => {
+  it("sends the subscription with this device's times, time zone and skip setting", async () => {
+    h.prefs = { reminderTimes: ["08:00", "20:30"], skipIfLogged: false };
     await enablePush();
-    const body = JSON.parse((calls("/api/push/subscribe")[0][1] as RequestInit).body as string);
-    expect(Object.keys(body)).toEqual(["subscription"]);
+    const sub = current!.toJSON() as { endpoint: string; keys: unknown };
+    expect(bodyOf("/api/push/subscribe")).toEqual({
+      subscription: { endpoint: sub.endpoint, keys: sub.keys }, tz: zone, times: ["08:00", "20:30"], skipIfLogged: false, lastCheckin: null,
+    });
+  });
+
+  it("sends the local date of the newest check-in only while 'skip if logged' is on", async () => {
+    h.entries = [{ ts: new Date(2026, 11, 1, 9).getTime() }, { ts: new Date(2026, 11, 3, 7, 30).getTime() }];
+    await enablePush();
+    expect(bodyOf("/api/push/subscribe").lastCheckin).toBe("2026-12-03");
   });
 
   it("reuses an existing browser subscription", async () => {
@@ -143,17 +150,7 @@ describe("enablePush", () => {
     permission = "granted";
     await enablePush();
     expect(subscribe).not.toHaveBeenCalled();
-    expect(JSON.parse((calls("/api/push/subscribe")[0][1] as RequestInit).body as string).subscription.endpoint).toBe("https://web.push.apple.com/x");
-  });
-
-  it("needs-account: signed out, or signed in without a session token; no subscription is made and nothing is sent", async () => {
-    h.auth.status = "signed-out";
-    await expect(enablePush()).rejects.toMatchObject({ code: "needs-account" });
-    h.auth.status = "signed-in";
-    h.session = null;
-    await expect(enablePush()).rejects.toMatchObject({ code: "needs-account" });
-    expect(fetchMock).not.toHaveBeenCalled();
-    expect(subscribe).not.toHaveBeenCalled();
+    expect(bodyOf("/api/push/subscribe").subscription.endpoint).toBe("https://web.push.apple.com/x");
   });
 
   it("denied: the user refuses the prompt, or already blocked it", async () => {
@@ -177,11 +174,11 @@ describe("enablePush", () => {
   });
 
   it.each([
-    [403, "consent_required", "consent_required"],
     [422, "endpoint_not_allowed", "endpoint_not_allowed"],
     [409, "subscription_limit", "subscription_limit"],
     [429, "rate_limited", "rate_limited"],
-    [401, "unauthorized", "needs-account"],
+    [403, "forbidden", "server"],
+    [502, "push_failed", "server"],
     [500, "internal", "server"],
     [400, "bad_request", "server"],
   ])("server answer %i %s maps to %s, and the new browser subscription is rolled back", async (status, code, expected) => {
@@ -199,17 +196,19 @@ describe("enablePush", () => {
     expect(current.unsubscribe).not.toHaveBeenCalled();
   });
 
-  it("refreshes the session once after a 401 and repeats the call with the new token", async () => {
-    let first = true;
+  it("replaces an old subscription the push service refuses (another server key), once", async () => {
+    const old = (current = mkSub("https://fcm.googleapis.com/fcm/send/old"));
+    permission = "granted";
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
       if (url === "/api/push/key") return json(200, { publicKey: KEY });
-      if (first) { first = false; return json(401, { error: { code: "unauthorized" } }); }
-      expect((init!.headers as Record<string, string>).Authorization).toBe("Bearer jwt-2");
-      return json(200, { id: "dev-1" });
+      const endpoint = JSON.parse(init!.body as string).subscription.endpoint as string;
+      return endpoint.endsWith("/old") ? json(502, { error: { code: "push_failed" } }) : json(200, { id: "dev-2", created: true });
     });
     await enablePush();
-    expect(h.refreshSession).toHaveBeenCalledTimes(1);
+    expect(old.unsubscribe).toHaveBeenCalledTimes(1);
+    expect(subscribe).toHaveBeenCalledTimes(1);
     expect(calls("/api/push/subscribe")).toHaveLength(2);
+    expect(await pushState()).toBe("on");
   });
 
   it("a missing server key is a server error", async () => {
@@ -258,7 +257,7 @@ describe("disablePush", () => {
     current = mkSub();
     const sub = current;
     await disablePush();
-    expect(JSON.parse((calls("/api/push/unsubscribe")[0][1] as RequestInit).body as string)).toEqual({ endpoint: sub.endpoint });
+    expect(bodyOf("/api/push/unsubscribe")).toEqual({ endpoint: sub.endpoint, auth: "a".repeat(22) });
     expect(sub.unsubscribe).toHaveBeenCalledTimes(1);
   });
   it("still drops the browser subscription when the server cannot be reached", async () => {
@@ -278,7 +277,7 @@ describe("testPush", () => {
   it("asks the server to send a test to this device", async () => {
     current = mkSub();
     await testPush();
-    expect(JSON.parse((calls("/api/push/test")[0][1] as RequestInit).body as string)).toEqual({ endpoint: current.endpoint });
+    expect(bodyOf("/api/push/test")).toEqual({ endpoint: current.endpoint, auth: "a".repeat(22) });
   });
   it("rate_limited, offline and server errors", async () => {
     current = mkSub();
@@ -291,5 +290,72 @@ describe("testPush", () => {
   });
   it("without a subscription it fails instead of silently succeeding", async () => {
     await expect(testPush()).rejects.toMatchObject({ code: "server" });
+  });
+});
+
+describe("startPushDeviceSync", () => {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }); });
+  afterEach(() => { vi.useRealTimers(); });
+  const settle = () => vi.advanceTimersByTimeAsync(2000);
+
+  it("sends the device's settings once when the app opens, and again only when they change", async () => {
+    current = mkSub();
+    permission = "granted";
+    const stop = startPushDeviceSync();
+    await settle();
+    expect(calls("/api/push/subscribe")).toHaveLength(1);
+
+    dispatchEvent(new Event("rasa:prefs-changed")); // nothing changed
+    await settle();
+    expect(calls("/api/push/subscribe")).toHaveLength(1);
+
+    h.prefs = { reminderTimes: ["07:15"], skipIfLogged: true };
+    dispatchEvent(new Event("rasa:prefs-changed"));
+    await settle();
+    expect(calls("/api/push/subscribe")).toHaveLength(2);
+    expect(bodyOf("/api/push/subscribe", 1).times).toEqual(["07:15"]);
+
+    h.entries = [{ ts: Date.now() }];
+    dispatchEvent(new Event("rasa:entries-changed"));
+    await settle();
+    expect(calls("/api/push/subscribe")).toHaveLength(3);
+    expect(bodyOf("/api/push/subscribe", 2).lastCheckin).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    stop();
+  });
+
+  it("always confirms once when the app opens, even when nothing changed since the last visit", async () => {
+    current = mkSub();
+    permission = "granted";
+    const first = startPushDeviceSync();
+    await settle();
+    first();
+    const again = startPushDeviceSync(); // the app opened again later
+    await settle();
+    expect(calls("/api/push/subscribe")).toHaveLength(2);
+    again();
+  });
+
+  it("sends nothing without a subscription or without permission", async () => {
+    permission = "granted";
+    const stop = startPushDeviceSync();
+    await settle();
+    current = mkSub();
+    permission = "default";
+    dispatchEvent(new Event("rasa:prefs-changed"));
+    await settle();
+    expect(fetchMock).not.toHaveBeenCalled();
+    stop();
+  });
+
+  it("tries again after a failure on the next change", async () => {
+    current = mkSub();
+    permission = "granted";
+    fetchMock.mockRejectedValueOnce(new TypeError("offline"));
+    const stop = startPushDeviceSync();
+    await settle();
+    dispatchEvent(new Event("online"));
+    await settle();
+    expect(calls("/api/push/subscribe")).toHaveLength(2);
+    stop();
   });
 });

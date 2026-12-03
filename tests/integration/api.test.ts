@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp, type ApiDeps } from "../../api/index.ts";
 import type { ApiError, CronSummary, SubscribeResponse } from "../../shared/api-contract.ts";
-import { addPushSub, admin, assertOnlyTestUsers, cleanup, entry, fcm, footprint, giveConsent, newUser, url, type TestUser } from "./setup.ts";
+import { admin, assertOnlyTestUsers, cleanup, entry, fcm, footprint, giveConsent, newUser, url, type TestUser } from "./setup.ts";
 
-// The real Hono app against the real project: JWT verification (getClaims), the push_subscriptions constraints and
-// trigger, claim_due_reminders, and delete_account. Only the push service call is replaced.
+// The real Hono app against the real project: JWT verification (getClaims) and delete_account for accounts; for push
+// (no account, D26) register_push_device, claim_push_device_test and claim_due_device_reminders. Only the push service
+// call is replaced.
 const ENV = { VAPID_PUBLIC_KEY: "BPublic", VAPID_PRIVATE_KEY: "private", VAPID_SUBJECT: "mailto:privacy@example.invalid", CRON_SECRET: "integration-cron-secret-0123456789" };
 const P256DH = "A".repeat(87);
 const AUTH = "A".repeat(22);
@@ -38,117 +39,68 @@ describe.skipIf(!process.env.RASA_IT)("API against the real project", () => {
   });
   afterAll(cleanup);
 
-  it("getClaims accepts a real user token and rejects a forged one", async () => {
-    await giveConsent(u);
-    expect((await call("POST", "/api/push/unsubscribe", u.accessToken, { endpoint: fcm() })).status).toBe(200);
-    expect((await call("POST", "/api/push/unsubscribe", u.accessToken.slice(0, -4) + "AAAA", { endpoint: fcm() })).status).toBe(401);
-    expect((await call("POST", "/api/push/unsubscribe", undefined, { endpoint: fcm() })).status).toBe(401);
+  const device = (endpoint: string, extra: Record<string, unknown> = {}) =>
+    ({ subscription: { endpoint, keys: { p256dh: P256DH, auth: AUTH } }, tz: "Asia/Jakarta", times: ["08:00"], skipIfLogged: true, lastCheckin: null, ...extra });
+
+  it("getClaims accepts a real user token and rejects a forged or missing one", async () => {
+    expect((await call("POST", "/api/account/delete", u.accessToken, { confirm: "yes" })).status).toBe(400);
+    expect((await call("POST", "/api/account/delete", u.accessToken.slice(0, -4) + "AAAA", { confirm: "yes" })).status).toBe(401);
+    expect((await call("POST", "/api/account/delete", undefined, { confirm: "yes" })).status).toBe(401);
   });
 
-  it("subscribe stores the device for the token's user and unsubscribe removes it", async () => {
+  it("subscribe registers a device without any account, sends the welcome, and unsubscribe needs its auth secret", async () => {
     const endpoint = fcm();
-    const res = await call("POST", "/api/push/subscribe", u.accessToken, { subscription: { endpoint, keys: { p256dh: P256DH, auth: AUTH } } });
-    expect(res.status).toBe(200);
-    const { id } = (await res.json()) as SubscribeResponse;
-    const { data } = await admin.from("push_subscriptions").select("user_id, endpoint").eq("id", id).single();
-    expect(data).toEqual({ user_id: u.id, endpoint });
-    expect((await call("POST", "/api/push/unsubscribe", u.accessToken, { endpoint })).status).toBe(200);
-    expect((await admin.from("push_subscriptions").select("id").eq("id", id)).data).toEqual([]);
-  });
-
-  it("subscribe refuses a user without consent, and the 11th device", async () => {
-    const stranger = await newUser();
-    const body = { subscription: { endpoint: fcm(), keys: { p256dh: P256DH, auth: AUTH } } };
-    const denied = await call("POST", "/api/push/subscribe", stranger.accessToken, body);
-    expect(denied.status).toBe(403);
-    expect(((await denied.json()) as ApiError).error.code).toBe("consent_required");
-
-    for (let i = 0; i < 10; i++) await addPushSub(u.id, fcm());
-    const over = await call("POST", "/api/push/subscribe", u.accessToken, { subscription: { endpoint: fcm(), keys: { p256dh: P256DH, auth: AUTH } } });
-    expect(over.status).toBe(409);
-    await admin.from("push_subscriptions").delete().eq("user_id", u.id);
-  });
-
-  it("test push: sends to the caller's device, then rate-limits", async () => {
-    const endpoint = fcm();
-    await addPushSub(u.id, endpoint);
     sent.length = 0;
-    expect((await call("POST", "/api/push/test", u.accessToken, { endpoint })).status).toBe(200);
+    const res = await call("POST", "/api/push/subscribe", undefined, device(endpoint, { times: ["21:00", "07:00"] }));
+    expect(res.status).toBe(200);
+    const { id, created } = (await res.json()) as SubscribeResponse;
+    expect(created).toBe(true);
     expect(sent).toEqual([endpoint]);
-    expect((await call("POST", "/api/push/test", u.accessToken, { endpoint })).status).toBe(429);
-    const other = await newUser();
-    await giveConsent(other);
-    expect((await call("POST", "/api/push/test", other.accessToken, { endpoint })).status).toBe(404);
+    const { data } = await admin.from("push_devices").select("endpoint, tz, reminder_times, skip_if_logged").eq("id", id).single();
+    expect(data).toEqual({ endpoint, tz: "Asia/Jakarta", reminder_times: ["07:00", "21:00"], skip_if_logged: true });
+
+    expect((await call("POST", "/api/push/unsubscribe", undefined, { endpoint, auth: "B".repeat(22) })).status).toBe(200);
+    expect((await admin.from("push_devices").select("id").eq("id", id)).data).toHaveLength(1);
+    expect((await call("POST", "/api/push/unsubscribe", undefined, { endpoint, auth: AUTH })).status).toBe(200);
+    expect((await admin.from("push_devices").select("id").eq("id", id)).data).toEqual([]);
   });
 
-  it("test push: unsubscribing and registering again does not reset the 60 s limit (Codex #3)", async () => {
-    const w = await newUser();
-    await giveConsent(w);
+  it("subscribe: other keys cannot change a device (403), and an unknown time zone is a bad request", async () => {
     const endpoint = fcm();
-    const body = { subscription: { endpoint, keys: { p256dh: P256DH, auth: AUTH } } };
-    expect((await call("POST", "/api/push/subscribe", w.accessToken, body)).status).toBe(200);
-    expect((await call("POST", "/api/push/test", w.accessToken, { endpoint })).status).toBe(200);
-    expect((await call("POST", "/api/push/unsubscribe", w.accessToken, { endpoint })).status).toBe(200);
-    expect((await call("POST", "/api/push/subscribe", w.accessToken, body)).status).toBe(200);
-    expect((await call("POST", "/api/push/test", w.accessToken, { endpoint })).status).toBe(429);
+    expect((await call("POST", "/api/push/subscribe", undefined, device(endpoint))).status).toBe(200);
+    const taken = await call("POST", "/api/push/subscribe", undefined, { ...device(endpoint), subscription: { endpoint, keys: { p256dh: "B".repeat(87), auth: "B".repeat(22) } } });
+    expect(taken.status).toBe(403);
+    expect(((await taken.json()) as ApiError).error.code).toBe("forbidden");
+    expect((await call("POST", "/api/push/subscribe", undefined, device(fcm(), { tz: "Mars/Olympus" }))).status).toBe(400);
   });
 
-  it("test push: written in the language of the user's settings, and refused without consent", async () => {
-    const w = await newUser();
-    await giveConsent(w, { lang: "id" });
+  it("subscribe: a refused welcome (410) keeps nothing", async () => {
     const endpoint = fcm();
-    await call("POST", "/api/push/subscribe", w.accessToken, { subscription: { endpoint, keys: { p256dh: P256DH, auth: AUTH } } });
+    failWith = (e) => (e === endpoint ? Object.assign(new Error("gone"), { statusCode: 410 }) : null);
+    const res = await call("POST", "/api/push/subscribe", undefined, device(endpoint));
+    failWith = null;
+    expect(res.status).toBe(502);
+    expect((await admin.from("push_devices").select("id").eq("endpoint", endpoint)).data).toEqual([]);
+  });
+
+  it("test push: sends to the device that holds the auth secret, then rate-limits", async () => {
+    const endpoint = fcm();
+    await call("POST", "/api/push/subscribe", undefined, device(endpoint));
+    sent.length = 0;
     payloads.length = 0;
-    expect((await call("POST", "/api/push/test", w.accessToken, { endpoint })).status).toBe(200);
+    expect((await call("POST", "/api/push/test", undefined, { endpoint, auth: AUTH })).status).toBe(200);
+    expect(sent).toEqual([endpoint]);
     expect(JSON.parse(payloads[0]).title).toBe("Lagi merasa apa?");
-    const stranger = await newUser();
-    expect((await call("POST", "/api/push/test", stranger.accessToken, { endpoint })).status).toBe(403);
-  });
-
-  it("subscribe: an endpoint held by another user moves only with identical keys, else 422 endpoint_not_allowed (appsec F5)", async () => {
-    const owner = await newUser();
-    const taker = await newUser();
-    await giveConsent(owner);
-    await giveConsent(taker);
-    const endpoint = fcm();
-    expect((await call("POST", "/api/push/subscribe", owner.accessToken, { subscription: { endpoint, keys: { p256dh: P256DH, auth: AUTH } } })).status).toBe(200);
-    const refused = await call("POST", "/api/push/subscribe", taker.accessToken, { subscription: { endpoint, keys: { p256dh: "B".repeat(87), auth: "B".repeat(22) } } });
-    expect(refused.status).toBe(422);
-    expect(((await refused.json()) as ApiError).error.code).toBe("endpoint_not_allowed");
-    expect((await admin.from("push_subscriptions").select("user_id").eq("endpoint", endpoint).single()).data?.user_id).toBe(owner.id);
-    expect((await call("POST", "/api/push/subscribe", taker.accessToken, { subscription: { endpoint, keys: { p256dh: P256DH, auth: AUTH } } })).status).toBe(200);
-    expect((await admin.from("push_subscriptions").select("user_id").eq("endpoint", endpoint).single()).data?.user_id).toBe(taker.id);
-  });
-
-  it("subscribe racing forget_my_data never leaves a device behind (Codex #1)", async () => {
-    const w = await newUser();
-    for (let i = 0; i < 6; i++) {
-      await giveConsent(w);
-      const [sub] = await Promise.all([
-        call("POST", "/api/push/subscribe", w.accessToken, { subscription: { endpoint: fcm(), keys: { p256dh: P256DH, auth: AUTH } } }),
-        w.client.rpc("forget_my_data"),
-      ]);
-      expect([200, 403]).toContain(sub.status);
-      expect((await footprint(w.id)).push_subscriptions).toBe(0);
-    }
-  }, 120_000);
-
-  it("a token with an unsupported algorithm or garbage in place of a JWT is a plain 401", async () => {
-    const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
-    for (const token of [`${b64({ alg: "none", kid: "x" })}.${b64({ sub: u.id })}.`, "garbage", "a.b.c", `${b64({ alg: "ES256", kid: "no-such-key" })}.${b64({ sub: u.id })}.AAAA`]) {
-      const res = await call("POST", "/api/push/unsubscribe", token, { endpoint: fcm() });
-      expect(res.status, token.slice(0, 20)).toBe(401);
-    }
+    expect((await call("POST", "/api/push/test", undefined, { endpoint, auth: AUTH })).status).toBe(429);
+    expect((await call("POST", "/api/push/test", undefined, { endpoint, auth: "B".repeat(22) })).status).toBe(404);
   });
 
   const cron = () => app.request("/api/cron/reminders", { method: "POST", headers: { Authorization: `Bearer ${ENV.CRON_SECRET}` } });
 
   it("cron: claims a real due reminder, sends it once, and a second run sends nothing", async () => {
-    const w = await newUser();
     const hhmm = new Date().toISOString().slice(11, 16);
-    await giveConsent(w, { tz: "UTC", reminder_times: [hhmm], lang: "id" });
     const endpoint = fcm();
-    await addPushSub(w.id, endpoint);
+    await call("POST", "/api/push/subscribe", undefined, device(endpoint, { tz: "UTC", times: [hhmm], skipIfLogged: false }));
     sent.length = 0;
     const first = await cron();
     expect(first.status).toBe(200);
@@ -158,17 +110,26 @@ describe.skipIf(!process.env.RASA_IT)("API against the real project", () => {
     expect(sent.filter((e) => e === endpoint)).toHaveLength(1);
   });
 
-  it("cron: a 410 from the push service removes the device", async () => {
-    const w = await newUser();
-    const hhmm = new Date().toISOString().slice(11, 16);
-    await giveConsent(w, { tz: "UTC", reminder_times: [hhmm] });
+  it("cron: skips a slot from 12:00 when the device reported a check-in that day", async () => {
+    const now = new Date();
+    const hhmm = now.toISOString().slice(11, 16);
+    if (hhmm < "12:00") return; // the skip rule only covers slots from 12:00 (UTC here)
     const endpoint = fcm();
-    await addPushSub(w.id, endpoint);
+    await call("POST", "/api/push/subscribe", undefined, device(endpoint, { tz: "UTC", times: [hhmm], skipIfLogged: true, lastCheckin: now.toISOString().slice(0, 10) }));
+    sent.length = 0;
+    await cron();
+    expect(sent.filter((e) => e === endpoint)).toHaveLength(0);
+  });
+
+  it("cron: a 410 from the push service removes the device", async () => {
+    const hhmm = new Date().toISOString().slice(11, 16);
+    const endpoint = fcm();
+    await call("POST", "/api/push/subscribe", undefined, device(endpoint, { tz: "UTC", times: [hhmm], skipIfLogged: false }));
     failWith = (e) => (e === endpoint ? Object.assign(new Error("gone"), { statusCode: 410 }) : null);
     const res = await cron();
     failWith = null;
     expect(((await res.json()) as CronSummary).removed).toBeGreaterThanOrEqual(1);
-    expect((await admin.from("push_subscriptions").select("id").eq("endpoint", endpoint)).data).toEqual([]);
+    expect((await admin.from("push_devices").select("id").eq("endpoint", endpoint)).data).toEqual([]);
   });
 
   it("cron: refuses a wrong secret", async () => {
@@ -180,7 +141,6 @@ describe.skipIf(!process.env.RASA_IT)("API against the real project", () => {
     const w = await newUser();
     await giveConsent(w);
     await w.client.rpc("sync_entries", { p_rows: [entry()] });
-    await addPushSub(w.id, fcm());
     expect((await call("POST", "/api/account/delete", w.accessToken, { confirm: "yes" })).status).toBe(400);
     expect((await footprint(w.id)).auth_users).toBe(1);
 

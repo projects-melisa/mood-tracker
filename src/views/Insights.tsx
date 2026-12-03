@@ -7,6 +7,8 @@ import { emotionCounts, stats, tagImpact, trend, weekdays } from "../stats";
 import { useStore } from "../store";
 
 const fmt = (n: number) => (Number.isNaN(n) ? "–" : n.toFixed(1));
+/** An average as the mood word it rounds to ("Kurang baik"), which reads faster than "2.0" on a 1-5 scale. */
+const moodWord = (n: number, t: Strings) => (Number.isNaN(n) ? "–" : capitalize(t[moodOf(n).key as keyof Strings] as string));
 
 function TrendChart({ points, t }: { points: { date: Date; avg: number | null }[]; t: Strings }) {
   // The axis words sit beside the drawing in HTML, so they keep the body text size however wide the chart is drawn.
@@ -44,7 +46,12 @@ function TrendChart({ points, t }: { points: { date: Date; avg: number | null }[
         <table>
           <thead><tr><th scope="col">{t.colDate}</th><th scope="col">{t.colMood}</th></tr></thead>
           <tbody>
-            {withData.map((p) => <tr key={p.date.getTime()}><td>{p.date.toLocaleDateString(LOCALE)}</td><td>{p.avg.toFixed(1)}</td></tr>)}
+            {withData.map((p) => (
+              <tr key={p.date.getTime()}>
+                <td>{p.date.toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "short" })}</td>
+                <td>{moodWord(p.avg, t)} <span className="num">{p.avg.toFixed(1)}</span></td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </details>
@@ -84,8 +91,8 @@ export default function Insights() {
       {header}
 
       <dl className="card stat-strip">
-        <div><dt>{t.avg7}</dt><dd>{fmt(s.avg7)}</dd></div>
-        <div><dt>{t.avg30}</dt><dd>{fmt(s.avg30)}</dd></div>
+        <div><dt>{t.avg7}</dt><dd className="stat-word">{moodWord(s.avg7, t)}</dd></div>
+        <div><dt>{t.avg30}</dt><dd className="stat-word">{moodWord(s.avg30, t)}</dd></div>
         <div><dt>{capitalize(t.streak)}</dt><dd>{s.streak}</dd></div>
       </dl>
 

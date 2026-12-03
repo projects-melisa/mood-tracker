@@ -66,7 +66,7 @@ supabase link --project-ref <project-ref>
 
 ### 2.2 Terapkan migrasi
 
-Migrasi ada di `supabase/migrations/` dan dijalankan berurutan menurut nama berkas: `20261203000100` sampai `20261203000506`.
+Migrasi ada di `supabase/migrations/` dan dijalankan berurutan menurut nama berkas: `20261203000100` sampai `20261203000600`.
 
 | Berkas | Isi |
 |---|---|
@@ -79,6 +79,7 @@ Migrasi ada di `supabase/migrations/` dan dijalankan berurutan menurut nama berk
 | `0504` | Batas global (tripwire) 300 MiB |
 | `0505` | Mengembalikan batas global ke bawaan selalu diizinkan |
 | `0506` | `account_footprint` menghitung baris log audit lewat email juga (alat bukti hapus akun) |
+| `0600` | Pengingat tanpa akun (D26): tabel `push_devices` dan `device_reminder_log`, fungsi `register_push_device`, `claim_push_device_test`, `claim_due_device_reminders`, job `rasa-purge-devices` |
 
 ```sh
 supabase migration list     # kolom Local dan Remote
@@ -88,7 +89,7 @@ supabase db push
 
 - [ ] `supabase db push --dry-run` kamu baca dan daftarnya sesuai harapan.
 - [ ] `supabase db push` selesai tanpa galat. Pesan `does not exist, skipping` untuk `drop ... if exists` normal (migrasinya idempoten).
-- [ ] `supabase migration list` menunjukkan setiap versi `20261203000100` sampai `20261203000506` ada di **Local dan Remote**.
+- [ ] `supabase migration list` menunjukkan setiap versi `20261203000100` sampai `20261203000600` ada di **Local dan Remote**.
 
 Bila `db push` gagal pada ekstensi, aktifkan `pg_cron`, `pg_net`, dan `supabase_vault` di dashboard (Database, Extensions) lalu ulangi. Periksa di dashboard: lokasi menu bisa berubah.
 
@@ -297,11 +298,15 @@ select name from vault.decrypted_secrets where name in ('rasa_app_url', 'rasa_cr
 select jobname, schedule, active from cron.job where jobname like 'rasa-%';
 ```
 
-**Harus tampak:** dua baris nama, dan dua job (`rasa-reminders` dengan `* * * * *`, `rasa-purge` dengan `17 3 * * *`), keduanya `active`.
+**Harus tampak:** dua baris nama, dan tiga job (`rasa-reminders` dengan `* * * * *`, `rasa-purge` dengan `17 3 * * *`, `rasa-purge-devices` dengan `29 3 * * *` dari migrasi `0600`), semuanya `active`.
 
 - [ ] Dua rahasia Vault ada.
-- [ ] Dua job cron aktif.
+- [ ] Tiga job cron aktif.
 - [ ] Setelah satu atau dua menit, `select * from net._http_response order by created desc limit 5;` menunjukkan permintaan dengan `status_code` 200, dan `select * from cron.job_run_details order by start_time desc limit 5;` menunjukkan eksekusi `succeeded`. Nama dan kolom tabel respons bergantung pada versi `pg_net`; lihat [dokumentasi pg_net](https://supabase.com/docs/guides/database/extensions/pg_net). Status 401 berarti rahasia di Vault tidak sama dengan `CRON_SECRET` di Vercel. Status 500 berarti `CRON_SECRET` di Vercel kurang dari 32 karakter atau variabel Supabase belum terisi. Status 401 atau 403 dengan halaman HTML berarti Deployment Protection aktif (langkah 3.5).
+
+**Ganti domain = ganti `rasa_app_url`.** Rahasia ini menyimpan alamat produksi apa adanya. Kalau domain Vercel berubah (misalnya alias baru), alamat lama menjawab 404, `net._http_response` penuh status 404, dan **tidak ada pengingat yang terkirim** tanpa galat apa pun. Perbarui dengan `vault.update_secret` ke domain baru, lalu periksa lagi status 200 di atas. Ini terjadi sekali pada 2026-12-03.
+
+Pengingat tidak butuh akun (D26). Perangkat yang menyalakan pengingat tersimpan di `push_devices` dengan jam, zona waktu, dan opsi lewatinya sendiri, dan cron mengklaimnya lewat `claim_due_device_reminders`. Tabel `push_subscriptions` dan fungsi `claim_due_reminders` dari model lama tidak dipakai lagi.
 
 Pengingat dikirim untuk jam yang jatuh dalam 10 menit terakhir, sekali per slot. Satu putaran mengklaim maksimal 200 pengingat dan sisanya diambil putaran berikutnya. Kalau layanan push lambat, sisa pengiriman dalam putaran itu dibuang, bukan dikirim dobel (paling banyak sekali).
 
@@ -508,7 +513,7 @@ Tiga konsekuensi yang perlu kamu tahu:
 
 ## 9. Rollback
 
-`supabase/rollback/down.sql` membongkar semua objek Rasa: job cron, fungsi, tabel, dan skema `private`. Ia mengembalikan hak default ke bawaan Supabase dan menghapus catatan versi `20261203000100` sampai `20261203000506` dari `supabase_migrations.schema_migrations`.
+`supabase/rollback/down.sql` membongkar semua objek Rasa: job cron, fungsi, tabel, dan skema `private`. Ia mengembalikan hak default ke bawaan Supabase dan menghapus catatan versi `20261203000100` sampai `20261203000600` dari `supabase_migrations.schema_migrations`.
 
 **Peringatan:**
 

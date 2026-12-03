@@ -34,16 +34,18 @@ describe.each(["en", "id"] as const)("privacy notice (%s) matches the behaviour"
     expect(text.match(/\[[A-Z][A-Z_]*\]/g)).toBeNull();
   });
 
-  it("says reminders need sync and stop when consent is withdrawn (P-3)", () => {
+  it("says reminders need no account, belong to the device, and how they stop (D26)", () => {
     const section = text.split(/^## /m).find((s) => /^(Reminders|Pengingat)\n/.test(s))!;
-    expect(section).toMatch(lang === "en" ? /Reminders need sync to be on/ : /Pengingat hanya bisa jalan kalau sinkron aktif/);
-    expect(section).toMatch(lang === "en" ? /reminders stop until you agree again/ : /pengingat berhenti sampai kamu setuju lagi/);
+    expect(section).toMatch(lang === "en" ? /Reminders do not need an account/ : /Pengingat tidak butuh akun/);
+    expect(section).toMatch(lang === "en" ? /not linked to an account, name or email/ : /tidak terhubung ke akun, nama, atau email/);
+    expect(section).toMatch(lang === "en" ? /turn them off in Settings/ : /matikan lewat Pengaturan/);
   });
 
   it("does not claim nothing at all reaches us without an account (P-5)", () => {
     const section = text.split(/^## /m).find((s) => /^(Age|Usia)\n/.test(s))!;
     expect(section).not.toMatch(/nothing about you reaches us|tidak ada data tentangmu yang sampai/);
-    expect(section).toMatch(lang === "en" ? /none of your check-ins or settings reach us/ : /check-in dan pengaturanmu tidak pernah sampai ke kami/);
+    expect(section).toMatch(lang === "en" ? /none of your check-ins reach us/ : /check-in-mu tidak pernah sampai ke kami/);
+    expect(section).toMatch(lang === "en" ? /push subscription and reminder settings/ : /langganan push serta pengaturan pengingat/);
     expect(section).toMatch(lang === "en" ? /short-lived technical logs/ : /log teknis singkat/);
   });
 

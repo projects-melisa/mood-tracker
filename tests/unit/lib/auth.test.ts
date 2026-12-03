@@ -61,7 +61,7 @@ afterEach(() => {
 describe("constants", () => {
   it("CONSENT_VERSION matches private.min_consent_version() and the notice version is the one from t02", () => {
     expect(auth.CONSENT_VERSION).toBe(1);
-    expect(auth.NOTICE_VERSION).toBe("2026-12-02");
+    expect(auth.NOTICE_VERSION).toBe("2026-12-03");
   });
 });
 
@@ -495,7 +495,7 @@ describe("giveConsent", () => {
     await auth.giveConsent({ locale: "id", ageConfirmed: true });
     const call = sb.calls.rpc.find((c) => c.fn === "give_consent")!;
     expect(call.args).toMatchObject({
-      p_consent_version: 1, p_notice_version: "2026-12-02", p_locale: "id", p_age_confirmed: true,
+      p_consent_version: 1, p_notice_version: "2026-12-03", p_locale: "id", p_age_confirmed: true,
       p_settings: { lang: "id", reminder_times: ["07:00"], skip_if_logged: false, client_updated_at: new Date(T).toISOString() },
     });
     expect((call.args as { p_settings: { tz: string } }).p_settings.tz).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
@@ -590,14 +590,14 @@ describe("forgetServerData stops sync first (appsec F11.8)", () => {
 });
 
 describe("forgetServerData (§6.3, PR-05)", () => {
-  it("withdraws consent on the server, stops push, and keeps the data on this device", async () => {
+  it("withdraws consent on the server, keeps this device's reminders (D26) and its data", async () => {
     server.state.consents.push(consentRow(1));
     await db.setMeta("ownerId", ME.id);
     const e = await db.putLocal(input());
     await signedIn();
     await auth.forgetServerData();
     expect(sb.calls.rpc.map((c) => c.fn)).toContain("forget_my_data");
-    expect(h.disablePush).toHaveBeenCalledTimes(1);
+    expect(h.disablePush).not.toHaveBeenCalled();
     expect(auth.getAuthState().consent).toBe("none");
     expect(auth.syncAllowed()).toBe(false);
     expect((await db.listEntries()).map((x) => x.id)).toEqual([e.id]);
@@ -630,7 +630,7 @@ describe("signOut (§2.7, PR-24)", () => {
     await auth.signOut({ wipeDevice: false, discardPending: false });
     expect(server.live().map((r) => r.id)).toEqual([e.id]);
     expect(sb.client.auth.signOut).toHaveBeenCalledWith({ scope: "local" });
-    expect(h.disablePush).toHaveBeenCalledTimes(1);
+    expect(h.disablePush).not.toHaveBeenCalled(); // reminders belong to the device (D26)
     expect((await db.listEntries()).map((x) => x.id)).toEqual([e.id]);
     expect(await db.getMeta("ownerId")).toBe(ME.id);
     expect(auth.getAuthState().status).toBe("signed-out");
@@ -648,6 +648,7 @@ describe("signOut (§2.7, PR-24)", () => {
     expect(prefs.tags.some((t: { id: string }) => t.id === "x")).toBe(false);
     expect(localStorage.getItem("rasa.prefs.updatedAt")).toBeNull();
     expect(localStorage.getItem("rasa.consent")).toBeNull();
+    expect(h.disablePush).toHaveBeenCalledTimes(1); // a cleared device stops its reminders too
   });
 
   it("with wipeDevice and unsent changes throws pending_changes and changes nothing", async () => {

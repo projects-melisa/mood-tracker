@@ -143,15 +143,14 @@ describe("Settings: export and import", () => {
 });
 
 describe("Settings: reminders", () => {
-  it("without an account, explains why reminders are unavailable instead of offering a button", async () => {
-    fn.pushState.mockResolvedValue("needs-account");
+  it("offers reminders without an account (D26)", async () => {
+    fn.pushState.mockResolvedValue("off");
     renderWithStore(<Settings />);
-    expect(await screen.findByText(t.pushNeedsAccount)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: t.enable })).not.toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: t.enable })).toBeInTheDocument();
+    expect(screen.getByText(t.remindersHint)).toBeInTheDocument();
   });
 
-  it("turns reminders on with a click and no arguments (times and language come from settings)", async () => {
-    fake.signIn();
+  it("turns reminders on with a click and no arguments (times come from this device's prefs)", async () => {
     fn.pushState.mockResolvedValue("off");
     renderWithStore(<Settings />);
     await userEvent.click(await screen.findByRole("button", { name: t.enable }));
@@ -160,9 +159,8 @@ describe("Settings: reminders", () => {
     expect(screen.getByRole("button", { name: t.disable })).toBeInTheDocument();
   });
 
-  for (const code of ["denied", "consent_required", "subscription_limit", "rate_limited", "offline", "server", "endpoint_not_allowed", "needs-account"] as const) {
+  for (const code of ["denied", "subscription_limit", "rate_limited", "offline", "server", "endpoint_not_allowed"] as const) {
     it(`shows the message for push error "${code}"`, async () => {
-      fake.signIn();
       fn.pushState.mockResolvedValue("off");
       fn.enablePush.mockRejectedValueOnce(new PushError(code));
       renderWithStore(<Settings />);
@@ -171,12 +169,13 @@ describe("Settings: reminders", () => {
     });
   }
 
-  it("turns off and sends a test when on", async () => {
-    fake.signIn();
+  it("turns off and sends a test when on, and says where to look when nothing shows", async () => {
     fn.pushState.mockResolvedValue("on");
     renderWithStore(<Settings />);
+    expect(await screen.findByText(t.pushTroubleshoot)).toBeInTheDocument();
     await userEvent.click(await screen.findByRole("button", { name: t.test }));
     expect(fn.testPush).toHaveBeenCalled();
+    expect(await screen.findByText(t.pushTestSent)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: t.disable }));
     expect(fn.disablePush).toHaveBeenCalled();
   });

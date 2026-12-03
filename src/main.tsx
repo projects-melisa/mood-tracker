@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import { completeLinkSignIn } from "./lib/auth";
 import { announceAuthLink } from "./lib/internal";
-import { registerSW } from "./lib/push";
+import { registerSW, startPushDeviceSync } from "./lib/push";
 import { startSync } from "./lib/sync";
 import "./styles.css";
 
@@ -21,6 +21,8 @@ addEventListener("appinstalled", () => { window.__installPrompt = null; });
 
 // In dev the service worker is still registered, so push can be tested on localhost.
 void registerSW();
+// A device with reminders on keeps the server's copy of its reminder times, time zone and last check-in date current.
+startPushDeviceSync();
 
 createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);
 

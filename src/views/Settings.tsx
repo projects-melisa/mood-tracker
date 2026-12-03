@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { tpl, word } from "../i18n";
-import { useAuth } from "../lib/auth";
 import { importFile, useEntries, wipeDevice } from "../lib/data";
 import { usePrefs } from "../lib/prefs";
 import { disablePush, enablePush, pushState, testPush, type PushState } from "../lib/push";
@@ -17,7 +16,6 @@ export default function Settings() {
   const { t } = useStore();
   const [prefs, setPrefs] = usePrefs();
   const { entries } = useEntries();
-  const auth = useAuth();
   const [push, setPush] = useState<PushState | null>(null);
   const [busy, setBusy] = useState(false);
   const [reminderMsg, setReminderMsg] = useState<string | null>(null);
@@ -30,12 +28,12 @@ export default function Settings() {
   const [newTag, setNewTag] = useState("");
   const file = useRef<HTMLInputElement>(null);
 
-  // Reminders depend on the account, so look again after signing in or out.
+  // Reminders belong to this device, with or without an account.
   useEffect(() => {
     let live = true;
     pushState().then((s) => { if (live) setPush(s); }).catch((e) => { if (live) setReminderError(pushMessage(t, e)); });
     return () => { live = false; };
-  }, [auth.status, auth.consent, t]);
+  }, [t]);
 
   async function turnOn() {
     setBusy(true); setReminderMsg(null); setReminderError(null);
@@ -52,8 +50,8 @@ export default function Settings() {
     finally { setBusy(false); }
   }
   async function sendTest() {
-    setReminderError(null);
-    try { await testPush(); } catch (e) { setReminderError(pushMessage(t, e)); }
+    setReminderMsg(null); setReminderError(null);
+    try { await testPush(); setReminderMsg(t.pushTestSent); } catch (e) { setReminderError(pushMessage(t, e)); }
   }
 
   const setTime = (i: number, v: string) => setPrefs({ reminderTimes: prefs.reminderTimes.map((x, j) => (j === i ? v : x)) });
@@ -124,11 +122,11 @@ export default function Settings() {
           </div>
           {push === "unsupported" && <p className="note">{t.pushUnsupported}</p>}
           {push === "ios-needs-install" && <p className="note">{t.pushIosInstall}</p>}
-          {push === "needs-account" && <p className="note">{t.pushNeedsAccount}</p>}
           {push === "denied" && <p className="note">{t.pushDenied}</p>}
           {/* Status regions are in the page before their text appears, so it is announced (WCAG 4.1.3). */}
           <div role="status">{reminderMsg && <p className="note">{reminderMsg}</p>}</div>
           {reminderError && <p className="form-error" role="alert">{reminderError}</p>}
+          {push === "on" && <p className="hint">{t.pushTroubleshoot}</p>}
         </section>
 
         <section className="card">

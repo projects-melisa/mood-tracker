@@ -35,6 +35,15 @@ const stat = (label: string) => screen.getByText(label).closest("div")!.querySel
 const one = (n: number) => n.toFixed(1);
 
 describe("Printable summary (P1)", () => {
+  it("Insights shows the 7 and 30 day averages as the mood word they round to, not as a number", () => {
+    renderWithStore(<Insights />);
+    const word = (avg: number) => { const k = (["awful", "bad", "okay", "good", "great"] as const)[Math.round(avg) - 1]; return t[k][0].toUpperCase() + t[k].slice(1); };
+    const dd = (label: string) => screen.getByText(label, { selector: "dt" }).nextElementSibling ?? screen.getByText(label, { selector: "dt" }).parentElement!.querySelector("dd")!;
+    expect(dd(t.avg7)).toHaveTextContent(new RegExp(`^${word(stats(FIXTURE).avg7)}$`));
+    expect(dd(t.avg30)).toHaveTextContent(new RegExp(`^${word(stats(FIXTURE).avg30)}$`));
+    expect(dd(t.avg7).textContent).not.toMatch(/\d/);
+  });
+
   it("is reachable from Insights", async () => {
     const { go } = renderWithStore(<Insights />);
     await userEvent.click(screen.getByRole("button", { name: t.summaryOpen }));

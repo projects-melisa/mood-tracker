@@ -78,7 +78,7 @@ describe("local-only mode (VITE_SUPABASE_* empty)", () => {
 
   it("push and account actions fail with a code instead of throwing from the platform", async () => {
     expect(await lib.push.pushState()).not.toBe("on");
-    await expect(lib.push.enablePush()).rejects.toMatchObject({ code: expect.stringMatching(/needs-account|denied/) });
+    await expect(lib.push.enablePush()).rejects.toMatchObject({ code: expect.stringMatching(/server|denied/) });
     await expect(lib.auth.requestCode("me@example.com")).rejects.toMatchObject({ code: "unconfigured" });
     expect(fetchMock).not.toHaveBeenCalled();
   });

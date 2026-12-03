@@ -1,6 +1,6 @@
 # Rasa privacy notice
 
-Effective 2026-12-03. Version 2026-12-02.
+Effective 2026-12-03. Version 2026-12-03.
 
 Rasa is a mood tracker for self-reflection. What you log about your mood can say a lot about your mental health, so we treat it as **health data** and keep what we collect to a minimum.
 
@@ -8,6 +8,7 @@ Rasa is a mood tracker for self-reflection. What you log about your mood can say
 
 - You can use Rasa without an account. Your check-ins then stay only on your device.
 - If you sign in and agree, we store your check-ins on our server so they sync across your devices.
+- Reminders work without an account. For them, our server keeps your device's push subscription and reminder times, never moods or notes.
 - No ads, no analytics, no trackers, and we never sell or share your data for marketing.
 - You can export everything or delete your account at any time, right in Settings.
 - Rasa is not a medical device and does not diagnose or treat anything.
@@ -28,7 +29,7 @@ NRZNGR, Indonesia, is responsible for your data (the "controller"). Contact for 
 |---|---|---|
 | Your email address and sign-in records (sessions, sign-in times) | To sign you in and keep your account secure | Providing the service you asked for (GDPR Art. 6(1)(b); UU PDP Art. 20(2)(b)) |
 | Your check-ins: mood, energy, emotion words, activities/tags, notes, and when you logged them. Your custom tags | To keep and sync your journal | **Your explicit consent** (GDPR Art. 6(1)(a) and 9(2)(a); UU PDP Art. 20(2)(a)) |
-| Reminder settings: times, time zone, language, "skip if I already checked in", and the date of your last check-in | To send reminders at the right time | Providing the service (Art. 6(1)(b); UU PDP Art. 20(2)(b)) |
+| Reminder settings for each device: times, time zone, "skip if I already checked in", and, only while that option is on, the date of your last check-in (no mood or content) | To send reminders at the right time | Providing the service you asked for when you turned reminders on (Art. 6(1)(b); UU PDP Art. 20(2)(b)) |
 | Push subscription for each device where you turn on reminders (a web address and keys from your browser) | To deliver reminders | Providing the service, and your browser's notification permission |
 | Your consent record (which version you agreed to, and when) | To prove that you agreed, as the law requires | Legal obligation (GDPR Art. 7(1); UU PDP Art. 24) |
 | Technical logs kept by our hosting providers (IP address, page or API path, browser type, time) | Security and fixing errors | Legitimate interest in keeping the service secure (GDPR Art. 6(1)(f); UU PDP Art. 20(2)(f)) |
@@ -39,7 +40,7 @@ We do **not** collect your name, contacts, location, or device identifiers, and 
 
 Reminder notifications always use generic text such as "How are you feeling?". They never show your moods or notes, because notifications can be seen while your phone is locked. Your browser's push service (Google, Apple, Mozilla or Microsoft, depending on your browser) delivers them. That service sees the device address and the time of delivery, but the message content is encrypted.
 
-Reminders need sync to be on, because your reminder times are stored with your account. If you withdraw consent, your reminder settings are deleted and reminders stop until you agree again.
+Reminders do not need an account. When you turn them on, this device sends its push subscription and reminder settings to our server. They belong to the device and are not linked to an account, name or email. Withdrawing sync consent or signing out does not turn reminders off; turn them off in Settings. Deleting your account, or signing out and clearing the device, also turns that device's reminders off.
 
 ## Who processes your data for us
 
@@ -56,7 +57,7 @@ Each provider may only use your data to run Rasa for us, under a data processing
 - **Check-ins and tags:** until you delete them, withdraw consent, or delete your account. When you delete a check-in, its content is erased immediately, and a small deletion marker (no content) used for syncing is removed within 30 days.
 - **Inactive accounts:** if there has been no sign-in or sync on your account for 24 months, we delete it automatically, with all its data. Signing in or syncing once resets the clock.
 - **Unfinished sign-ups:** if you ask for a code but never sign in, your email address is deleted after 7 days.
-- **Push subscriptions:** until you turn reminders off, sign out on that device, or the browser reports the subscription as expired.
+- **Reminder subscriptions and settings:** until you turn reminders off, clear the data on that device, the browser reports the subscription as expired, 5 deliveries in a row fail, or 90 days pass with no successful delivery and the app not opened. The delivery log is kept for 7 days.
 - **Hosting logs:** Supabase up to 1 day, Vercel up to 1 hour.
 - **Backups:** deleted data can remain in database backups for up to 7 days, then disappears.
 - **Consent record:** kept while your account exists, including after you withdraw consent, so we can show what you agreed to and when. It is deleted with your account.
@@ -74,7 +75,7 @@ You can, at any time:
 
 ## Age
 
-You must be at least 18 to create an account and sync. Without an account, none of your check-ins or settings reach us; only our hosting provider's short-lived technical logs (see above) are created when the app loads.
+You must be at least 18 to create an account and sync. Without an account, none of your check-ins reach us. Only our hosting provider's short-lived technical logs (see above) are created when the app loads, and, if you turn reminders on, your device's push subscription and reminder settings.
 
 ## Security
 

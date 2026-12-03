@@ -22,7 +22,7 @@ Ringkasan untuk pembaca yang terburu-buru: tanpa akun, check-in hanya di perangk
 
 ### Pemberitahuan privasi Rasa
 
-Berlaku sejak [EFFECTIVE_DATE]. Versi 2026-12-02.
+Berlaku sejak [EFFECTIVE_DATE]. Versi 2026-12-03.
 
 Rasa adalah pencatat suasana hati untuk refleksi diri. Apa yang kamu catat tentang mood bisa menggambarkan kesehatan mentalmu. Karena itu kami memperlakukannya sebagai **data kesehatan** dan hanya mengumpulkan seperlunya.
 
@@ -30,6 +30,7 @@ Rasa adalah pencatat suasana hati untuk refleksi diri. Apa yang kamu catat tenta
 
 - Kamu bisa memakai Rasa tanpa akun. Check-in-mu hanya tersimpan di perangkatmu.
 - Kalau kamu masuk dan setuju, kami menyimpan check-in di server agar tersinkron di semua perangkatmu.
+- Pengingat bisa dinyalakan tanpa akun. Untuk itu server kami menyimpan langganan push perangkatmu dan jam pengingatnya, tanpa mood atau catatan.
 - Tanpa iklan, tanpa analitik, tanpa pelacak. Kami tidak pernah menjual atau membagikan datamu untuk pemasaran.
 - Kamu bisa mengekspor semua data atau menghapus akun kapan saja, langsung di Pengaturan.
 - Rasa bukan alat medis dan tidak mendiagnosis atau mengobati apa pun.
@@ -50,7 +51,7 @@ Rasa adalah pencatat suasana hati untuk refleksi diri. Apa yang kamu catat tenta
 |---|---|---|
 | Alamat email dan catatan masuk (sesi, waktu masuk) | Memasukkanmu ke akun dan menjaga keamanannya | Menjalankan layanan yang kamu minta (UU PDP Pasal 20 ayat (2) huruf b; GDPR Pasal 6(1)(b)) |
 | Check-in: mood, energi, kata emosi, aktivitas/tag, catatan, dan waktunya. Tag buatanmu | Menyimpan dan menyinkronkan jurnalmu | **Persetujuan eksplisit darimu** (UU PDP Pasal 20 ayat (2) huruf a; GDPR Pasal 6(1)(a) dan 9(2)(a)) |
-| Pengaturan pengingat: jam, zona waktu, bahasa, "lewati kalau sudah check-in", dan tanggal check-in terakhir | Mengirim pengingat pada waktu yang tepat | Menjalankan layanan (UU PDP Pasal 20 ayat (2) huruf b) |
+| Pengaturan pengingat tiap perangkat: jam, zona waktu, "lewati kalau sudah check-in", dan, hanya selama opsi itu aktif, tanggal check-in terakhir (tanpa mood atau isinya) | Mengirim pengingat pada waktu yang tepat | Menjalankan layanan yang kamu minta saat menyalakan pengingat (UU PDP Pasal 20 ayat (2) huruf b) |
 | Langganan push untuk tiap perangkat yang pengingatnya kamu aktifkan (alamat web dan kunci dari browser) | Mengantar pengingat | Menjalankan layanan, plus izin notifikasi browsermu |
 | Catatan persetujuan (versi yang kamu setujui dan waktunya) | Membuktikan persetujuanmu, sesuai kewajiban hukum | Kewajiban hukum (UU PDP Pasal 24; GDPR Pasal 7(1)) |
 | Log teknis di penyedia hosting (alamat IP, path halaman atau API, jenis browser, waktu) | Keamanan dan memperbaiki galat | Kepentingan yang sah untuk menjaga keamanan layanan (UU PDP Pasal 20 ayat (2) huruf f; GDPR Pasal 6(1)(f)) |
@@ -61,7 +62,7 @@ Kami **tidak** mengumpulkan nama, kontak, lokasi, atau pengenal perangkatmu, dan
 
 Notifikasi pengingat selalu memakai teks umum seperti "Lagi merasa apa?". Notifikasi tidak pernah menampilkan mood atau catatanmu, karena bisa muncul di layar kunci. Pengingat diantar oleh layanan push browsermu (Google, Apple, Mozilla, atau Microsoft, tergantung browser). Layanan itu melihat alamat perangkat dan waktu pengiriman, tetapi isi pesannya terenkripsi.
 
-Pengingat hanya bisa jalan kalau sinkron aktif, karena jam pengingatmu disimpan bersama akunmu. Kalau kamu menarik persetujuan, pengaturan pengingat ikut terhapus dan pengingat berhenti sampai kamu setuju lagi.
+Pengingat tidak butuh akun. Saat kamu menyalakannya, perangkat ini mengirim langganan push dan pengaturan pengingatnya ke server kami. Data itu milik perangkat, tidak terhubung ke akun, nama, atau email. Menarik persetujuan sinkron atau keluar dari akun tidak mematikan pengingat; matikan lewat Pengaturan. Menghapus akun, atau keluar sambil menghapus data di perangkat, ikut mematikan pengingat di perangkat itu.
 
 #### Pihak yang memproses data untuk kami
 
@@ -78,7 +79,7 @@ Setiap penyedia hanya boleh memakai datamu untuk menjalankan Rasa atas nama kami
 - **Check-in dan tag:** sampai kamu menghapusnya, menarik persetujuan, atau menghapus akun. Saat kamu menghapus check-in, isinya langsung terhapus. Penanda penghapusan kecil (tanpa isi) yang dipakai untuk sinkron dihapus dalam 30 hari.
 - **Akun tidak aktif:** kalau akunmu tidak dipakai masuk atau sinkron selama 24 bulan, kami menghapusnya otomatis beserta semua datanya. Sekali masuk atau sinkron sudah cukup untuk mengulang hitungannya.
 - **Pendaftaran yang tidak selesai:** kalau kamu meminta kode tetapi tidak pernah masuk, alamat emailmu dihapus setelah 7 hari.
-- **Langganan push:** sampai kamu mematikan pengingat, keluar di perangkat itu, atau browser melaporkan langganannya kedaluwarsa.
+- **Langganan dan pengaturan pengingat:** sampai kamu mematikan pengingat, menghapus data di perangkat itu, browser melaporkan langganannya kedaluwarsa, pengiriman gagal 5 kali berturut-turut, atau 90 hari tanpa pengiriman berhasil dan tanpa aplikasi dibuka. Catatan pengiriman disimpan 7 hari.
 - **Log hosting:** Supabase paling lama 1 hari, Vercel paling lama 1 jam.
 - **Backup:** data yang sudah dihapus bisa tersisa di backup database paling lama 7 hari, lalu hilang.
 - **Catatan persetujuan:** disimpan selama akunmu ada, termasuk setelah kamu menarik persetujuan, agar kami bisa menunjukkan apa yang kamu setujui dan kapan. Ikut terhapus bersama akunmu.
@@ -96,7 +97,7 @@ Kapan saja kamu bisa:
 
 #### Usia
 
-Kamu harus berusia minimal 18 tahun untuk membuat akun dan memakai sinkron. Tanpa akun, check-in dan pengaturanmu tidak pernah sampai ke kami; yang tercatat hanya log teknis singkat di penyedia hosting (lihat di atas) saat aplikasi dimuat.
+Kamu harus berusia minimal 18 tahun untuk membuat akun dan memakai sinkron. Tanpa akun, check-in-mu tidak pernah sampai ke kami. Yang sampai hanya log teknis singkat di penyedia hosting (lihat di atas) saat aplikasi dimuat, dan, kalau kamu menyalakan pengingat, langganan push serta pengaturan pengingat perangkatmu.
 
 #### Keamanan
 
@@ -242,10 +243,11 @@ Peta ini juga berfungsi sebagai catatan aktivitas pemrosesan (GDPR Pasal 30). Ja
 |---|---|---|---|---|
 | Alamat email, metadata Auth (id, waktu daftar dan masuk, sesi) | Umum | Supabase Auth, Singapura | Masuk dan keamanan sesi | Sampai akun dihapus |
 | `entries`: waktu, mood, energi, kata emosi, tag, catatan | **Kesehatan** | Supabase Postgres, Singapura, dan backup | Menyimpan dan menyinkronkan check-in | Sampai pengguna menghapus, menarik persetujuan, atau menghapus akun. Check-in yang dihapus dikosongkan isinya saat itu juga; penanda kosongnya dihapus setelah 30 hari |
-| `user_settings`: tag kustom (bisa sensitif), jam pengingat, zona waktu, bahasa, opsi lewati, tanggal check-in terakhir | Tag: kesehatan. Sisanya umum | Supabase, dibaca fungsi Vercel | Sinkron tag dan pengingat | Sampai diubah, persetujuan ditarik, atau akun dihapus |
+| `user_settings`: tag kustom (bisa sensitif), jam pengingat, zona waktu, bahasa, opsi lewati | Tag: kesehatan. Sisanya umum | Supabase | Sinkron tag dan pengaturan antarperangkat (sejak D26 tidak lagi dipakai untuk mengirim pengingat) | Sampai diubah, persetujuan ditarik, atau akun dihapus |
 | `consents`: versi persetujuan, versi pemberitahuan, bahasa, waktu setuju dan tarik | Umum | Supabase | Membuktikan persetujuan | Selama akun ada (juga setelah ditarik). Ikut terhapus bersama akun |
-| `push_subscriptions`: alamat langganan dan kunci dari browser | Teknis | Supabase, dibaca fungsi Vercel | Mengirim pengingat | Dihapus saat pengingat dimatikan, keluar di perangkat itu, tarik persetujuan, hapus akun, jawaban 404 atau 410 dari layanan push, 5 kegagalan berturut-turut, atau 90 hari tanpa pengiriman berhasil |
-| `reminder_log`: catatan pengingat yang sudah diklaim | Teknis | Supabase | Mencegah pengiriman ganda | 7 hari |
+| `push_devices` (D26, tanpa akun): alamat langganan dan kunci dari browser, jam pengingat, zona waktu, opsi lewati, dan tanggal check-in terakhir hanya selama opsi lewati aktif | Teknis (tanggal check-in terakhir menunjukkan bahwa seseorang memakai aplikasi pencatat mood pada hari itu, tanpa isinya) | Supabase, dibaca dan ditulis fungsi Vercel | Mengirim pengingat | Dihapus saat pengingat dimatikan, keluar sambil menghapus data perangkat, hapus akun, jawaban 404 atau 410 dari layanan push, 5 kegagalan berturut-turut, atau 90 hari tanpa pengiriman berhasil dan tanpa pembaruan dari aplikasi (`private.purge_push_devices_at`, job `rasa-purge-devices` 03:29 UTC). Batas proyek 20.000 perangkat |
+| `device_reminder_log`: catatan pengingat yang sudah diklaim per perangkat | Teknis | Supabase | Mencegah pengiriman ganda | 7 hari |
+| `push_subscriptions`, `reminder_log` (model lama, per akun) | Teknis | Supabase | Tidak dipakai lagi sejak D26; tabel dibiarkan agar fungsi lama tetap utuh | Kosong di produksi saat D26 dirilis |
 | Penanda internal (`private.sync_rate`, `private.push_test_state`, `private.entry_quota`) | Teknis | Supabase | Batas laju dan kuota | Laju dan uji push: 1 hari. Kuota: selama akun ada |
 | Log audit Auth | Umum, teknis | Supabase | Keamanan | Dibersihkan setelah 30 hari. Tulis ke database sebaiknya dimatikan ([DEPLOY.md 4.6](DEPLOY.md#46-matikan-penulisan-audit-log-ke-database)) |
 | Log teknis hosting (IP, path, user agent, waktu) | Umum, teknis | Log Supabase (disimpan di UE), log runtime Vercel | Keamanan dan operasi | Mengikuti paket: Supabase Free 1 hari, Vercel Hobby 1 jam. Lihat catatan di bawah |
@@ -281,8 +283,8 @@ Target internal: **3 x 24 jam** untuk setiap permintaan akses, perbaikan, pembat
 |---|---|---|
 | Melihat dan mengunduh data | Pengaturan, Ekspor JSON atau CSV | Arahkan ke aplikasi. Lihat catatan ekspor di bawah untuk riwayat persetujuan |
 | Memperbaiki | Ubah check-in. Ganti email dengan dua konfirmasi | Arahkan ke aplikasi |
-| Menarik persetujuan | Pengaturan, "Berhenti sinkron dan hapus data mood saya dari server": menghapus entri, tag, pengaturan, dan langganan push dari server saat itu juga. Akun tetap ada, pengingat mati | Arahkan ke aplikasi |
-| Menghapus akun | Pengaturan, Hapus akun (ketik kata konfirmasi). Menghapus semua baris, langganan push, baris log audit Auth, dan user Auth, lalu membersihkan data di perangkat | Lihat prosedur di bawah |
+| Menarik persetujuan | Pengaturan, "Berhenti sinkron dan hapus data mood saya dari server": menghapus entri, tag, dan pengaturan dari server saat itu juga. Akun tetap ada. Pengingat milik perangkat (D26), jadi tetap jalan sampai dimatikan di Pengaturan | Arahkan ke aplikasi |
+| Menghapus akun | Pengaturan, Hapus akun (ketik kata konfirmasi). Menghapus semua baris, baris log audit Auth, dan user Auth, lalu membersihkan data di perangkat. Aplikasi juga mematikan pengingat perangkat itu (baris `push_devices`-nya dihapus) | Lihat prosedur di bawah |
 | Membatasi atau menunda | Jeda sinkron di Pengaturan, dan mode "hanya di perangkat ini" | Tangani manual dan catat |
 | Mengadu | Ke otoritas pelindungan data. Di Indonesia, lembaga PDP setelah terbentuk. Di UE, otoritas negara tempat tinggal | |
 

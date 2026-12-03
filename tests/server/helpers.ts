@@ -15,10 +15,15 @@ export const P256DH = b64u(87);
 export const AUTH = b64u(22);
 export const FCM = "https://fcm.googleapis.com/fcm/send/abc123";
 export const goodSub = (endpoint = FCM) => ({ subscription: { endpoint, keys: { p256dh: P256DH, auth: AUTH } } });
+/** A full device registration (D26): the subscription plus this device's reminder settings. */
+export const goodDevice = (endpoint = FCM, extra: Record<string, unknown> = {}) =>
+  ({ ...goodSub(endpoint), tz: "Asia/Jakarta", times: ["08:00", "20:00"], skipIfLogged: true, lastCheckin: null, ...extra });
 
 /** In-memory stand-in for the slice of supabase-js the API uses. */
 export class FakeSupabase {
-  tables: Record<string, Row[]> = { user_settings: [], push_subscriptions: [] };
+  tables: Record<string, Row[]> = { user_settings: [], push_subscriptions: [], push_devices: [] };
+  /** The project's device cap (private.push_device_cap()). */
+  deviceCap = 20000;
   tokens = new Map<string, { sub?: string; role?: string; session_id?: string }>();
   /** Overrides for an rpc; anything not listed runs the built-in stand-in for the database function of that name. */
   rpcs: Record<string, (args: Row) => Result> = {};
@@ -42,6 +47,14 @@ export class FakeSupabase {
   addSub(row: Row) {
     const full = { id: `sub-${++this.seq}`, user_id: USER, failure_count: 0, last_test_at: null, last_success_at: null, p256dh: P256DH, auth: AUTH, ...row };
     this.tables.push_subscriptions.push(full);
+    return full;
+  }
+
+  /** A registered device. `due: true` makes claim_due_device_reminders return it on the next run. */
+  addDevice(row: Row) {
+    const full = { id: `dev-${++this.seq}`, p256dh: P256DH, auth: AUTH, tz: "Asia/Jakarta", reminder_times: ["08:00"], skip_if_logged: true,
+      last_checkin: null, failure_count: 0, last_test_at: null, last_success_at: null, ...row };
+    this.tables.push_devices.push(full);
     return full;
   }
 
@@ -91,6 +104,36 @@ export class FakeSupabase {
       const row = { id: this.nextId(), user_id: a.p_user, endpoint: a.p_endpoint, p256dh: a.p_p256dh, auth: a.p_auth, failure_count: 0 };
       subs.push(row);
       return { data: row.id, error: null };
+    },
+    // The same rules as supabase/migrations/*0600_device_push.sql.
+    register_push_device: (a) => {
+      const devices = this.tables.push_devices;
+      let validTz = true;
+      try { new Intl.DateTimeFormat("en", { timeZone: String(a.p_tz) }); } catch { validTz = false; }
+      if (!validTz) return { data: { result: "bad_request" }, error: null };
+      const existing = devices.find((r) => r.endpoint === a.p_endpoint);
+      if (existing) {
+        if (existing.auth !== a.p_auth || existing.p256dh !== a.p_p256dh) return { data: { result: "forbidden" }, error: null };
+        Object.assign(existing, { tz: a.p_tz, reminder_times: a.p_times, skip_if_logged: a.p_skip, last_checkin: a.p_skip ? a.p_last_checkin : null });
+        return { data: { result: "ok", id: existing.id, created: false }, error: null };
+      }
+      if (devices.length >= this.deviceCap) return { data: { result: "subscription_limit" }, error: null };
+      const row = this.addDevice({ endpoint: a.p_endpoint, p256dh: a.p_p256dh, auth: a.p_auth, tz: a.p_tz, reminder_times: a.p_times,
+        skip_if_logged: a.p_skip, last_checkin: a.p_skip ? a.p_last_checkin : null });
+      return { data: { result: "ok", id: row.id, created: true }, error: null };
+    },
+    claim_push_device_test: (a) => {
+      const row = this.tables.push_devices.find((r) => r.endpoint === a.p_endpoint && r.auth === a.p_auth);
+      if (!row) return { data: { result: "not_found" }, error: null };
+      const now = Date.parse(String(a.p_now));
+      if (row.last_test_at && now - Date.parse(String(row.last_test_at)) < 60_000) return { data: { result: "rate_limited" }, error: null };
+      row.last_test_at = String(a.p_now);
+      return { data: { result: "ok", id: row.id, endpoint: row.endpoint, p256dh: row.p256dh, auth: row.auth }, error: null };
+    },
+    claim_due_device_reminders: () => {
+      const due = this.tables.push_devices.filter((r) => r.due);
+      for (const r of due) r.due = false;
+      return { data: due.map((r) => ({ id: r.id, endpoint: r.endpoint, p256dh: r.p256dh, auth: r.auth, failure_count: r.failure_count })), error: null };
     },
     claim_push_test: (a) => {
       if (!this.consentActive(a.p_user)) return { data: { result: "consent_required" }, error: null };
