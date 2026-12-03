@@ -11,7 +11,9 @@ export const OTHER = "22222222-2222-4222-8222-222222222222";
 export const SESSION = "33333333-3333-4333-8333-333333333333";
 
 const b64u = (n: number) => "A".repeat(n);
-export const P256DH = b64u(87);
+/** A real P-256 public key: the API refuses bytes that are not a point on the curve. */
+export const P256DH = "BMDRneCIu1LBJOTmeQozOzRaK8EOktyxK0x6UKgBNLQM-9KJCc1SHEqUtLqtwQLFuW5DmQLHaCaSSdOyCMQEM6Q";
+export const P256DH_OTHER = "BHM4rr4MgjRV3jREfyKtrJeruT_oxO4LllmYGLeNnUeWScFc8uWspliKgFV98ID7oZ4PnuhSCH0oMjKTPBpkGC8";
 export const AUTH = b64u(22);
 export const FCM = "https://fcm.googleapis.com/fcm/send/abc123";
 export const goodSub = (endpoint = FCM) => ({ subscription: { endpoint, keys: { p256dh: P256DH, auth: AUTH } } });

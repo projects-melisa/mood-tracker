@@ -4,6 +4,7 @@
 // registration with the subscription's `auth` secret.
 // Single file on purpose: it imports npm packages and erased types only, so it does not depend on how Vercel
 // resolves relative runtime imports.
+import { ECDH } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -252,6 +253,21 @@ export function createApp(deps: ApiDeps): Hono {
     return c.json({ publicKey: env.VAPID_PUBLIC_KEY } satisfies PushKeyResponse);
   });
 
+  /**
+   * Whether the browser keys can be used at all: p256dh a P-256 public point, auth 16 bytes. A key that is not a point
+   * makes the encryption fail here, before the push service is asked, so the welcome could not tell it is fake.
+   */
+  function usableKeys(p256dh: string, auth: string): boolean {
+    try {
+      const point = Buffer.from(p256dh, "base64url");
+      if (point.length !== 65 || point[0] !== 4 || Buffer.from(auth, "base64url").length !== 16) return false;
+      ECDH.convertKey(point, "prime256v1"); // throws for bytes that are not on the curve
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   /** The device's subscription keys from a request body, or null when they are not well formed. */
   function deviceKeys(body: unknown): { endpoint: string; auth: string } | null {
     if (!isObject(body) || typeof body.endpoint !== "string" || typeof body.auth !== "string") return null;
@@ -266,7 +282,8 @@ export function createApp(deps: ApiDeps): Hono {
     const s = isObject(body) && isObject(body.subscription) ? body.subscription : null;
     const keys = s && isObject(s.keys) ? s.keys : null;
     if (!isObject(body) || !s || !keys || typeof s.endpoint !== "string" || s.endpoint.length > 1024
-      || typeof keys.p256dh !== "string" || typeof keys.auth !== "string" || !P256DH.test(keys.p256dh) || !AUTH_SECRET.test(keys.auth)) return err(c, "bad_request");
+      || typeof keys.p256dh !== "string" || typeof keys.auth !== "string" || !P256DH.test(keys.p256dh) || !AUTH_SECRET.test(keys.auth)
+      || !usableKeys(keys.p256dh, keys.auth)) return err(c, "bad_request");
     const { tz, times, skipIfLogged, lastCheckin } = body;
     if (typeof tz !== "string" || !TZ.test(tz) || !Array.isArray(times) || times.length > 6 || !times.every((t) => typeof t === "string" && HHMM.test(t))
       || typeof skipIfLogged !== "boolean" || !(lastCheckin === null || lastCheckin === undefined || (typeof lastCheckin === "string" && DATE.test(lastCheckin)))) return err(c, "bad_request");

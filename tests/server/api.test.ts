@@ -456,6 +456,8 @@ describe("POST /api/push/subscribe (no account, D26)", () => {
     ["no keys", { ...goodDevice(), subscription: { endpoint: FCM } }],
     ["short p256dh", { ...goodDevice(), subscription: { endpoint: FCM, keys: { p256dh: "AAAA", auth: AUTH } } }],
     ["p256dh with illegal characters", { ...goodDevice(), subscription: { endpoint: FCM, keys: { p256dh: "!".repeat(87), auth: AUTH } } }],
+    ["a p256dh that is not a point on the curve", { ...goodDevice(), subscription: { endpoint: FCM, keys: { p256dh: "A".repeat(87), auth: AUTH } } }],
+    ["an auth secret that is not 16 bytes", { ...goodDevice(), subscription: { endpoint: FCM, keys: { p256dh: P256DH, auth: "A".repeat(30) } } }],
     ["short auth", { ...goodDevice(), subscription: { endpoint: FCM, keys: { p256dh: P256DH, auth: "A" } } }],
     ["an over-long endpoint", goodDevice("https://fcm.googleapis.com/" + "a".repeat(1100))],
     ["no time zone", goodDevice(FCM, { tz: undefined })],

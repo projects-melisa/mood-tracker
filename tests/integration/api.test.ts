@@ -7,7 +7,7 @@ import { admin, assertOnlyTestUsers, cleanup, entry, fcm, footprint, giveConsent
 // (no account, D26) register_push_device, claim_push_device_test and claim_due_device_reminders. Only the push service
 // call is replaced.
 const ENV = { VAPID_PUBLIC_KEY: "BPublic", VAPID_PRIVATE_KEY: "private", VAPID_SUBJECT: "mailto:privacy@example.invalid", CRON_SECRET: "integration-cron-secret-0123456789" };
-const P256DH = "A".repeat(87);
+const P256DH = "BMDRneCIu1LBJOTmeQozOzRaK8EOktyxK0x6UKgBNLQM-9KJCc1SHEqUtLqtwQLFuW5DmQLHaCaSSdOyCMQEM6Q";
 const AUTH = "A".repeat(22);
 
 describe.skipIf(!process.env.RASA_IT)("API against the real project", () => {
@@ -68,7 +68,7 @@ describe.skipIf(!process.env.RASA_IT)("API against the real project", () => {
   it("subscribe: other keys cannot change a device (403), and an unknown time zone is a bad request", async () => {
     const endpoint = fcm();
     expect((await call("POST", "/api/push/subscribe", undefined, device(endpoint))).status).toBe(200);
-    const taken = await call("POST", "/api/push/subscribe", undefined, { ...device(endpoint), subscription: { endpoint, keys: { p256dh: "B".repeat(87), auth: "B".repeat(22) } } });
+    const taken = await call("POST", "/api/push/subscribe", undefined, { ...device(endpoint), subscription: { endpoint, keys: { p256dh: "BHM4rr4MgjRV3jREfyKtrJeruT_oxO4LllmYGLeNnUeWScFc8uWspliKgFV98ID7oZ4PnuhSCH0oMjKTPBpkGC8", auth: "B".repeat(22) } } });
     expect(taken.status).toBe(403);
     expect(((await taken.json()) as ApiError).error.code).toBe("forbidden");
     expect((await call("POST", "/api/push/subscribe", undefined, device(fcm(), { tz: "Mars/Olympus" }))).status).toBe(400);
