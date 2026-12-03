@@ -1,217 +1,322 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-02T21:49:57.000Z",
+  "generatedAt": "2026-12-03T05:15:30.000Z",
   "title": "Design System: Rasa",
   "extensions": {
     "colorMeta": {
       "ink": {
         "role": "primary",
-        "displayName": "Navy Ink",
-        "canonical": "#1f2a44",
+        "displayName": "Tarum Ink",
+        "canonical": "#1c2350",
         "tonalRamp": [
-          "#0e131f",
-          "#131929",
-          "#172033",
-          "#1c263d",
-          "#414a60",
-          "#6d7585",
-          "#9a9fab",
-          "#d2d4da"
+          "#0c1023",
+          "#212742",
+          "#374064",
+          "#55608f",
+          "#7783b3",
+          "#9ea9d2",
+          "#c3ccee",
+          "#e6edff"
         ]
       },
-      "ink-2": {
-        "role": "secondary",
-        "displayName": "Slate Text",
-        "canonical": "#4b5468",
+      "accent": {
+        "role": "primary",
+        "displayName": "Tarum Accent",
+        "canonical": "#25307a",
         "tonalRamp": [
-          "#22262f",
-          "#2d323e",
-          "#383f4e",
-          "#444c5e",
-          "#666e7f",
-          "#8a909d",
-          "#aeb2bb",
-          "#dbdde1"
-        ]
-      },
-      "muted": {
-        "role": "secondary",
-        "displayName": "Quiet Slate",
-        "canonical": "#586070",
-        "tonalRamp": [
-          "#282b32",
-          "#353a43",
-          "#424854",
-          "#4f5665",
-          "#717885",
-          "#9298a2",
-          "#b4b7bf",
-          "#dedfe2"
-        ]
-      },
-      "mood-1": {
-        "role": "tertiary",
-        "displayName": "Dusk Violet",
-        "canonical": "#8a74d6",
-        "tonalRamp": [
-          "#3e3460",
-          "#534680",
-          "#6857a1",
-          "#7c68c1",
-          "#9c89dc",
-          "#b3a5e4",
-          "#cac0ed",
-          "#e8e3f7"
-        ]
-      },
-      "mood-2": {
-        "role": "tertiary",
-        "displayName": "Cornflower",
-        "canonical": "#5b8fd6",
-        "tonalRamp": [
-          "#294060",
-          "#375680",
-          "#446ba1",
-          "#5281c1",
-          "#74a0dc",
-          "#94b6e4",
-          "#b5cded",
-          "#dee9f7"
-        ]
-      },
-      "mood-3": {
-        "role": "tertiary",
-        "displayName": "Stone",
-        "canonical": "#a3a8b4",
-        "tonalRamp": [
-          "#41454f",
-          "#565b69",
-          "#6b7284",
-          "#848a9a",
-          "#a5aab6",
-          "#babec7",
-          "#d0d2d8",
-          "#eaebee"
-        ]
-      },
-      "mood-4": {
-        "role": "tertiary",
-        "displayName": "Soft Green",
-        "canonical": "#5fb884",
-        "tonalRamp": [
-          "#2b533b",
-          "#396e4f",
-          "#478a63",
-          "#56a677",
-          "#77c396",
-          "#97d1af",
-          "#b7dfc8",
-          "#dff1e6"
-        ]
-      },
-      "mood-5": {
-        "role": "tertiary",
-        "displayName": "Marigold",
-        "canonical": "#efad35",
-        "tonalRamp": [
-          "#6c4e18",
-          "#8f6820",
-          "#b38228",
-          "#d79c30",
-          "#f1b953",
-          "#f5ca7c",
-          "#f8daa4",
-          "#fcefd7"
-        ]
-      },
-      "bg": {
-        "role": "neutral",
-        "displayName": "Mist Page",
-        "canonical": "#f3f5f9",
-        "tonalRamp": [
-          "#6d6e70",
-          "#919294",
-          "#b6b7ba",
-          "#dbdce0",
-          "#f5f7fa",
-          "#f7f9fb",
-          "#f9fafc",
-          "#fdfdfd"
-        ]
-      },
-      "surface": {
-        "role": "neutral",
-        "displayName": "Mist Card",
-        "canonical": "#fcfdff",
-        "tonalRamp": [
-          "#717273",
-          "#979798",
-          "#bdbebf",
-          "#e3e4e5",
-          "#fdfdff",
-          "#fdfeff",
-          "#fefeff",
-          "#ffffff"
-        ]
-      },
-      "raised": {
-        "role": "neutral",
-        "displayName": "Raised Haze",
-        "canonical": "#e8ecf3",
-        "tonalRamp": [
-          "#686a6d",
-          "#8b8d90",
-          "#aeb1b5",
-          "#d1d4da",
-          "#eceff5",
-          "#f0f3f8",
-          "#f4f6f9",
-          "#fbfbfc"
-        ]
-      },
-      "line": {
-        "role": "neutral",
-        "displayName": "Hairline",
-        "canonical": "#d8deea",
-        "tonalRamp": [
-          "#606369",
-          "#81848a",
-          "#a2a6ad",
-          "#c2c7d2",
-          "#dee3ed",
-          "#e6eaf2",
-          "#edeff5",
-          "#f8f9fa"
-        ]
-      },
-      "danger": {
-        "role": "neutral",
-        "displayName": "Rust Danger",
-        "canonical": "#b4352b",
-        "tonalRamp": [
-          "#511813",
-          "#6c201a",
-          "#872820",
-          "#a23027",
-          "#bf534b",
-          "#ce7c75",
-          "#dda4a0",
-          "#f0d7d5"
+          "#090e2d",
+          "#1c244f",
+          "#313d75",
+          "#4c5da5",
+          "#6e81cb",
+          "#96a8e6",
+          "#bcccff",
+          "#e1edff"
         ]
       },
       "dark-accent": {
         "role": "primary",
-        "displayName": "Lamplight Amber",
-        "canonical": "#f2c35b",
+        "displayName": "Turmeric Lamp",
+        "canonical": "#f0b440",
         "tonalRamp": [
-          "#6d5829",
-          "#917537",
-          "#b69244",
-          "#dab052",
-          "#f4cc74",
-          "#f7d894",
-          "#f9e4b5",
-          "#fcf3de"
+          "#210b00",
+          "#3f2100",
+          "#603900",
+          "#8a5700",
+          "#af7c00",
+          "#cea357",
+          "#ebc88d",
+          "#ffeabd"
+        ]
+      },
+      "ink-2": {
+        "role": "secondary",
+        "displayName": "Faded Indigo",
+        "canonical": "#46465c",
+        "tonalRamp": [
+          "#111119",
+          "#272734",
+          "#404151",
+          "#616177",
+          "#83849a",
+          "#a8a9bc",
+          "#ccccdc",
+          "#ededfa"
+        ]
+      },
+      "muted": {
+        "role": "secondary",
+        "displayName": "Ash Thread",
+        "canonical": "#5c5868",
+        "tonalRamp": [
+          "#121017",
+          "#2a2730",
+          "#43404c",
+          "#646170",
+          "#878393",
+          "#aca9b6",
+          "#ceccd7",
+          "#efedf6"
+        ]
+      },
+      "mood-1": {
+        "role": "tertiary",
+        "displayName": "Telang Violet",
+        "canonical": "#8466b8",
+        "tonalRamp": [
+          "#160929",
+          "#2f1e4a",
+          "#4a346e",
+          "#6d529c",
+          "#9076c1",
+          "#b39ede",
+          "#d4c4f8",
+          "#f3e7ff"
+        ]
+      },
+      "mood-2": {
+        "role": "tertiary",
+        "displayName": "Tarum Blue",
+        "canonical": "#4f7fc6",
+        "tonalRamp": [
+          "#01102b",
+          "#0e284e",
+          "#204273",
+          "#3863a3",
+          "#5b87c8",
+          "#88ade4",
+          "#b1d0fd",
+          "#d8f0ff"
+        ]
+      },
+      "mood-3": {
+        "role": "tertiary",
+        "displayName": "Undyed Kapas",
+        "canonical": "#aca393",
+        "tonalRamp": [
+          "#14110b",
+          "#2d2820",
+          "#474237",
+          "#6a6255",
+          "#8d8577",
+          "#b1aa9e",
+          "#d3cdc3",
+          "#f2eee6"
+        ]
+      },
+      "mood-4": {
+        "role": "tertiary",
+        "displayName": "Daun Green",
+        "canonical": "#4f9f6c",
+        "tonalRamp": [
+          "#001806",
+          "#013218",
+          "#124f2c",
+          "#297447",
+          "#51986a",
+          "#82ba93",
+          "#addbba",
+          "#d6f9df"
+        ]
+      },
+      "mood-5": {
+        "role": "tertiary",
+        "displayName": "Kunyit Gold",
+        "canonical": "#e6a52a",
+        "tonalRamp": [
+          "#220a00",
+          "#412000",
+          "#623700",
+          "#8d5500",
+          "#b27a00",
+          "#d1a255",
+          "#eec78c",
+          "#ffeabc"
+        ]
+      },
+      "glow": {
+        "role": "tertiary",
+        "displayName": "Turmeric Glow",
+        "canonical": "#e6a52a",
+        "tonalRamp": [
+          "#220a00",
+          "#412000",
+          "#623700",
+          "#8d5500",
+          "#b27a00",
+          "#d1a255",
+          "#eec78c",
+          "#ffeabc"
+        ]
+      },
+      "face-ink": {
+        "role": "neutral",
+        "displayName": "Face Ink",
+        "canonical": "#1a1d33",
+        "tonalRamp": [
+          "#0f111b",
+          "#252836",
+          "#3e4154",
+          "#5d627a",
+          "#80859e",
+          "#a5a9bf",
+          "#c9cddf",
+          "#ebeefc"
+        ]
+      },
+      "bg": {
+        "role": "neutral",
+        "displayName": "Unbleached Cotton",
+        "canonical": "#f4eee3",
+        "tonalRamp": [
+          "#13110e",
+          "#2b2823",
+          "#46423b",
+          "#67635a",
+          "#8a867d",
+          "#aeaaa3",
+          "#d1cdc7",
+          "#f1eee9"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Cotton Card",
+        "canonical": "#fdf9f1",
+        "tonalRamp": [
+          "#13110f",
+          "#2a2925",
+          "#44423d",
+          "#66635d",
+          "#89867f",
+          "#adaaa5",
+          "#d0cdc9",
+          "#f0eeeb"
+        ]
+      },
+      "raised": {
+        "role": "neutral",
+        "displayName": "Linen Raised",
+        "canonical": "#ebe2d1",
+        "tonalRamp": [
+          "#14110b",
+          "#2d2820",
+          "#474237",
+          "#6a6255",
+          "#8d8577",
+          "#b0aa9e",
+          "#d2cdc3",
+          "#f2eee6"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Warp Line",
+        "canonical": "#ddd2bd",
+        "tonalRamp": [
+          "#15110a",
+          "#2d281e",
+          "#484134",
+          "#6b6251",
+          "#8e8574",
+          "#b2aa9b",
+          "#d3cdc1",
+          "#f3eee4"
+        ]
+      },
+      "field": {
+        "role": "neutral",
+        "displayName": "Field Edge",
+        "canonical": "#857d70",
+        "tonalRamp": [
+          "#14110c",
+          "#2c2821",
+          "#474239",
+          "#696257",
+          "#8c8579",
+          "#b0aaa0",
+          "#d2cdc5",
+          "#f2eee7"
+        ]
+      },
+      "danger": {
+        "role": "neutral",
+        "displayName": "Mengkudu Red",
+        "canonical": "#a8321f",
+        "tonalRamp": [
+          "#2b0000",
+          "#4f0c03",
+          "#752013",
+          "#a63a28",
+          "#cd614d",
+          "#eb8e7c",
+          "#ffb8a8",
+          "#ffded1"
+        ]
+      },
+      "up": {
+        "role": "neutral",
+        "displayName": "Leaf Up",
+        "canonical": "#1d6b40",
+        "tonalRamp": [
+          "#001807",
+          "#05321a",
+          "#184e2f",
+          "#2f734a",
+          "#56976d",
+          "#85b996",
+          "#b0dabd",
+          "#d7f8e1"
+        ]
+      },
+      "dark-bg": {
+        "role": "neutral",
+        "displayName": "Night Loom",
+        "canonical": "#11121c",
+        "tonalRamp": [
+          "#111116",
+          "#27282f",
+          "#40424b",
+          "#61626e",
+          "#848591",
+          "#a9aab4",
+          "#cccdd6",
+          "#edeef5"
+        ]
+      },
+      "dark-ink": {
+        "role": "primary",
+        "displayName": "Cotton Moonlight",
+        "canonical": "#f2ecdf",
+        "tonalRamp": [
+          "#13110d",
+          "#2b2922",
+          "#46423a",
+          "#686358",
+          "#8b867b",
+          "#afaaa1",
+          "#d1cdc6",
+          "#f1eee8"
         ]
       }
     },
@@ -222,15 +327,23 @@
       },
       "title": {
         "displayName": "Title",
-        "purpose": "The check-in question and dialog titles."
+        "purpose": "The check-in question. Dialog titles at 22px."
+      },
+      "card-title": {
+        "displayName": "Card title",
+        "purpose": "Cards with a voice: Kainmu, the calendar month, privacy h2; support and growth cards at 20px."
       },
       "figure": {
         "displayName": "Figure",
-        "purpose": "Big numbers: stat strip, quadrant percentages, summary stats."
+        "purpose": "The streak and days-recorded numbers under the cloth."
+      },
+      "stat": {
+        "displayName": "Stat",
+        "purpose": "The Insights stat strip; mood-word averages at 21px."
       },
       "card-heading": {
         "displayName": "Card heading",
-        "purpose": "h2 of every card."
+        "purpose": "h2 of an ordinary card."
       },
       "body": {
         "displayName": "Body",
@@ -242,65 +355,100 @@
       },
       "hint": {
         "displayName": "Hint",
-        "purpose": "Helper text and notes."
+        "purpose": "Helper text, notes, the cloth's goal and terms, the backfill note."
       },
       "caption": {
         "displayName": "Caption",
-        "purpose": "Tab labels, mood labels, weekday letters, bar values, axis words."
+        "purpose": "Tab labels, bar values, axis words (12px); mood labels, weekday letters, the cloth's date ends (13px)."
       }
     },
     "shadows": [
       {
         "name": "card",
-        "value": "0 1px 2px rgb(31 42 68 / 0.05), 0 6px 24px rgb(31 42 68 / 0.05)",
+        "value": "0 1px 0 rgb(28 35 80 / 0.04), 0 12px 28px -14px rgb(28 35 80 / 0.18)",
         "purpose": "Every card in light. none in dark and print."
       },
       {
+        "name": "selected-mood",
+        "value": "0 8px 18px -10px color-mix(in srgb, var(--c) 80%, transparent)",
+        "purpose": "Soft dye glow under the picked mood tile."
+      },
+      {
         "name": "selected-segment",
-        "value": "0 1px 3px rgb(0 0 0 / 0.12)",
+        "value": "0 1px 3px rgb(28 35 80 / 0.14)",
         "purpose": "Chosen option in a segmented control."
       },
       {
+        "name": "thread-edge",
+        "value": "inset 0 0 0 1px color-mix(in srgb, var(--c) 60%, var(--ink))",
+        "purpose": "Edge of a dyed thread in the cloth (Data Edge Rule)."
+      },
+      {
         "name": "install-sheet",
-        "value": "0 10px 30px rgb(31 42 68 / 0.16), 0 2px 6px rgb(31 42 68 / 0.08)",
+        "value": "0 12px 32px rgb(28 35 80 / 0.18), 0 2px 6px rgb(28 35 80 / 0.08)",
         "purpose": "The add-to-home-screen sheet."
       },
       {
         "name": "dialog",
-        "value": "0 20px 60px rgb(0 0 0 / 0.35)",
-        "purpose": "Modal dialogs, over a rgb(10 14 24 / 0.55) backdrop."
+        "value": "0 24px 64px rgb(12 14 30 / 0.35)",
+        "purpose": "Modal dialogs, over a rgb(12 14 30 / 0.55) backdrop."
+      },
+      {
+        "name": "grain",
+        "value": "body::before SVG feTurbulence noise, opacity var(--grain-o): 0.5 light, 0.25 dark",
+        "purpose": "The cotton ground's texture, behind everything, never over text; hidden in print."
       }
     ],
     "motion": [
       {
         "name": "state",
-        "value": "0.15s to 0.3s ease",
-        "purpose": "Tile, chip and tint colour changes."
+        "value": "0.15s to 0.3s",
+        "purpose": "Tile, chip, button and dye-edge colour changes."
+      },
+      {
+        "name": "face-pop",
+        "value": "transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1)",
+        "purpose": "The picked face scales 1.1 and turns -4deg. None under reduced motion."
       },
       {
         "name": "rise",
-        "value": "0.25s ease-out, translateY(6px) and fade",
-        "purpose": "Check-in details appearing. Fade only under reduced motion."
+        "value": "keyframes rise, 0.3s cubic-bezier(0.16, 1, 0.3, 1), translateY(8px) and fade",
+        "purpose": "Check-in details appearing. fade under reduced motion."
+      },
+      {
+        "name": "reward",
+        "value": "opacity 0.3s; max-height, margin, padding 0.45s cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "The reward panel opening in place. Opacity 0.2s only under reduced motion."
+      },
+      {
+        "name": "weave",
+        "value": "keyframes weave, 0.9s cubic-bezier(0.2, 0.9, 0.25, 1), scaleY from 0, origin top, once",
+        "purpose": "Today's thread weaving in after saving. fade under reduced motion."
       },
       {
         "name": "sheet-in",
-        "value": "0.36s cubic-bezier(0.16, 1, 0.3, 1)",
-        "purpose": "Install sheet. Fade only under reduced motion."
+        "value": "keyframes sheet-in, 0.36s cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Install sheet. fade under reduced motion."
       },
       {
         "name": "bar-grow",
         "value": "height 0.4s",
         "purpose": "Weekday bars. None under reduced motion."
+      },
+      {
+        "name": "fade",
+        "value": "keyframes fade, opacity only",
+        "purpose": "The reduced-motion stand-in for rise, sheet-in and weave. Nothing loops (no infinite)."
       }
     ],
     "breakpoints": [
       {
-        "name": "faces-large",
-        "value": "560px"
+        "name": "small-phone",
+        "value": "359px (max-width): faces 36px, mood gap 5px, install sheet drops its icon"
       },
       {
-        "name": "install-no-icon",
-        "value": "359px (max-width)"
+        "name": "mood-gap",
+        "value": "560px: mood gap 10px (the one bare min-width query)"
       },
       {
         "name": "page-max-phone",
@@ -316,7 +464,7 @@
       },
       {
         "name": "columns",
-        "value": "1280px: Hari ini, Pengaturan and Ringkasan in two columns, Riwayat 5fr/7fr, page 1280px"
+        "value": "1280px: Hari ini 7fr check-in and list / 5fr Kainmu sticky at 24px; Pengaturan and Ringkasan in two columns; Riwayat 5fr/7fr; page 1280px"
       },
       {
         "name": "shell-max",
@@ -337,169 +485,185 @@
       "name": "Primary Button",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "The single main action of a view or dialog (Simpan, Unggah).",
+      "description": "The single main action of a view or dialog (Simpan).",
       "html": "<button class=\"ds-btn ds-btn-primary\">Simpan</button>",
-      "css": ".ds-btn{font:600 14px/1.5 \"Inter Variable\",system-ui,sans-serif;padding:10px 16px;border-radius:12px;border:1px solid var(--line);background:var(--raised);color:var(--ink);cursor:pointer}.ds-btn:hover{border-color:var(--ink-2)}.ds-btn:focus-visible{outline:2.5px solid var(--accent);outline-offset:2px}.ds-btn:active{transform:scale(.97)}.ds-btn-primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}"
+      "css": ".ds-btn{font:700 15px/1.5 \"Atkinson Hyperlegible Next Variable\",system-ui,sans-serif;padding:11px 18px;border-radius:14px;border:1px solid var(--line);background:var(--raised);color:var(--ink);cursor:pointer;transition:transform .1s,background .15s}.ds-btn:hover{background:color-mix(in srgb,var(--raised) 70%,var(--line))}.ds-btn:focus-visible{outline:2.5px solid var(--accent);outline-offset:2px}.ds-btn:active{transform:scale(.97)}.ds-btn-primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}.ds-btn-primary:hover{background:color-mix(in srgb,var(--accent) 88%,var(--ink))}"
     },
     {
       "name": "Default Button",
       "kind": "button",
       "refersTo": "button",
-      "description": "Secondary actions on a raised fill.",
-      "html": "<button class=\"ds-btn\">Ekspor JSON</button>",
-      "css": ".ds-btn{font:600 14px/1.5 \"Inter Variable\",system-ui,sans-serif;padding:10px 16px;border-radius:12px;border:1px solid var(--line);background:var(--raised);color:var(--ink);cursor:pointer}.ds-btn:hover{border-color:var(--ink-2)}.ds-btn:focus-visible{outline:2.5px solid var(--accent);outline-offset:2px}.ds-btn:active{transform:scale(.97)}"
+      "description": "Secondary actions on a raised fill; .small for in-card actions such as Catat untuk kemarin.",
+      "html": "<button class=\"ds-btn\">Ekspor JSON</button> <button class=\"ds-btn ds-small\">Catat untuk kemarin</button>",
+      "css": ".ds-btn{font:700 15px/1.5 \"Atkinson Hyperlegible Next Variable\",system-ui,sans-serif;padding:11px 18px;border-radius:14px;border:1px solid var(--line);background:var(--raised);color:var(--ink);cursor:pointer;transition:transform .1s,background .15s}.ds-btn:hover{background:color-mix(in srgb,var(--raised) 70%,var(--line))}.ds-btn:focus-visible{outline:2.5px solid var(--accent);outline-offset:2px}.ds-btn:active{transform:scale(.97)}.ds-small{padding:7px 13px;font-size:14px;border-radius:12px}"
     },
     {
-      "name": "Danger Button",
+      "name": "Ghost Button",
       "kind": "button",
-      "refersTo": "button-danger-solid",
-      "description": "Final confirm of a destructive dialog and the 112 call.",
-      "html": "<button class=\"ds-btn ds-btn-danger\">Hapus semua</button>",
-      "css": ".ds-btn{font:600 14px/1.5 \"Inter Variable\",system-ui,sans-serif;padding:10px 16px;border-radius:12px;border:1px solid var(--line);background:var(--raised);color:var(--ink);cursor:pointer}.ds-btn:hover{border-color:var(--ink-2)}.ds-btn:focus-visible{outline:2.5px solid var(--accent);outline-offset:2px}.ds-btn:active{transform:scale(.97)}.ds-btn-danger{background:var(--danger);border-color:var(--danger);color:var(--accent-ink)}"
-    },
-    {
-      "name": "Help Pill",
-      "kind": "button",
-      "refersTo": "help-button",
-      "description": "Butuh bantuan sekarang?, reachable from every screen.",
-      "html": "<button class=\"ds-help\">Butuh bantuan sekarang?</button>",
-      "css": ".ds-help{min-height:32px;padding:4px 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:600 13.5px \"Inter Variable\",system-ui,sans-serif;cursor:pointer}.ds-help:focus-visible{outline:2.5px solid var(--accent);outline-offset:2px}"
+      "refersTo": "button-ghost",
+      "description": "The quiet partner of a primary (Nanti saja, Pasang pengingat).",
+      "html": "<button class=\"ds-btn ds-ghost\">Nanti saja</button>",
+      "css": ".ds-btn{font:700 15px/1.5 \"Atkinson Hyperlegible Next Variable\",system-ui,sans-serif;padding:11px 18px;border-radius:14px;border:1px solid var(--line);background:var(--raised);color:var(--ink);cursor:pointer;transition:transform .1s,background .15s}.ds-btn:hover{background:color-mix(in srgb,var(--raised) 70%,var(--line))}.ds-btn:focus-visible{outline:2.5px solid var(--accent);outline-offset:2px}.ds-btn:active{transform:scale(.97)}.ds-ghost{background:transparent}.ds-ghost:hover{background:var(--raised)}"
     },
     {
       "name": "Mood Picker",
       "kind": "custom",
       "refersTo": "mood-option",
-      "description": "Five tiles; the chosen one takes the mood colour at 22% over the card.",
-      "html": "<div class=\"ds-moods\"><span class=\"ds-mood\"><span class=\"ds-face\">😣</span>buruk sekali</span><span class=\"ds-mood\"><span class=\"ds-face\">😕</span>kurang baik</span><span class=\"ds-mood ds-on\" style=\"--c:var(--m4)\"><span class=\"ds-face\">🙂</span>baik</span><span class=\"ds-mood\"><span class=\"ds-face\">😄</span>sangat baik</span></div>",
-      "css": ".ds-moods{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;width:340px}.ds-mood{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 2px 8px;border-radius:14px;border:1.5px solid transparent;background:var(--raised);font:12px/1.2 \"Inter Variable\",system-ui,sans-serif;color:var(--ink-2);text-align:center}.ds-face{font-size:30px;line-height:1;filter:grayscale(.35)}.ds-on{background:color-mix(in srgb,var(--c) 22%,var(--surface));border-color:var(--c);color:var(--ink);font-weight:600}.ds-on .ds-face{filter:none;transform:scale(1.12)}"
+      "description": "Five tiles with hand-drawn faces; the picked one takes its dye. Shown: 1, 3 (picked), 5.",
+      "html": "<div class=\"ds-moods\" role=\"radiogroup\" aria-label=\"Bagaimana perasaanmu?\"><label class=\"ds-mood\" style=\"--c:var(--m1)\"><input type=\"radio\" name=\"ds-m\"><svg class=\"ds-face\" width=\"44\" height=\"44\" viewBox=\"0 0 40 40\" aria-hidden=\"true\"><circle cx=\"20\" cy=\"20\" r=\"18.5\" fill=\"var(--c)\"/><path d=\"M12.5 15.5l3.5 2-3.5 2M27.5 15.5l-3.5 2 3.5 2M13.5 29.5q6.5-6 13 0\" fill=\"none\" stroke=\"#1a1d33\" stroke-width=\"2.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg><span>Buruk sekali</span></label><label class=\"ds-mood ds-on\" style=\"--c:var(--m3)\"><input type=\"radio\" name=\"ds-m\" checked><svg class=\"ds-face\" width=\"44\" height=\"44\" viewBox=\"0 0 40 40\" aria-hidden=\"true\"><circle cx=\"20\" cy=\"20\" r=\"18.5\" fill=\"var(--c)\"/><path d=\"M15 17.6v.01M25 17.6v.01M14.5 26.5h11\" fill=\"none\" stroke=\"#1a1d33\" stroke-width=\"2.6\" stroke-linecap=\"round\"/></svg><span>Biasa</span></label><label class=\"ds-mood\" style=\"--c:var(--m5)\"><input type=\"radio\" name=\"ds-m\"><svg class=\"ds-face\" width=\"44\" height=\"44\" viewBox=\"0 0 40 40\" aria-hidden=\"true\"><circle cx=\"20\" cy=\"20\" r=\"18.5\" fill=\"var(--c)\"/><path d=\"M12 18q3-3.6 6 0M22 18q3-3.6 6 0\" fill=\"none\" stroke=\"#1a1d33\" stroke-width=\"2.6\" stroke-linecap=\"round\"/><path d=\"M12.8 23.4h14.4q-1.2 7.4-7.2 7.4t-7.2-7.4z\" fill=\"#1a1d33\" stroke=\"#1a1d33\" stroke-width=\"1.4\" stroke-linejoin=\"round\"/></svg><span>Sangat baik</span></label></div>",
+      "css": ".ds-moods{display:grid;grid-template-columns:repeat(3,96px);gap:8px;font:400 13px/1.2 \"Atkinson Hyperlegible Next Variable\",system-ui,sans-serif}.ds-mood{display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 2px 10px;border-radius:16px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink-2);cursor:pointer;transition:transform .15s,background .2s,border-color .2s}.ds-mood input{position:absolute;opacity:0;width:1px;height:1px}.ds-mood:hover{border-color:var(--field)}.ds-mood:active{transform:scale(.95)}.ds-mood:has(:focus-visible){outline:2.5px solid var(--accent);outline-offset:2px}.ds-face{transition:transform .25s cubic-bezier(.34,1.56,.64,1),opacity .2s}.ds-moods:has(.ds-on) .ds-mood:not(.ds-on) .ds-face{opacity:.55}.ds-on{background:color-mix(in srgb,var(--c) 20%,var(--surface));border-color:var(--c);color:var(--ink);font-weight:700;box-shadow:0 8px 18px -10px color-mix(in srgb,var(--c) 80%,transparent)}.ds-on .ds-face{transform:scale(1.1) rotate(-4deg)}"
+    },
+    {
+      "name": "Kainmu",
+      "kind": "custom",
+      "refersTo": "kain-cloth",
+      "description": "Four weeks as woven threads, one per day in its mood's dye; a missed day is an undyed thread; streak and days recorded below.",
+      "html": "<section class=\"ds-card ds-kain\"><div class=\"ds-kain-head\"><h2>Kainmu</h2><p>3 hari lagi menuju 7 hari</p></div><div class=\"ds-cloth\" role=\"img\" aria-label=\"Kain 28 hari terakhir, satu benang per hari: 24 hari dengan check-in.\"><span class=\"ds-thread\" style=\"--c:var(--m4)\"></span><span class=\"ds-thread\" style=\"--c:var(--m3)\"></span><span class=\"ds-thread\" style=\"--c:var(--m5)\"></span><span class=\"ds-thread\" style=\"--c:var(--m4)\"></span><span class=\"ds-thread\" style=\"--c:var(--m2)\"></span><span class=\"ds-thread ds-plain\"></span><span class=\"ds-thread ds-plain\"></span><span class=\"ds-thread\" style=\"--c:var(--m4)\"></span><span class=\"ds-thread\" style=\"--c:var(--m3)\"></span><span class=\"ds-thread\" style=\"--c:var(--m1)\"></span><span class=\"ds-thread\" style=\"--c:var(--m4)\"></span><span class=\"ds-thread\" style=\"--c:var(--m5)\"></span><span class=\"ds-thread\" style=\"--c:var(--m4)\"></span><span class=\"ds-thread ds-plain\"></span><span class=\"ds-thread\" style=\"--c:var(--m3)\"></span><span class=\"ds-thread\" style=\"--c:var(--m4)\"></span><span class=\"ds-thread\" style=\"--c:var(--m5)\"></span><span class=\"ds-thread\" style=\"--c:var(--m4)\"></span><span class=\"ds-thread\" style=\"--c:var(--m4)\"></span><span class=\"ds-thread\" style=\"--c:var(--m2)\"></span><span class=\"ds-thread\" style=\"--c:var(--m3)\"></span><span class=\"ds-thread\" style=\"--c:var(--m4)\"></span><span class=\"ds-thread\" style=\"--c:var(--m5)\"></span><span class=\"ds-thread\" style=\"--c:var(--m4)\"></span><span class=\"ds-thread\" style=\"--c:var(--m3)\"></span><span class=\"ds-thread\" style=\"--c:var(--m4)\"></span><span class=\"ds-thread\" style=\"--c:var(--m4)\"></span><span class=\"ds-thread ds-open\"></span></div><dl class=\"ds-kain-stats\"><div><dt>hari beruntun</dt><dd>4</dd></div><div><dt>hari tercatat</dt><dd>24</dd></div></dl><p class=\"ds-kain-msg\">Check-in hari ini untuk menyambung jadi 5 hari.</p></section>",
+      "css": ".ds-card{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:18px;box-shadow:var(--shadow);color:var(--ink);font:400 16px/1.5 \"Atkinson Hyperlegible Next Variable\",system-ui,sans-serif;max-width:460px}.ds-kain-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px;margin-bottom:12px}.ds-kain-head h2{margin:0;font:400 21px/1.2 \"Young Serif\",Georgia,serif}.ds-kain-head p{margin:0;font-size:14px;color:var(--ink-2)}.ds-cloth{position:relative;display:grid;grid-template-columns:repeat(28,minmax(0,1fr));gap:3px;height:84px;padding:10px;border-radius:14px;background:var(--raised);overflow:hidden}.ds-cloth::after{content:\"\";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(to bottom,transparent 0 8px,color-mix(in srgb,var(--surface) 30%,transparent) 8px 10px)}.ds-thread{border-radius:999px;min-width:0;background:repeating-linear-gradient(155deg,color-mix(in srgb,var(--c) 78%,#fff) 0 3px,var(--c) 3px 8px);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 60%,var(--ink))}.ds-thread.ds-plain{width:2px;justify-self:center;background:repeating-linear-gradient(to bottom,var(--field) 0 5px,transparent 5px 9px);box-shadow:none;opacity:.6}.ds-thread.ds-open{background:none;box-shadow:none;border:1.5px dashed var(--accent)}.ds-kain-stats{display:flex;gap:28px;margin:16px 0 0}.ds-kain-stats div{display:flex;flex-direction:column-reverse;gap:2px}.ds-kain-stats dt{font-size:14px;color:var(--muted)}.ds-kain-stats dd{margin:0;font:400 40px/1 \"Young Serif\",Georgia,serif;font-variant-numeric:tabular-nums}.ds-kain-msg{margin:12px 0 0;color:var(--ink-2);max-width:46ch}"
+    },
+    {
+      "name": "Reward Panel",
+      "kind": "custom",
+      "refersTo": "reward-panel",
+      "description": "Opens in place under the faces after saving; one mood-aware line. A hard day is acknowledged, never celebrated.",
+      "html": "<div class=\"ds-reward\" role=\"status\"><svg class=\"ds-reward-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M5 12.5l4.5 4.5L19 7.5\"/></svg><span><strong>Tersimpan.</strong> <span class=\"ds-reward-more\">Hari berat juga layak dicatat.</span></span></div>",
+      "css": ".ds-reward{display:flex;align-items:flex-start;gap:10px;padding:12px 14px;border-radius:14px;background:color-mix(in srgb,var(--glow) 16%,var(--surface));color:var(--ink);font:400 15px/1.5 \"Atkinson Hyperlegible Next Variable\",system-ui,sans-serif;max-width:420px}.ds-reward-icon{width:22px;height:22px;flex:none;margin-top:1px;padding:3px;border-radius:50%;background:var(--glow);fill:none;stroke:#1c2350;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}.ds-reward strong{display:block}.ds-reward-more{display:block;color:var(--ink-2)}"
+    },
+    {
+      "name": "Growth Card",
+      "kind": "card",
+      "refersTo": "grow-meter",
+      "description": "Wawasan until 7 days have check-ins: a meter that only fills.",
+      "html": "<section class=\"ds-card ds-grow\"><h2>Wawasanmu sedang tumbuh</h2><p>Pola per hari dan aktivitas mulai terbaca setelah 7 hari dengan check-in.</p><div class=\"ds-meter\"><progress max=\"7\" value=\"4\" aria-label=\"Wawasanmu sedang tumbuh\"></progress><span>4 dari 7 hari</span></div></section>",
+      "css": ".ds-card{border:1px solid var(--line);border-radius:20px;padding:18px;box-shadow:var(--shadow);color:var(--ink);font:400 16px/1.5 \"Atkinson Hyperlegible Next Variable\",system-ui,sans-serif;max-width:460px}.ds-grow{background:color-mix(in srgb,var(--glow) 10%,var(--surface))}.ds-grow h2{margin:0 0 6px;font:400 20px/1.25 \"Young Serif\",Georgia,serif}.ds-grow p{margin:0 0 12px;color:var(--ink-2)}.ds-meter{display:flex;align-items:center;gap:12px;font-size:14px;font-weight:600;color:var(--ink-2)}.ds-meter progress{flex:1;height:10px;appearance:none;border:0;border-radius:999px;background:var(--raised);overflow:hidden}.ds-meter progress::-webkit-progress-bar{background:var(--raised);border-radius:999px}.ds-meter progress::-webkit-progress-value{background:var(--accent);border-radius:999px}.ds-meter progress::-moz-progress-bar{background:var(--accent);border-radius:999px}"
     },
     {
       "name": "Chip",
       "kind": "chip",
       "refersTo": "chip",
-      "description": "Activity or emotion word; selected state inverts to ink.",
-      "html": "<span class=\"ds-chips\"><button class=\"ds-chip\">🎓 kuliah</button><button class=\"ds-chip ds-chip-on\" aria-pressed=\"true\">💼 kerja</button></span>",
-      "css": ".ds-chips{display:flex;gap:6px}.ds-chip{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:6px 12px;font:13.5px \"Inter Variable\",system-ui,sans-serif;cursor:pointer}.ds-chip:hover{border-color:var(--ink-2)}.ds-chip:focus-visible{outline:2.5px solid var(--accent);outline-offset:2px}.ds-chip-on{background:var(--ink);border-color:var(--ink);color:var(--bg)}"
+      "description": "Activity and emotion-word toggles (aria-pressed); selected activities fill with ink.",
+      "html": "<div class=\"ds-chips\"><button class=\"ds-chip\" aria-pressed=\"false\">Kerja</button><button class=\"ds-chip ds-chip-on\" aria-pressed=\"true\">Olahraga</button><button class=\"ds-chip ds-q-green\" aria-pressed=\"true\">Tenang</button></div>",
+      "css": ".ds-chips{display:flex;flex-wrap:wrap;gap:6px}.ds-chip{font:400 14px/1.5 \"Atkinson Hyperlegible Next Variable\",system-ui,sans-serif;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:6px 13px;cursor:pointer;transition:background .15s,border-color .15s}.ds-chip:hover{border-color:var(--field)}.ds-chip:focus-visible{outline:2.5px solid var(--accent);outline-offset:2px}.ds-chip-on{background:var(--ink);border-color:var(--ink);color:var(--bg);font-weight:600}.ds-q-green{background:var(--q-green);border-color:var(--q-green);color:#0f2418;font-weight:600}"
     },
     {
       "name": "Text Field",
       "kind": "input",
       "refersTo": "text-field",
-      "description": "Field edge is its own 3:1 token.",
-      "html": "<label class=\"ds-field\"><span>Catatan</span><input class=\"ds-input\" placeholder=\"Tulis apa saja\" /></label>",
-      "css": ".ds-field{display:flex;flex-direction:column;gap:8px;font:600 14px \"Inter Variable\",system-ui,sans-serif;color:var(--ink)}.ds-input{width:260px;border:1px solid var(--field);background:var(--bg);border-radius:12px;padding:10px 12px;font:15px \"Inter Variable\",system-ui,sans-serif;color:var(--ink)}.ds-input::placeholder{color:var(--muted);opacity:1}.ds-input:focus-visible{outline:2.5px solid var(--accent);outline-offset:2px}"
-    },
-    {
-      "name": "Card",
-      "kind": "card",
-      "refersTo": "card",
-      "description": "The only container: surface, hairline, 18px corners, faint shadow in light.",
-      "html": "<section class=\"ds-card\"><h2>Check-in hari ini</h2><p>Belum ada check-in.</p></section>",
-      "css": ".ds-card{width:300px;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:16px;box-shadow:var(--shadow);font:15px/1.5 \"Inter Variable\",system-ui,sans-serif;color:var(--ink)}.ds-card h2{margin:0 0 10px;font-size:15px;font-weight:650}.ds-card p{margin:0;color:var(--muted)}"
+      "description": "Notes, email and code fields on the page tone with a 3:1 edge.",
+      "html": "<label class=\"ds-field\"><span>Catatan</span><textarea rows=\"3\" placeholder=\"Apa yang terjadi?\"></textarea></label>",
+      "css": ".ds-field{display:flex;flex-direction:column;gap:8px;font:700 15px/1.5 \"Atkinson Hyperlegible Next Variable\",system-ui,sans-serif;color:var(--ink);max-width:420px}.ds-field textarea{font:400 16px/1.5 \"Atkinson Hyperlegible Next Variable\",system-ui,sans-serif;width:100%;border:1px solid var(--field);background:var(--bg);color:var(--ink);border-radius:12px;padding:10px 12px;resize:vertical;caret-color:var(--accent)}.ds-field textarea::placeholder{color:var(--muted);opacity:1}.ds-field textarea:focus-visible{outline:2.5px solid var(--accent);outline-offset:2px}"
     },
     {
       "name": "Tab Bar",
       "kind": "nav",
       "refersTo": "tab-bar",
-      "description": "Four icon-over-label items on an opaque page-colour bar; current item is ink and 600.",
-      "html": "<nav class=\"ds-tabs\" aria-label=\"Utama\"><button class=\"ds-tab ds-tab-on\" aria-current=\"page\"><svg viewBox=\"0 0 24 24\"><path d=\"M12 4v16M4 12h16\"/></svg><span>Hari ini</span></button><button class=\"ds-tab\"><svg viewBox=\"0 0 24 24\"><path d=\"M4 5h16v15H4zM4 10h16M9 3v4M15 3v4\"/></svg><span>Riwayat</span></button><button class=\"ds-tab\"><svg viewBox=\"0 0 24 24\"><path d=\"M4 20V10M10 20V4M16 20v-7M22 20H2\"/></svg><span>Wawasan</span></button></nav>",
-      "css": ".ds-tabs{display:grid;grid-template-columns:repeat(3,1fr);width:300px;padding:6px 8px;background:var(--bg);border-top:1px solid var(--line)}.ds-tab{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;color:var(--muted);font:11.5px \"Inter Variable\",system-ui,sans-serif;cursor:pointer}.ds-tab svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.ds-tab-on{color:var(--ink);font-weight:600}.ds-tab:focus-visible{outline:2.5px solid var(--accent);outline-offset:2px}"
+      "description": "Below 1024px: four tabs on opaque cotton; the current one carries an accent thread above its icon.",
+      "html": "<nav class=\"ds-tabbar\"><button class=\"ds-tab ds-tab-on\" aria-current=\"page\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M9 10h.01M15 10h.01M8.5 14.5q3.5 3 7 0\"/></svg><span>Hari ini</span></button><button class=\"ds-tab\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4\"/></svg><span>Riwayat</span></button><button class=\"ds-tab\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 20V10M10 20V4M16 20v-7M22 20H2\"/></svg><span>Wawasan</span></button><button class=\"ds-tab\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2\"/></svg><span>Pengaturan</span></button></nav>",
+      "css": ".ds-tabbar{display:grid;grid-template-columns:repeat(4,1fr);padding:6px 8px;background:var(--bg);border-top:1px solid var(--line);max-width:420px}.ds-tab{position:relative;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 0 5px;color:var(--muted);font:600 12px/1.3 \"Atkinson Hyperlegible Next Variable\",system-ui,sans-serif;cursor:pointer}.ds-tab svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.ds-tab:hover{color:var(--ink)}.ds-tab:focus-visible{outline:2.5px solid var(--accent);outline-offset:2px}.ds-tab-on{color:var(--ink);font-weight:800}.ds-tab-on::before{content:\"\";position:absolute;top:-7px;left:50%;width:28px;height:3px;margin-left:-14px;border-radius:0 0 3px 3px;background:var(--accent)}"
     },
     {
       "name": "Rail Navigation",
       "kind": "nav",
       "refersTo": "rail-item",
-      "description": "Side rail from 1024px: brand, full-width help pill, then four 44px items; the current one is a raised pill with ink 600.",
-      "html": "<nav class=\"ds-rail\" aria-label=\"Utama\"><button class=\"ds-rail-item ds-rail-on\" aria-current=\"page\"><svg viewBox=\"0 0 24 24\"><path d=\"M12 4v16M4 12h16\"/></svg><span>Hari ini</span></button><button class=\"ds-rail-item\"><svg viewBox=\"0 0 24 24\"><path d=\"M4 5h16v15H4zM4 10h16M9 3v4M15 3v4\"/></svg><span>Riwayat</span></button><button class=\"ds-rail-item\"><svg viewBox=\"0 0 24 24\"><path d=\"M4 20V10M10 20V4M16 20v-7M22 20H2\"/></svg><span>Wawasan</span></button></nav>",
-      "css": ".ds-rail{display:flex;flex-direction:column;gap:4px;width:200px;padding:16px;background:var(--bg);border-right:1px solid var(--line)}.ds-rail-item{border:0;background:none;display:flex;align-items:center;gap:12px;min-height:44px;padding:0 12px;border-radius:12px;font:500 15px/1.5 var(--font);color:var(--ink-2);transition:background .15s}.ds-rail-item svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.ds-rail-item:hover{background:color-mix(in srgb,var(--raised) 55%,var(--bg))}.ds-rail-on{background:var(--raised);color:var(--ink);font-weight:600}.ds-rail-item:focus-visible{outline:2.5px solid var(--accent);outline-offset:2px}"
-    },
-    {
-      "name": "Save Bar",
-      "kind": "custom",
-      "refersTo": "button-primary",
-      "description": "From 1024px the Cancel and Save row of an open check-in sticks to the bottom of the card: opaque surface, a hairline above.",
-      "html": "<div class=\"ds-savebar\"><button class=\"ds-save\">Simpan check-in</button></div>",
-      "css": ".ds-savebar{display:flex;justify-content:flex-end;gap:8px;width:320px;padding:12px 0;background:var(--surface);border-top:1px solid var(--line)}.ds-save{border:1px solid var(--accent);background:var(--accent);color:var(--accent-ink);border-radius:12px;padding:10px 16px;font:600 14px/1.5 var(--font);min-width:160px}.ds-save:focus-visible{outline:2.5px solid var(--accent);outline-offset:2px}"
+      "description": "From 1024px: the same four items in the side rail; the current one is raised with an accent thread down its left edge.",
+      "html": "<nav class=\"ds-rail\"><button class=\"ds-rail-item ds-rail-on\" aria-current=\"page\">Hari ini</button><button class=\"ds-rail-item\">Riwayat</button><button class=\"ds-rail-item\">Wawasan</button></nav>",
+      "css": ".ds-rail{display:flex;flex-direction:column;gap:4px;width:200px;padding:8px;background:var(--bg)}.ds-rail-item{position:relative;display:flex;align-items:center;min-height:44px;padding:0 12px;border:0;border-radius:12px;background:var(--bg);color:var(--ink-2);font:500 15px/1.3 \"Atkinson Hyperlegible Next Variable\",system-ui,sans-serif;text-align:left;cursor:pointer;transition:background .15s}.ds-rail-item:hover{background:color-mix(in srgb,var(--raised) 55%,var(--bg))}.ds-rail-item:focus-visible{outline:2.5px solid var(--accent);outline-offset:2px}.ds-rail-on{background:var(--raised);color:var(--ink);font-weight:700}.ds-rail-on::before{content:\"\";position:absolute;top:10px;left:0;width:3px;height:24px;border-radius:0 3px 3px 0;background:var(--accent)}"
     }
   ],
   "narrative": {
-    "northStar": "The Pocket Journal",
-    "overview": "Rasa looks like a small paper notebook that someone carries in a bag: cool mist-grey pages tinted from the ink, navy ink, a serif for the few words that carry feeling, and a plain sans for everything you have to read fast. Nothing shouts. The only saturated colour on a screen is the mood itself: five hues, one per mood, used for the faces, the calendar days, the chart points and the bars. Chrome stays quiet so a mood colour reads as information, never as decoration.\n\nThe density is low and the pace is slow on purpose. People open Rasa in short gaps and sometimes in a bad hour. Cards are soft (18px corners), controls are generous, and surfaces are told apart by tone (page, card, raised panel) and a one-pixel line, not by heavy shadow. In the dark theme the shadow disappears entirely and tone alone does the work, with amber (`#f2c35b`) replacing navy as the accent.\n\nThe voice is casual Indonesian addressed to \"kamu\". Display type is the only place the system lets itself be expressive: Fraunces for the greeting, the check-in question, dialog titles and the big numbers. Everything an interface does (buttons, labels, chips, fields) is Inter.",
+    "northStar": "Tenun",
+    "overview": "Rasa is woven cloth. The ground is unbleached cotton with a faint grain. The ink is tarum indigo. The five moods are five natural dyes. Every day a person checks in becomes one thread in that day's dye, and four weeks of threads make a small piece of cloth called Kainmu. A day without a check-in is still there, as an undyed thread. The cloth only grows.\n\nThe density is low and the pace is slow on purpose. People open Rasa in short gaps and sometimes in a bad hour. Cards are soft (20px corners), controls are generous (Atkinson Hyperlegible Next at 16px), and surfaces are told apart by tone and a one-pixel line, with a soft pooled shadow in light and none in dark. In dark the cotton becomes an indigo night and the accent turns to turmeric, the same warm light that marks a reward in both themes.\n\nHabit design is part of the visual system, not a layer on top of it. Each part of the loop has a visible form: a cue (the greeting's sub line and a reminder offer), a two-tap action (a face, then Save), an immediate reward that fits the mood, progress that only grows, and gentle recovery after a break. The guardrails are visual too: no guilt in the copy, nothing that loops, nothing in front of Save.",
     "keyCharacteristics": [
-      "Cool mist neutrals (`#f3f5f9` page, `#fcfdff` card, `#e8ecf3` raised), tinted from the navy ink (`#1f2a44`) at the same hue (about 222 degrees): tinted neutrals, never pure white or black.",
-      "One accent role: the primary button, the focus ring and the selected state. It is navy in light and amber in dark. Mood colours are a separate, data-only family.",
-      "Serif for expression (Fraunces), sans for work (Inter). Fixed pixel sizes, no fluid type.",
-      "Flat by default: a hairline border and a faint two-layer shadow in light, no shadow in dark.",
-      "Emoji faces are the mood glyphs; they are decorative and always paired with a word.",
-      "Contrast is a tested property of the tokens, not a hope (see Do's and Don'ts)."
+      "Warm cotton neutrals in light (`bg`, `surface`, `raised`), indigo-black in dark. Never pure white or black on screen.",
+      "One accent role: tarum indigo in light, turmeric in dark. It marks the primary button, the focus ring, the current navigation thread, the open thread for today and progress.",
+      "Five natural-dye mood colours, used for data only, always beside a hand-drawn face and a word.",
+      "Young Serif (400 only) for feeling and figures; Atkinson Hyperlegible Next for everything you read fast.",
+      "Every day is a thread: the cloth, the app icon and the navigation marker all use the same thread form.",
+      "Kind habit loop: cue, two taps, a mood-aware reward, numbers that only grow, an undyed thread for a missed day.",
+      "Contrast and motion limits are tested properties of the stylesheet, not hopes."
     ],
     "rules": [
       {
-        "name": "The Mood Is The Only Loud Colour Rule",
-        "body": "Saturated colour belongs to moods and emotion quadrants. Chrome (borders, buttons, nav) stays on the mist/navy neutrals. A new surface that wants a colour must be showing a mood or a quadrant.",
+        "name": "The Dye Rule",
+        "body": "Saturated colour belongs to the five mood dyes, the four quadrants and the turmeric glow of a reward. Chrome (borders, buttons, navigation) stays on cotton and indigo. A new surface that wants a colour must be showing a mood, a quadrant or a reward.",
         "section": "colors"
       },
       {
         "name": "The Tinted Neutral Rule",
-        "body": "Neutrals are tinted from the ink hue in both themes: mist in light, blue-black in dark. No cream or beige. Never `#fff` for a surface and never `#000` for text on screen. (Print is the one exception: the print block forces white and black.)",
+        "body": "Neutrals are tinted in both themes: warm cotton in light, indigo-black in dark. Never `#fff` for a surface and never `#000` for text on screen. Print is the one exception: the print block forces white and black.",
         "section": "colors"
       },
       {
         "name": "The Words Beside The Colour Rule",
-        "body": "A mood is never shown by colour alone. Every mood colour is paired with its face and its word, charts carry text labels and a data table, and calendar cells carry an accessible name.",
+        "body": "A mood is never shown by colour alone. Every mood colour is paired with its face and its word. Charts carry text labels and a data table. Calendar cells carry an accessible name. The cloth is one image whose name says how many days have a check-in.",
         "section": "colors"
       },
       {
         "name": "The Data Edge Rule",
-        "body": "Pale mood colours reach 3:1 on a light card only with an edge. `--edge-w` is `1px` in light and `0px` in dark, and bars, chart points and calendar marks draw their edge as `color-mix(in srgb, var(--c) 40%, var(--ink))`.",
+        "body": "Pale dyes reach 3:1 on a light card only with an edge. `--edge-w` is `1px` in light and `0px` in dark. Bars and chart points draw their edge as `color-mix(in srgb, var(--c) 40%, var(--ink))`; filled threads carry a 1px inset edge at 60%.",
         "section": "colors"
       },
       {
         "name": "The Fixed Scale Rule",
-        "body": "Sizes are fixed pixel values. There is no `clamp()` and no viewport-based type. A wider screen gets more room, not bigger letters.",
+        "body": "Sizes are fixed pixel values. There is no `clamp()` and no viewport-based type. A wider screen gets more room, not bigger letters. Nothing is smaller than 12px.",
         "section": "typography"
       },
       {
-        "name": "The Tabular Numbers Rule",
-        "body": "Dates, times, counts and averages use `font-variant-numeric: tabular-nums` so columns of numbers do not jitter.",
+        "name": "The One Weight Serif Rule",
+        "body": "Young Serif ships at 400 only, and every serif declaration says 400, so the browser never fakes a bold. Emphasis in the serif comes from size.",
         "section": "typography"
       },
       {
         "name": "The Serif Is For Feeling Rule",
-        "body": "Fraunces is reserved for headings and big figures. Interface text is Inter.",
+        "body": "Young Serif is for headings with a voice and for big figures. Buttons, labels, chips, fields and table cells are Atkinson.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tabular Numbers Rule",
+        "body": "Dates, times, counts, averages and the cloth's figures use `font-variant-numeric: tabular-nums` so numbers do not jitter.",
         "section": "typography"
       },
       {
         "name": "The Tone First Rule",
-        "body": "Separate surfaces by tone and a hairline before reaching for a shadow. Shadows are ambient, never directional drama.",
+        "body": "Separate surfaces by tone and a hairline before reaching for a shadow. Shadows are soft and ambient, never a hard offset.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Grain Behind Rule",
+        "body": "Texture lives on the page ground only, behind every surface and never over text. Cards, fields and bars stay plain.",
         "section": "elevation"
       },
       {
         "name": "The Opaque Bar Rule",
-        "body": "The tab bar and the side rail are painted with solid `--bg`. No translucency or blur, so label contrast never depends on what scrolls behind it. A unit test enforces this.",
+        "body": "The tab bar and the side rail are painted with solid `bg`. No translucency or blur, so label contrast never depends on what scrolls behind them. A unit test enforces this.",
         "section": "elevation"
       }
     ],
     "dos": [
-      "**Do** keep text at 4.5:1 and UI parts (field borders, focus ring, data marks) at 3:1 in both themes. `tests/unit/a11y/contrast.test.ts` computes this from the tokens in `src/styles.css`: `--ink`, `--ink-2`, `--muted` on `--bg`, `--surface` and `--raised`; `--danger` and `--up` on `--bg` and `--surface`; `--accent-ink` on `--accent` and on `--danger`; `--field` and `--accent` at 3:1; each mood mark at 3:1; each quadrant chip's text at 4.5:1.",
-      "**Do** keep every target at least 24 by 24 CSS px (WCAG 2.5.8): 24px checkboxes, 24px chip-remove and info buttons, links inside dialogs at least 24px tall.",
-      "**Do** keep the focus ring visible and un-clipped: `2.5px solid var(--accent)`, `2px` offset, on every interactive element, and keep `scroll-padding-top` and `scroll-padding-bottom` so focus is not hidden under fixed bars.",
-      "**Do** give every screen its own `document.title` and move focus to the new screen's heading on a tab change.",
-      "**Do** put a status message in a live region that is in the page before the text appears.",
-      "**Do** pair every mood colour with its face and word, and give charts a text alternative and a data table.",
-      "**Do** write all UI text in Indonesian, addressed to \"kamu\"; keep it in `src/i18n.ts`, never as a literal in a view.",
+      "**Do** keep text at 4.5:1 and UI parts (field borders, focus ring, data marks) at 3:1 in both themes. `tests/unit/a11y/contrast.test.ts` computes this from the tokens: `ink`, `ink-2`, `muted` on `bg`, `surface` and `raised`; `danger` and `up` on `bg` and `surface`; `accent-ink` on `accent` and `danger`; `field` and `accent` at 3:1; each mood mark at 3:1 on a card and a raised panel; each quadrant chip's text at 4.5:1.",
+      "**Do** keep every target at least 24 by 24 CSS px (WCAG 2.5.8).",
+      "**Do** keep the focus ring visible and un-clipped (`2.5px solid accent`, `2px` offset) and keep the scroll-padding values so focus is not hidden under fixed bars.",
+      "**Do** pair every mood colour with its MoodMark face and its word, and give charts and the cloth a text alternative.",
+      "**Do** use Young Serif at 400 only, and Atkinson Hyperlegible Next for every button, label, chip, field and table cell.",
+      "**Do** keep the habit loop visible on Hari ini: a cue in the greeting's sub line, two taps to save, a reward that fits the mood, the cloth with \"hari tercatat\", and a reminder offer only where push is supported and off.",
+      "**Do** show a missed day as an undyed thread, let \"hari tercatat\" lead after a break, and offer \"Catat untuk kemarin\" when yesterday is empty.",
+      "**Do** acknowledge a hard check-in (mood 1 or 2) in the reward instead of celebrating it, even on a milestone.",
+      "**Do** write all UI text in Indonesian, addressed to \"kamu\", in `src/i18n.ts`, never as a literal in a view.",
       "**Do** keep \"Butuh bantuan sekarang?\" one tap away on every screen, and the streak visible on Hari ini and Wawasan.",
-      "**Do** keep print clean: `.no-print` for controls, white and black palette, no card chrome.",
-      "**Do** write every new layout rule inside `@media screen and (min-width: …)`, and make layouts differ by CSS only, never by rendering different markup per viewport. Keep one DOM order: skip link, help, navigation, screen."
+      "**Do** write every new layout rule inside `@media screen and (min-width: …)`, and keep one DOM order: skip link, help, navigation, screen.",
+      "**Do** keep print clean: `.no-print` for controls, white and black palette, no card chrome, no grain."
     ],
     "donts": [
-      "**Don't** use a mood or quadrant colour for chrome, decoration or a brand accent.",
-      "**Don't** put translucency, blur or a gradient behind the tab bar or any text that must stay readable.",
-      "**Don't** use Fraunces for buttons, labels, chips or table cells.",
-      "**Don't** use fluid type (`clamp()` or viewport units) or sizes below 11.5px.",
-      "**Don't** add a keyframe animation beyond `fade`, `rise` and `sheet-in` without updating the reduced-motion block and its test; no looping or decorative motion.",
+      "**Don't** use a mood, quadrant or glow colour for chrome, decoration or a brand accent, and don't put text on `glow`.",
+      "**Don't** put translucency, blur, a gradient or the grain behind the tab bar, the rail or any text that must stay readable.",
+      "**Don't** use Young Serif for buttons, labels, chips or table cells, and don't give it a weight other than 400.",
+      "**Don't** use fluid type (`clamp()` or viewport units) or sizes below 12px.",
+      "**Don't** add a keyframe beyond `fade`, `rise`, `sheet-in` and `weave` without updating the reduced-motion block and its test. Don't loop any animation.",
+      "**Don't** write guilt or shame copy: no \"you missed\", no broken-streak warnings, no scolding, no red for a gap. A goal is said as days to go (\"3 hari lagi menuju 7 hari\"), never as days lost.",
+      "**Don't** draw a missed day as a hole, a cross or an empty slot, and don't show a number that can go down as the main measure of progress after a break.",
+      "**Don't** require anything but a mood to save a check-in, and don't put a new step, prompt or reward in front of the Save button.",
+      "**Don't** use system emoji as mood faces; use MoodMark.",
       "**Don't** convey state by colour alone, and don't use `confirm()` or `prompt()`.",
-      "**Don't** require anything but a mood to save a check-in, and don't put a new step in front of the Save button.",
       "**Don't** introduce a new radius, shadow or accent colour outside the ladders above without recording it here.",
       "**Don't** silence a detector finding with a detector-disable comment, a config ignore or a rule in this file; change the design instead."
     ]

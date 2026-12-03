@@ -28,6 +28,8 @@ describe("Account card: not signed in", () => {
     expect(screen.getByRole("heading", { name: t.accountTitle })).toBeInTheDocument();
     expect(screen.getByText(t.accountIntro)).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: t.emailLabel })).toBeInTheDocument();
+    // The sign-in form carries the privacy link; the card does not repeat it.
+    expect(screen.getAllByRole("link", { name: t.privacyLink })).toHaveLength(1);
   });
 
   it("says sign-in is unavailable when the build has no server, and offers no form", () => {

@@ -7,6 +7,7 @@ import { byDay } from "../stats";
 import { useStore } from "../store";
 import EntryRow from "./EntryRow";
 import { Icon } from "./Icon";
+import { MoodMark } from "./MoodMark";
 
 /** Months are counted as year * 12 + month, so stepping and comparing them is plain arithmetic. */
 const monthIndex = (d: Date) => d.getFullYear() * 12 + d.getMonth();
@@ -125,7 +126,7 @@ export default function History() {
                     onFocus={() => setActive(k)} onKeyDown={(e) => onKey(e, date)}
                     onClick={() => { if (day) setPicked(k === picked ? null : k); }}>
                     <span className="num" aria-hidden="true">{n}</span>
-                    {mood && <span className="face" aria-hidden="true">{mood.face}</span>}
+                    {mood && <MoodMark mood={mood.value} size={22} />}
                   </button>
                 );
               })}

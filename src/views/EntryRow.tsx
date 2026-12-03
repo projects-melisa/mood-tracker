@@ -8,6 +8,7 @@ import { useStore } from "../store";
 import { ConfirmDialog } from "./Dialog";
 import { dataMessage } from "./errors";
 import { Icon } from "./Icon";
+import { MoodMark } from "./MoodMark";
 
 export default function EntryRow({ e, showDate = false }: { e: Entry; showDate?: boolean }) {
   const { t, edit } = useStore();
@@ -26,7 +27,7 @@ export default function EntryRow({ e, showDate = false }: { e: Entry; showDate?:
 
   return (
     <li className="entry" style={{ ["--c" as string]: m.color }}>
-      <span className="entry-face" aria-hidden="true">{m.face}</span>
+      <span className="entry-face" aria-hidden="true"><MoodMark mood={m.value} size={40} /></span>
       <div className="entry-body">
         <div className="entry-top">
           <strong>{capitalize(t[m.key as keyof typeof t] as string)}</strong>

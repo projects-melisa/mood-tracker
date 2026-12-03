@@ -39,7 +39,7 @@ describe("the layout blocks exist and are for screens only", () => {
 });
 
 describe("Today", () => {
-  it("is one column below 1280 and two (7fr check-in, 5fr list) from 1280", () => {
+  it("is one column below 1280 and two (7fr check-in, 5fr cloth) from 1280", () => {
     expect(tablet.body + desktop.body).not.toMatch(/data-screen="today"/);
     expect(rule(wide.body, 'main[data-screen="today"]')).toMatch(/grid-template-columns:\s*minmax\(0,\s*7fr\)\s*minmax\(0,\s*5fr\)/);
   });
@@ -49,20 +49,17 @@ describe("Today", () => {
     expect(rule(wide.body, 'main[data-screen="today"] > .card')).toMatch(/align-self:\s*start/);
   });
 
-  it("lets the list follow the scroll while a check-in is open, capped to the window so none of it is out of reach", () => {
-    const r = rule(wide.body, 'main[data-screen="today"]:has(.checkin .details) > .card:last-child')!;
-    expect(r).toMatch(/position:\s*sticky/);
-    expect(r).toMatch(/top:\s*24px/);
-    expect(r).toMatch(/max-height:\s*calc\(100dvh\s*-\s*48px\)/);
-    expect(r).toMatch(/overflow-y:\s*auto/);
-    // A scrolling area nobody can see scrolls is a trap: the bar is drawn, thin, in a colour of the palette.
-    expect(r).toMatch(/scrollbar-width:\s*thin/);
-    expect(r).toMatch(/scrollbar-color:\s*var\(--field\)\s+transparent/);
-    // Systems that hide scrollbars until you scroll show nothing at rest, so the edges carry the cue: `local` layers cover the shadows at the ends.
-    expect((r.match(/no-repeat local/g) ?? []).length).toBe(2);
-    expect((r.match(/no-repeat scroll/g) ?? []).length).toBe(2);
-    expect(r).toMatch(/var\(--surface\);\s*$/);
-    // Only while the details are open, and only in two columns: closed, the list is as tall as it is.
+  it("puts the check-in and today's list in the left column and lets the cloth span both rows on the right", () => {
+    expect(rule(wide.body, 'main[data-screen="today"] > .checkin, main[data-screen="today"] > .today-list')).toMatch(/grid-column:\s*1;/);
+    const kain = rule(wide.body, 'main[data-screen="today"] > .kain')!;
+    expect(kain).toMatch(/grid-column:\s*2/);
+    expect(kain).toMatch(/grid-row:\s*span 2/);
+  });
+
+  it("keeps the cloth in view while a long check-in is filled in, and nothing else sticks", () => {
+    const kain = rule(wide.body, 'main[data-screen="today"] > .kain')!;
+    expect(kain).toMatch(/position:\s*sticky/);
+    expect(kain).toMatch(/top:\s*24px/);
     expect(rule(wide.body, 'main[data-screen="today"] > .card')).not.toMatch(/sticky/);
   });
 
@@ -107,9 +104,9 @@ describe("History", () => {
 });
 
 describe("Insights", () => {
-  it("is two equal columns from 768px, with the heading and the stat strip across both", () => {
+  it("is two equal columns from 768px, with the heading, the stat strip and the growth card across both", () => {
     expect(rule(tablet.body, 'main[data-screen="insights"]')).toMatch(/grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
-    expect(tablet.body).toMatch(/main\[data-screen="insights"\] > \.head, main\[data-screen="insights"\] > \.stat-strip\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/);
+    expect(tablet.body).toMatch(/main\[data-screen="insights"\] > \.head, main\[data-screen="insights"\] > \.stat-strip, main\[data-screen="insights"\] > \.grow\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/);
   });
 
   it("does not stretch a card to its neighbour, so an opened value table lengthens only its own card", () => {

@@ -1,16 +1,23 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { EMOTION_DEFS, tpl, word } from "../i18n";
-import { saveEntry } from "../lib/data";
+import { EMOTION_DEFS, LOCALE, tpl, word } from "../i18n";
+import { saveEntry, useEntries } from "../lib/data";
+import { dayKey } from "../lib/db";
 import { usePrefs } from "../lib/prefs";
 import { EMOTIONS, MOODS, quadrants, strategyQuadrant, type Energy, type Mood } from "../moods";
+import { stats } from "../stats";
 import { useStore } from "../store";
 import { dataMessage } from "./errors";
 import { Icon } from "./Icon";
+import { MILESTONES } from "./Kain";
+import { MoodMark } from "./MoodMark";
 
 function toLocalInput(ts: number) {
   const d = new Date(ts - new Date(ts).getTimezoneOffset() * 60000);
   return d.toISOString().slice(0, 16);
 }
+
+/** A different line each day, the same one all day: a small surprise, never a slot machine. */
+const ofTheDay = <T,>(list: readonly T[], ts: number) => list[Math.floor((ts - new Date(ts).getTimezoneOffset() * 60000) / 86_400_000) % list.length];
 
 /** Smooth scrolling is motion the person triggered; it stops when they ask the system for reduced motion (WCAG 2.3.3). */
 const scrollBehavior = (): ScrollBehavior => (matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
@@ -28,7 +35,8 @@ export default function CheckIn() {
   const [when, setWhen] = useState<number | null>(editing?.ts ?? null);
   const [openDef, setOpenDef] = useState<string | null>(null);
   const [tipsFor, setTipsFor] = useState<"red" | "blue" | null>(null);
-  const [flash, setFlash] = useState(false);
+  const [flash, setFlash] = useState<string | null>(null);
+  const { entries } = useEntries();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const top = useRef<HTMLElement>(null);
@@ -40,8 +48,11 @@ export default function CheckIn() {
   useEffect(() => {
     const focus = () => { top.current?.scrollIntoView({ behavior: scrollBehavior(), block: "start" }); top.current?.querySelector<HTMLElement>("input, button")?.focus(); };
     if (new URLSearchParams(location.search).has("checkin")) focus();
+    // "Catat kemarin" on the cloth: the same check-in, with its time set to yesterday evening (changeable before saving).
+    const backfill = (e: Event) => { const ts = (e as CustomEvent<number>).detail; if (typeof ts === "number") setWhen(ts); focus(); };
     addEventListener("rasa:checkin", focus);
-    return () => removeEventListener("rasa:checkin", focus);
+    addEventListener("rasa:backfill", backfill);
+    return () => { removeEventListener("rasa:checkin", focus); removeEventListener("rasa:backfill", backfill); };
   }, []);
 
   useEffect(() => {
@@ -49,6 +60,21 @@ export default function CheckIn() {
     setTags(editing?.tags ?? []); setNote(editing?.note ?? ""); setWhen(editing?.ts ?? null); setError(null);
     if (editing) top.current?.scrollIntoView({ behavior: scrollBehavior() });
   }, [editing]);
+
+  /** What saving this check-in adds, said kindly: a hard day is acknowledged, not celebrated; a streak milestone is named. */
+  function reward(ts: number, m: Mood): string {
+    if (editing) return "";
+    const before = stats(entries);
+    const key = dayKey(ts);
+    if (key !== dayKey(Date.now())) return t.rewardPast;
+    // A hard check-in is met first and only with acknowledgment: no "good start", no milestone, no tally.
+    if (m <= 2) return ofTheDay(t.rewardHard, ts);
+    if (before.days.has(key)) return t.rewardAgain;
+    if (entries.length === 0) return t.rewardFirst;
+    const streak = before.streak + 1;
+    if (MILESTONES.includes(streak)) return tpl(t.rewardMilestone, { n: streak });
+    return ofTheDay(t.rewardPool, ts);
+  }
 
   const toggle = (list: string[], set: (v: string[]) => void, v: string) => set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
@@ -65,12 +91,13 @@ export default function CheckIn() {
       return;
     }
     setBusy(false);
+    const said = reward(ts, mood);
     setTipsFor(editing ? null : strategyQuadrant(mood, energy, emotions));
     setMood(null); setEnergy(null); setEmotions([]); setTags([]); setNote(""); setWhen(null); setOpenDef(null);
     edit(null);
     if (location.search) history.replaceState(null, "", "/");
-    setFlash(true);
-    setTimeout(() => setFlash(false), 1800);
+    setFlash(said);
+    setTimeout(() => setFlash(null), said ? 4200 : 1800);
   }
 
   const shown = quadrants(mood, energy);
@@ -79,12 +106,18 @@ export default function CheckIn() {
   return (
     <section ref={top} className="card checkin" aria-labelledby="checkin-title" style={selectedMood ? { ["--tint" as string]: selectedMood.color } : undefined}>
       <h2 id="checkin-title" className="checkin-title">{t.howFeel}</h2>
+      {when !== null && !editing && !mood && (
+        <p className="checkin-when">
+          {tpl(t.checkinFor, { when: new Date(when).toLocaleString(LOCALE, { weekday: "long", hour: "2-digit", minute: "2-digit" }) })}
+          {" "}<button className="link" onClick={() => setWhen(null)}>{t.whenNow}</button>
+        </p>
+      )}
 
       <div className="moods" role="radiogroup" aria-labelledby="checkin-title">
         {MOODS.map((m) => (
           <label key={m.value} className={`mood ${mood === m.value ? "on" : ""}`} style={{ ["--c" as string]: m.color }}>
             <input type="radio" name="mood" className="sr-only" checked={mood === m.value} onChange={() => setMood(m.value)} />
-            <span className="face" aria-hidden="true">{m.face}</span>
+            <MoodMark mood={m.value} size={44} />
             <span className="mood-label">{t[m.key as keyof typeof t] as string}</span>
           </label>
         ))}
@@ -155,7 +188,9 @@ export default function CheckIn() {
           </div>
         </div>
       )}
-      <div className={`toast ${flash ? "show" : ""}`} role="status" aria-live="polite">{flash ? <><Icon name="check" />{t.saved}</> : ""}</div>
+      <div className={`toast ${flash !== null ? "show" : ""}`} role="status" aria-live="polite">
+        {flash !== null ? <><Icon name="check" /><span><strong>{t.saved}</strong>{flash && <>{" "}<span className="toast-more">{flash}</span></>}</span></> : ""}
+      </div>
       {tipsFor && (
         <section className="tips" aria-labelledby={`${ids}-tips`}>
           <h3 id={`${ids}-tips`} ref={tipsHeading} tabIndex={-1}>{t.tipsTitle}</h3>

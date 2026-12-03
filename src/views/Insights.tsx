@@ -6,6 +6,8 @@ import { moodOf, type Quadrant } from "../moods";
 import { emotionCounts, stats, tagImpact, trend, weekdays } from "../stats";
 import { useStore } from "../store";
 
+/** Days with a check-in after which every card has something to say: a week of weekdays, and room for an activity on 3 days and off 3. */
+const GROW_GOAL = 7;
 const fmt = (n: number) => (Number.isNaN(n) ? "–" : n.toFixed(1));
 /** An average as the mood word it rounds to ("Kurang baik"), which reads faster than "2.0" on a 1-5 scale. */
 const moodWord = (n: number, t: Strings) => (Number.isNaN(n) ? "–" : capitalize(t[moodOf(n).key as keyof Strings] as string));
@@ -74,6 +76,7 @@ export default function Insights() {
   const drags = impact.filter((x) => x.delta <= -0.2).reverse().slice(0, 5);
   const qTotal = Object.values(emo.quadrants).reduce((a, b) => a + b, 0);
   const weekOrder = [1, 2, 3, 4, 5, 6, 0];
+  const recordedDays = s.days.size;
 
   const header = (
     <header className="head row-between">
@@ -89,6 +92,17 @@ export default function Insights() {
   return (
     <>
       {header}
+
+      {recordedDays < GROW_GOAL && (
+        <section className="card grow">
+          <h2>{t.growTitle}</h2>
+          <p>{tpl(t.growBody, { goal: GROW_GOAL })}</p>
+          <div className="grow-meter">
+            <progress max={GROW_GOAL} value={recordedDays} aria-label={t.growTitle} />
+            <span>{tpl(t.growProgress, { n: recordedDays, goal: GROW_GOAL })}</span>
+          </div>
+        </section>
+      )}
 
       <dl className="card stat-strip">
         <div><dt>{t.avg7}</dt><dd className="stat-word">{moodWord(s.avg7, t)}</dd></div>

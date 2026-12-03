@@ -73,7 +73,7 @@ describe.each(Object.entries(themes))("data marks, %s theme (1.4.11)", (_name, t
 });
 
 describe("the dark theme's mark for 'biasa'", () => {
-  // Cool, like the light theme's Stone and the Mist ground: a warm grey read as brown beside the blue-black surfaces.
+  // Cool in dark: a warm grey read as brown beside the indigo-black surfaces. (The light theme's mark is a warm stone on the cotton ground.)
   it.each([["dark", dark], ["automatic dark", darkAuto]] as const)("is a cool neutral in the %s theme (blue channel above red)", (_n, tokens) => {
     const [r, , b] = [1, 3, 5].map((i) => parseInt(tokens["--m3"].slice(i, i + 2), 16));
     expect(b).toBeGreaterThan(r);
@@ -124,12 +124,15 @@ describe("rules that cannot be checked in jsdom", () => {
   it("removes movement when the person asks for reduced motion (2.3.3)", () => {
     const block = css.match(/@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n\}/)?.[1] ?? "";
     expect(block).toMatch(/html \{ scroll-behavior: auto; \}/);
-    expect(block).toMatch(/\.details, \.install-sheet \{ animation-name: fade; \}/);
+    expect(block).toMatch(/\.details, \.install-sheet, \.thread\.just \{ animation-name: fade; \}/);
     expect(css).toMatch(/@keyframes fade \{ from \{ opacity: 0; \} \}/);
-    expect(block).toMatch(/\.toast, \.toast\.show \{ transform: translate\(-50%, 0\); \}/);
-    expect(block).toMatch(/\.mood:active, \.btn:active, \.mood\.on \.face \{ transform: none; \}/);
+    // The reward after saving opens by growing; with reduced motion it only fades in.
+    expect(block).toMatch(/\.toast, \.toast\.show \{ transition: opacity 0\.2s; \}/);
+    expect(block).toMatch(/\.mood:active, \.btn:active, \.mood\.on \.mood-mark \{ transform: none; \}/);
     expect(block).toMatch(/\.bar \{ transition: none; \}/);
     // Every keyframe animation outside this block is one of those above, so nothing else can move.
-    expect([...css.matchAll(/@keyframes ([\w-]+)/g)].map((m) => m[1]).sort()).toEqual(["fade", "rise", "sheet-in"]);
+    expect([...css.matchAll(/@keyframes ([\w-]+)/g)].map((m) => m[1]).sort()).toEqual(["fade", "rise", "sheet-in", "weave"]);
+    // Nothing loops: an animation that repeats on its own would need a way to pause it (2.2.2).
+    expect(css).not.toMatch(/infinite/);
   });
 });

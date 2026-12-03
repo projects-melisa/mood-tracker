@@ -29,7 +29,8 @@ export default function Account() {
       {auth.status === "loading" && <p className="muted">{t.loading}</p>}
       {auth.status === "signed-out" && (<><p className="hint">{t.accountIntro}</p><Login /></>)}
       {auth.status === "signed-in" && <SignedIn />}
-      {auth.status !== "signed-in" && <p className="hint mt"><PrivacyLink /></p>}
+      {/* Signed out, the sign-in form carries the link under its email note; one link per card. */}
+      {(auth.status === "unconfigured" || auth.status === "loading") && <p className="hint mt"><PrivacyLink /></p>}
     </section>
   );
 }

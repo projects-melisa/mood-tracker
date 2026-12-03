@@ -177,4 +177,4 @@ docs/                   DEPLOY.md, PRIVACY.md
 
 Repo ini belum punya berkas `LICENSE`, dan `package.json` menandainya `private`. Tanpa lisensi, semua hak ada pada pemiliknya. Pemilik perlu memilih lisensi sebelum orang lain memakai atau menyalin kodenya.
 
-Komponen pihak ketiga yang ikut dikirim: font Fraunces dan Inter (SIL OFL 1.1, berkasnya ada di `public/fonts/`), dan `web-push` (MPL-2.0, dipakai tanpa modifikasi).
+Komponen pihak ketiga yang ikut dikirim: font Young Serif dan Atkinson Hyperlegible Next (SIL OFL 1.1, berkasnya ada di `public/fonts/`), dan `web-push` (MPL-2.0, dipakai tanpa modifikasi).

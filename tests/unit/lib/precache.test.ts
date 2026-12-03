@@ -5,16 +5,16 @@ describe("precacheUrls", () => {
   const dist = [
     "index.html", "sw.js", "manifest.webmanifest", "icons/icon-192.png", "icons/badge-96.png", "icons/icon.svg",
     "assets/index-abc123.js", "assets/index-abc123.css", "assets/index-abc123.js.map",
-    "assets/inter-latin-opsz-normal-HASH.woff2", "assets/inter-latin-ext-opsz-normal-HASH.woff2", "assets/inter-cyrillic-opsz-normal-HASH.woff2",
-    "assets/fraunces-latin-opsz-normal-HASH.woff2", "fonts/OFL-Inter.txt", "robots.txt",
+    "assets/atkinson-hyperlegible-next-latin-wght-normal-HASH.woff2", "assets/atkinson-hyperlegible-next-latin-ext-wght-normal-HASH.woff2",
+    "assets/young-serif-latin-400-normal-HASH.woff2", "assets/young-serif-latin-400-normal-HASH.woff", "fonts/OFL-YoungSerif.txt", "robots.txt",
   ];
 
   it("lists the shell, the hashed code and style, the icons, and only the Latin fonts", () => {
     expect(precacheUrls(dist)).toEqual([
-      "/assets/fraunces-latin-opsz-normal-HASH.woff2",
+      "/assets/atkinson-hyperlegible-next-latin-wght-normal-HASH.woff2",
       "/assets/index-abc123.css",
       "/assets/index-abc123.js",
-      "/assets/inter-latin-opsz-normal-HASH.woff2",
+      "/assets/young-serif-latin-400-normal-HASH.woff2",
       "/icons/badge-96.png",
       "/icons/icon-192.png",
       "/icons/icon.svg",

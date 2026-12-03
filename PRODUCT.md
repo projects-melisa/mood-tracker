@@ -46,7 +46,7 @@ What future work must keep:
 - Indonesian is the only UI language. Stored data keeps English keys (emotion words, tag ids, `lang`) so exports and sync stay compatible.
 - Limits: 20,000 check-ins and 20 MiB per account. Deleted check-ins leave a tombstone for 30 days.
 - Stack in place: React 19, Vite, TypeScript, IndexedDB offline-first, Supabase (Auth, Postgres, pg_cron), a Vercel Function (Hono) for push, account deletion and reminders. Sign-in email uses Supabase's built-in email, with no custom SMTP.
-- Production: https://mood-tracker-eight-ochre.vercel.app. Not yet tested on physical iOS or Android devices.
+- Production: https://rasa-mood-tracker.vercel.app. Not yet tested on physical iOS or Android devices.
 
 ## Brand Commitments
 
@@ -64,7 +64,7 @@ What future work must keep:
 
 1. **Saving is never blocked.** The fastest path is mood, then Save. Nothing new may stand in front of it.
 2. **Name the feeling precisely.** Help people move from "bad" to a specific word, with its meaning at hand.
-3. **Keep the rhythm.** Reminders and the streak exist to make regular check-ins easy to keep.
+3. **Keep the rhythm.** Reminders and the streak exist to make regular check-ins easy to keep. Habit design stays kind: a missed day is an undyed thread, never a hole or a scolding; the days recorded only grow; a forgotten yesterday can be logged; a hard check-in is acknowledged, not celebrated; nothing loops or nags.
 4. **Patterns, not verdicts.** Show what goes together in the person's own data. Never diagnose or claim cause.
 5. **Built for a short moment and for a session.** Every screen works one-handed in seconds, and the summary reads well on paper for a professional.
 
