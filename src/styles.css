@@ -1,8 +1,8 @@
 :root {
-  --bg: #f7f4ee;
-  --surface: #fffdf9;
-  --raised: #efeae1;
-  --line: #e3ddd2;
+  --bg: #f3f5f9;
+  --surface: #fcfdff;
+  --raised: #e8ecf3;
+  --line: #d8deea;
   --ink: #1f2a44;
   --ink-2: #4b5468;
   /* 4.5:1 or better on --bg, --surface and --raised (WCAG 1.4.3). */
@@ -13,11 +13,11 @@
   --edge-w: 1px;
   --up: #1a7346;
   --accent: #1f2a44;
-  --accent-ink: #fffdf9;
+  --accent-ink: #fcfdff;
   --danger: #b4352b;
   --m1: #8a74d6;
   --m2: #5b8fd6;
-  --m3: #a8a196;
+  --m3: #a3a8b4;
   --m4: #5fb884;
   --m5: #efad35;
   --q-red: #e0644f;
@@ -35,14 +35,14 @@
   :root:not([data-theme="light"]) {
     --bg: #14181f; --surface: #1c212b; --raised: #262c38; --line: #2e3542;
     --ink: #eef0f4; --ink-2: #c4c9d4; --muted: #9aa1b0; --accent: #f2c35b; --accent-ink: #14181f;
-    --danger: #ff8a7a; --m3: #8d8a84; --field: #707889; --up: #5fb884; --edge-w: 0px;
+    --danger: #ff8a7a; --m3: #8e94a3; --field: #707889; --up: #5fb884; --edge-w: 0px;
     --shadow: none; color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --bg: #14181f; --surface: #1c212b; --raised: #262c38; --line: #2e3542;
   --ink: #eef0f4; --ink-2: #c4c9d4; --muted: #9aa1b0; --accent: #f2c35b; --accent-ink: #14181f;
-  --danger: #ff8a7a; --m3: #8d8a84; --field: #707889; --up: #5fb884; --edge-w: 0px;
+  --danger: #ff8a7a; --m3: #8e94a3; --field: #707889; --up: #5fb884; --edge-w: 0px;
   --shadow: none; color-scheme: dark;
 }
 
@@ -90,6 +90,8 @@ h2 { font-size: 15px; margin-bottom: 10px; }
 .sub { margin: 6px 0 0; color: var(--ink-2); }
 .muted { color: var(--muted); }
 .hint { color: var(--muted); font-size: 13px; margin: -4px 0 10px; }
+/* The box's label is one line of text over its hint: the negative top margin above pulled the hint into the label. */
+.check .hint { margin: 2px 0 0; }
 .note { font-size: 13.5px; background: var(--raised); padding: 10px 12px; border-radius: 12px; margin: 10px 0 0; }
 .about { color: var(--muted); font-size: 12.5px; text-align: center; padding: 4px 12px; }
 .mt { margin-top: 18px; }
@@ -105,7 +107,8 @@ h2 { font-size: 15px; margin-bottom: 10px; }
 }
 
 /* Check-in */
-.checkin { position: relative; border-top: 4px solid var(--tint, var(--line)); transition: border-color 0.3s; }
+/* The top edge is 1px like the others (it used to be a 4px band); the extra 3px of padding keeps the title and everything below where they were. */
+.checkin { position: relative; padding-top: 19px; border-color: color-mix(in srgb, var(--tint, var(--line)) 45%, var(--line)); transition: border-color 0.3s; }
 .checkin-title { font: 600 21px/1.2 var(--serif); margin-bottom: 14px; }
 .moods { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
 .mood {
@@ -238,6 +241,8 @@ input[type="time"] { width: auto; }
 .bar-track { width: 100%; max-width: 34px; height: 110px; background: var(--raised); border-radius: 8px; display: flex; align-items: flex-end; overflow: hidden; }
 .bar { width: 100%; border-radius: 8px; min-height: 4px; transition: height 0.4s; border: var(--edge-w) solid color-mix(in srgb, var(--c) 40%, var(--ink)); }
 .bar-label { font-size: 12px; color: var(--muted); }
+/* The value is drawn from 768px (the phone render is unchanged); the aria-label of the item already carries it for a screen reader. */
+.bar-val { display: none; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink-2); }
 .impact { list-style: none; padding: 0; margin: 0; }
 .impact li { display: flex; justify-content: space-between; padding: 7px 0; border-top: 1px solid var(--line); }
 .impact li:first-child { border-top: 0; }
@@ -293,6 +298,8 @@ input[type="time"] { width: auto; }
 .dialog-body { color: var(--ink-2); font-size: 14.5px; }
 .dialog-body p { margin: 0 0 8px; }
 .dialog-actions { justify-content: flex-end; flex-wrap: wrap; }
+/* A confirmation wraps its text, typing box and buttons in a form, which is not the dialog's flex column: without this the box and the buttons touched. */
+.dialog form { display: flex; flex-direction: column; gap: 12px; }
 
 /* Consent and privacy text */
 .consent-title { margin-bottom: 8px; }
@@ -328,8 +335,8 @@ input[type="time"] { width: auto; }
 .tips h3 { margin: 0 0 4px; font-size: 16px; }
 .tips ul { margin: 8px 0; padding-left: 20px; display: grid; gap: 6px; }
 .chip-wrap { display: inline-flex; align-items: center; gap: 2px; }
-.chip-info { min-width: 24px; min-height: 24px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); display: inline-grid; place-items: center; opacity: 0.75; }
-.chip-info:hover, .chip-info:focus-visible { opacity: 1; color: var(--ink); }
+.chip-info { min-width: 24px; min-height: 24px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); display: inline-grid; place-items: center; }
+.chip-info:hover, .chip-info:focus-visible { color: var(--ink); }
 .chip-info[aria-expanded="true"] { color: var(--ink); background: var(--raised); }
 .def:not(:empty) { margin-top: 8px; padding: 10px 12px; border-radius: 12px; background: var(--raised); font-size: 14px; }
 .def p { margin: 0; }
@@ -348,7 +355,7 @@ input[type="time"] { width: auto; }
 .summary-footer { margin-top: 20px; }
 
 @media print {
-  .tabbar, .topbar, .no-print, .offline, .sync-pill, .toast { display: none !important; }
+  .rail, .tabbar, .topbar, .no-print, .offline, .sync-pill, .toast { display: none !important; }
   :root, :root[data-theme="dark"] { --bg: #fff; --surface: #fff; --raised: #f2f2f2; --line: #ccc; --ink: #000; --ink-2: #222; --muted: #444; color-scheme: light; }
   body { background: #fff; color: #000; }
   .page { max-width: none; padding: 0; }
@@ -376,6 +383,8 @@ input[type="time"] { width: auto; }
   animation: sheet-in 0.36s cubic-bezier(0.16, 1, 0.3, 1);
 }
 @keyframes sheet-in { from { opacity: 0; transform: translate(-50%, 14px); } }
+/* After the sheet's own `animation` shorthand, which would otherwise put the sliding animation back (the block near the top comes earlier). */
+@media (prefers-reduced-motion: reduce) { .install-sheet { animation-name: fade; } }
 .install-icon { display: block; border-radius: 11px; }
 .install-text h2 { margin: 2px 0 4px; font: 600 15px/1.3 var(--font); }
 .install-text p { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--ink-2); }
@@ -386,6 +395,9 @@ input[type="time"] { width: auto; }
 .install-close { margin-top: -6px; }
 /* While the sheet is up, the end of the page can still scroll clear of it. */
 .app:has(.install-sheet) .page { padding-bottom: calc(env(safe-area-inset-bottom) + 240px); }
+/* Below 1024px the sheet sits 72px above the tab bar and is up to 180px tall, so a focused control stops above all of it (WCAG 2.4.11).
+   From 1024px there is no tab bar and a smaller value replaces this one. */
+html:has(.install-sheet) { scroll-padding-bottom: calc(env(safe-area-inset-bottom) + 272px); }
 @media (max-width: 359px) {
   .install-sheet { grid-template-columns: minmax(0, 1fr) auto; }
   .install-icon { display: none; }
@@ -398,3 +410,164 @@ input[type="time"] { width: auto; }
 .chip-info .icon { width: 16px; height: 16px; stroke-width: 1.8; }
 .with-icon { display: inline-flex; align-items: center; gap: 6px; }
 .btn.with-icon { padding-left: 10px; }
+
+/* Shell wrappers and the skip link. These are the only desktop-related rules outside @media screen, and none of them draws a box:
+   below 1024px the rail disappears into its parent, so the top bar and the fixed tab bar look exactly as before. */
+.rail { display: contents; }
+.brand { display: none; }
+/* Column wrappers (Settings, Summary): they draw nothing until a wide window turns them into columns. */
+.col, .summary-layout { display: contents; }
+.skip-link {
+  position: fixed; z-index: 200; left: 8px; top: 8px; transform: translateY(-200%);
+  padding: 10px 16px; border-radius: 12px; font-size: 14px; font-weight: 600; text-decoration: none;
+  background: var(--accent); color: var(--accent-ink);
+}
+.skip-link:focus-visible { transform: none; }
+
+/* Every layout rule for wider screens sits inside @media screen: the printed summary is laid out at paper width (A4 is about 794px
+   portrait and 1123px landscape), so a bare min-width rule would reach it. */
+
+/* Tablet portrait: the tab bar stays at the bottom and the page gets wider. */
+@media screen and (min-width: 768px) {
+  .page { max-width: 784px; padding-inline: 32px; }
+  .topbar { max-width: 784px; padding-inline: 32px; }
+  .notice { max-width: 720px; }
+  .tabbar { padding-inline: max(8px, calc(50vw - 360px)); }
+  /* The page got wider, so the privacy notice keeps a reading measure of about 70 characters instead of following it. */
+  main[data-screen="privacy"] > .head, main[data-screen="privacy"] > .card.prose, main[data-screen="privacy"] > .about { width: 100%; max-width: calc(60ch + 80px); margin-inline: auto; }
+  main[data-screen="privacy"] > .card.prose { padding: 32px 40px; }
+  /* The column is wider than a phone's, so the calendar days are taller too. */
+  .cal-day { min-height: 56px; }
+  /* The title and the buttons in the heading start where the cards below start; the 4px inset shows once a button has a fill and an edge. */
+  main[data-screen] > .head, .summary-layout .head { padding-inline: 0; }
+
+  /* Insights: the cards are small and independent, so two columns from here. Each stack keeps its own height (an opened value table lengthens
+     only the left one), and the heading and the three numbers span both. */
+  main[data-screen="insights"] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; row-gap: 14px; align-content: start; }
+  main[data-screen="insights"] > .head, main[data-screen="insights"] > .stat-strip { grid-column: 1 / -1; }
+  main[data-screen="insights"] > .card { align-self: start; }
+  /* Two stacks rather than rows: a row takes the height of its taller card and leaves a gap under the other. The wrappers are display: contents below this width. */
+  main[data-screen="insights"] > .col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  main[data-screen="insights"] > .card:nth-child(2):last-child { grid-column: 1 / -1; }
+  /* The first stack is the shorter one, so its last card takes what is left and both stacks end on the same line; the weekday bars take that height
+     instead of leaving it empty (the track stays 110px at the least, and a bar's height is still its share of the track). */
+  main[data-screen="insights"] > .col:first-of-type > .card:last-child { flex: 1; display: flex; flex-direction: column; }
+  main[data-screen="insights"] > .col:first-of-type > .card:last-child .bars { flex: 1; align-items: stretch; }
+  main[data-screen="insights"] > .col:first-of-type > .card:last-child .bar-track { height: auto; flex: 1; min-height: 110px; }
+  /* A fixed 16px line, empty or not, so a day without a check-in keeps its bar and label on the same lines as the others. */
+  .bar-val { display: block; height: 16px; line-height: 16px; }
+
+  /* Consent replaces the screen: one card with the five facts as label and text side by side, instead of stacked. */
+  main[data-screen="consent"] .consent { max-width: 680px; margin-inline: auto; padding: 24px 28px; }
+  .consent-list > div { display: grid; grid-template-columns: 10rem minmax(0, 1fr); column-gap: 16px; }
+  .consent-list dd { margin: 0; }
+  /* A short first label is only as tall as its 24px box, so the two boxes touched. */
+  .consent .check + .check { margin-top: 8px; }
+}
+
+/* From 1024px a side rail replaces the tab bar, and nothing is fixed or sticky over the content. */
+@media screen and (min-width: 1024px) {
+  :root { --rail-w: 232px; --gutter: 40px; }
+  /* Nothing sticks above the content any more; the bottom value stays for the install sheet and the tab-bar-free end of the page. */
+  html { scroll-padding-top: 24px; scroll-padding-bottom: 96px; }
+  html:has(.install-sheet) { scroll-padding-bottom: 200px; }
+
+  .app { display: grid; grid-template-columns: var(--rail-w) minmax(0, 1fr); align-items: start; max-width: 1512px; margin-inline: auto; }
+  /* Not sticky: a sticky bar at top: 0 would cover the top of the rail (brand and help button) whenever it shows. */
+  .app > .statusbar, .app > div[role="status"], .app > .notice { grid-column: 1 / -1; position: static; }
+  .app > .notice { width: 100%; margin-block: 12px 0; }
+
+  .rail {
+    display: flex; flex-direction: column; gap: 20px; grid-column: 1; align-self: start;
+    position: sticky; top: 0; height: 100dvh; overflow-y: auto; padding: 28px 16px 24px;
+    background: var(--bg); border-right: 1px solid var(--line);
+  }
+  .rail .topbar { display: flex; flex-direction: column; align-items: stretch; gap: 14px; max-width: none; margin: 0; padding: 0; }
+  .brand { display: flex; align-items: center; gap: 10px; padding-inline: 12px; font: 600 22px/1.2 var(--serif); color: var(--ink); }
+  .brand img { width: 28px; height: 28px; border-radius: 8px; }
+  .help-btn { width: 100%; min-height: 40px; padding: 6px 14px; white-space: normal; }
+  .tabbar { position: static; display: flex; flex-direction: column; gap: 4px; padding: 0; background: var(--bg); border: 0; }
+  .tabbar button {
+    flex-direction: row; justify-content: flex-start; gap: 12px; min-height: 44px; padding: 0 12px;
+    border-radius: 12px; font-size: 15px; font-weight: 500; color: var(--ink-2); transition: background 0.15s;
+  }
+  .tabbar button:hover { background: color-mix(in srgb, var(--raised) 55%, var(--bg)); }
+  .tabbar button.on { background: var(--raised); color: var(--ink); font-weight: 600; }
+  .tabbar svg { width: 20px; height: 20px; }
+
+  .page { grid-column: 2; width: 100%; max-width: 800px; margin-inline: auto; padding: 32px var(--gutter) 64px; }
+  .app:has(.install-sheet) .page { padding-bottom: 200px; }
+
+  /* The shell is centred, so the middle of the content column is 50% plus half the rail, at any width. No tab bar to clear. */
+  .install-sheet { left: calc(50% + var(--rail-w) / 2); bottom: calc(env(safe-area-inset-bottom) + 24px); width: min(560px, calc(100vw - var(--rail-w) - 2 * var(--gutter))); }
+  /* A check-in in progress is never covered: while its details are open the sheet steps aside and comes back after saving. */
+  .app:has(.checkin .details) .install-sheet { display: none; }
+
+  /* Save stays in reach when the open check-in is taller than the window, so choosing a mood and saving never needs a scroll.
+     Opaque, so the label's contrast does not depend on what scrolls under it. */
+  .checkin .details > .actions { position: sticky; bottom: 0; margin-top: 4px; padding-block: 12px; background: var(--surface); border-top: 1px solid var(--line); }
+  /* The bar carries the card's bottom spacing while a check-in is open, so the card ends where it always did. */
+  .checkin:has(.details) { padding-bottom: 4px; }
+
+  /* History: the month beside the list of days. Nothing nests a scroll area: the list scrolls with the page and the calendar stays put. */
+  main[data-screen="history"] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; row-gap: 14px; align-content: start; }
+  main[data-screen="history"] > .head { grid-column: 1 / -1; }
+  main[data-screen="history"] > .card { align-self: start; }
+}
+/* Sticky only when the whole month fits the window with room to spare; on a short window it scrolls like everything else. */
+@media screen and (min-width: 1024px) and (min-height: 720px) {
+  main[data-screen="history"] > section[aria-labelledby="cal-title"] { position: sticky; top: 24px; }
+}
+
+/* From 1280px the screens that have two jobs put them side by side. Source order is the visual order (heading, then left, then right),
+   so Tab and the reading order match what is seen. The shell stops growing at 1512px, so a column never gets wider than about 700px. */
+@media screen and (min-width: 1280px) {
+  main[data-screen="today"] { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); column-gap: 24px; row-gap: 14px; align-content: start; }
+  main[data-screen="today"] > .head, main[data-screen="today"] > .support { grid-column: 1 / -1; }
+  main[data-screen="today"] > .card { align-self: start; }
+  /* While a check-in is being filled in it is a long form, and the list of today's check-ins would float in empty space beside it.
+     The list follows the scroll instead, capped to the window so a long list (or a long note) is scrolled inside it and never sits out of reach.
+     A thin scrollbar is asked for, and edge shadows that appear only where there is more to scroll to say the same on systems that hide scrollbars until you scroll
+     (the classic scroll-shadow background: the two `local` layers cover the shadows once the end is reached). */
+  main[data-screen="today"]:has(.checkin .details) > .card:last-child { position: sticky; top: 24px; max-height: calc(100dvh - 48px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--field) transparent;
+    background:
+      linear-gradient(var(--surface) 30%, transparent) top / 100% 36px no-repeat local,
+      linear-gradient(transparent, var(--surface) 70%) bottom / 100% 36px no-repeat local,
+      radial-gradient(farthest-side at 50% 0, color-mix(in srgb, var(--field) 50%, transparent), transparent) top / 100% 14px no-repeat scroll,
+      radial-gradient(farthest-side at 50% 100%, color-mix(in srgb, var(--field) 50%, transparent), transparent) bottom / 100% 14px no-repeat scroll,
+      var(--surface); }
+  /* The page itself is wider only where there are two columns to fill; reading screens (Privacy, Consent) keep their narrow column. */
+  main[data-screen="history"] { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+  main[data-screen="settings"] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; row-gap: 14px; align-content: start; }
+  main[data-screen="settings"] > .head, main[data-screen="settings"] > .about { grid-column: 1 / -1; }
+  /* Wrappers, not CSS columns: a column-count layout moves cards between columns whenever one grows (an opened sign-in form), and the reading order would change with it. */
+  .col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+  /* A check-in row: face, words and buttons keep their places; the note drops to its own line under the words and runs under the buttons too,
+     so a long note is no longer a 230px column. The body is display: contents, so the DOM (and Tab and reading order) is untouched. */
+  .entry { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 0 12px; }
+  .entry-body { display: contents; }
+  .entry-face { grid-row: 1 / span 3; }
+  .entry-top { grid-column: 2; grid-row: 1; }
+  .entry-words { grid-column: 2; grid-row: 2; }
+  .entry-note { grid-column: 2 / -1; grid-row: 3; }
+  .entry-actions { grid-column: 3; grid-row: 1 / span 2; }
+
+  /* Summary: the controls (Back, Print, period) in a 300px column, the sheet beside it. The sheet stops at 760px, which is about 85 characters of
+     text, and the pair is centred. The sheet itself is untouched: print never sees these rules. */
+  .summary-layout { display: grid; grid-template-columns: 300px minmax(0, 760px); column-gap: 24px; justify-content: center; align-items: start; }
+  /* In 300px, Back and Print do not fit on one line, so each takes a line and the full width of the column, the edge of the card below. The
+     heading's own 8px top padding goes, so Back starts where the sheet's top edge is. */
+  .summary-layout .head { flex-wrap: wrap; padding-top: 0; }
+  .summary-layout .head .btn { flex: 1 1 100%; justify-content: center; }
+  main[data-screen="today"], main[data-screen="history"], main[data-screen="insights"], main[data-screen="settings"], main[data-screen="summary"] { max-width: 1280px; }
+}
+/* The controls follow the sheet down the page, but only where they fit in the window with the sheet's top still in view. */
+@media screen and (min-width: 1280px) and (min-height: 640px) {
+  .summary-layout > .no-print { position: sticky; top: 24px; }
+}
+
+/* Windows High Contrast turns every background the same colour, so the current item in the navigation needs a mark that is not colour or fill. */
+@media (forced-colors: active) {
+  .tabbar button[aria-current="page"] span { text-decoration: underline 2px; text-underline-offset: 4px; }
+}

@@ -98,9 +98,18 @@ export default function App() {
   const screenTitle = showConsent ? t.consentTitle : tab === "privacy" ? t.privacyLink : tab === "summary" ? t.summaryTitle : t[tab];
   useEffect(() => { document.title = `${screenTitle} · Rasa`; }, [screenTitle]);
 
-  // The tab bar comes after the page in the reading order. After choosing a tab, focus would stay down there and the person
-  // would have to go backwards through the whole page, so focus moves to the new screen's heading (WCAG 2.4.3).
+  // After choosing a tab, focus would stay on the (already chosen) nav item. It moves to the new screen's heading instead, so Tab
+  // continues from the content and a screen reader announces where it landed (WCAG 2.4.3). The skip link uses the same move.
+  // A tab change has already scrolled to the top, so it keeps preventScroll; the skip link can be used from anywhere on a scrolled page,
+  // so it lets the browser bring the heading into view (scroll-padding keeps it clear of the bars; WCAG 2.4.7).
+  // A screen without a heading sends focus to the main region, so the skip link never leaves it where it was.
   const main = useRef<HTMLElement>(null);
+  const focusHeading = useCallback((scroll = false) => {
+    const target = main.current?.querySelector("h1") ?? main.current;
+    if (!target) return;
+    target.setAttribute("tabindex", "-1");
+    target.focus(scroll ? undefined : { preventScroll: true });
+  }, []);
   const shownTab = useRef(tab);
   useEffect(() => {
     if (shownTab.current === tab) return;
@@ -108,11 +117,8 @@ export default function App() {
     // Focus already went to something on the new screen (a reminder tapped from another tab puts it on the check-in): leave it there.
     const at = document.activeElement;
     if (at && at !== main.current && main.current?.contains(at)) return;
-    const heading = main.current?.querySelector("h1");
-    if (!heading) return;
-    heading.setAttribute("tabindex", "-1");
-    heading.focus({ preventScroll: true });
-  }, [tab]);
+    focusHeading();
+  }, [tab, focusHeading]);
 
   useEffect(() => {
     const on = () => setOnline(true), off = () => setOnline(false);
@@ -167,6 +173,8 @@ export default function App() {
   return (
     <StoreContext.Provider value={store}>
       <div className="app">
+        {/* preventDefault keeps the address as it is (no "#main" appended to ?tab=…); focus goes where a tab change sends it. */}
+        <a className="skip-link no-print" href="#main" onClick={(e) => { e.preventDefault(); focusHeading(true); }}>{t.skipToContent}</a>
         {/* A live region has to be in the page before its text appears, or a screen reader may not announce it (WCAG 4.1.3).
             Only going offline is announced; the pending count changes often and is read when someone moves through the page. */}
         <div className="statusbar no-print">
@@ -180,10 +188,23 @@ export default function App() {
           <Notice alert text={{ "link-error": t.authLinkError, "db-blocked": t.dbUpgradeNeeded, "db-error": t.dbError }[banner]} dismiss={t.dismiss} onDismiss={() => setBanner(null)}
             reload={banner === "db-blocked" || banner === "db-error" ? t.reload : undefined} />
         )}
-        <header className="topbar no-print">
-          <button className="help-btn" onClick={openHelp}>{t.helpNow}</button>
-        </header>
-        <main className="page" ref={main}>
+        {/* One DOM order at every width: help, then navigation, then the screen. From 1024px CSS turns .rail into a side column;
+            below that it is display: contents, so the top bar and the fixed tab bar behave as before. */}
+        <div className="rail no-print">
+          <header className="topbar">
+            <span className="brand"><img src="/icons/icon.svg" alt="" width={28} height={28} loading="lazy" />{t.appName}</span>
+            <button className="help-btn" onClick={openHelp}>{t.helpNow}</button>
+          </header>
+          <nav className="tabbar" aria-label={t.mainNav}>
+            {TABS.map((x) => (
+              <button key={x.id} className={tab === x.id ? "on" : ""} aria-current={tab === x.id ? "page" : undefined} onClick={() => go(x.id)}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d={x.icon} /></svg>
+                <span>{t[x.id]}</span>
+              </button>
+            ))}
+          </nav>
+        </div>
+        <main className="page" id="main" data-screen={showConsent ? "consent" : tab} ref={main}>
           {showConsent ? (
             <Consent onDone={(r) => { if (r === "declined") rememberDecline(auth.userId); else setJustAgreed(true); }} />
           ) : (
@@ -197,14 +218,6 @@ export default function App() {
             </>
           )}
         </main>
-        <nav className="tabbar no-print" aria-label={t.mainNav}>
-          {TABS.map((x) => (
-            <button key={x.id} className={tab === x.id ? "on" : ""} aria-current={tab === x.id ? "page" : undefined} onClick={() => go(x.id)}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d={x.icon} /></svg>
-              <span>{t[x.id]}</span>
-            </button>
-          ))}
-        </nav>
         <InstallSheet hidden={showConsent || decideLocalData || helpOpen || tab === "privacy" || tab === "summary" || tab === "settings"} />
         <Help open={helpOpen} onClose={() => setHelpOpen(false)} />
         <LocalDataDialog open={decideLocalData} onClose={() => setDeferUpload(true)} />
