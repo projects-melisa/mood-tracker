@@ -246,7 +246,7 @@
       },
       "caption": {
         "displayName": "Caption",
-        "purpose": "Tab labels, mood labels, weekday letters, axis words."
+        "purpose": "Tab labels, mood labels, weekday letters, bar values, axis words."
       }
     },
     "shadows": [
