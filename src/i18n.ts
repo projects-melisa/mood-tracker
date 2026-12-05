@@ -62,7 +62,7 @@ const base = {
   minData: "Butuh minimal 3 hari dengan aktivitas ini dan 3 hari tanpanya.",
   correlationNote: "Ini keterkaitan dalam datamu sendiri, bukan sebab-akibat.",
 
-  reminders: "Pengingat", remindersHint: "Notifikasi lembut pada jam yang kamu pilih, di perangkat ini. Tidak perlu akun.",
+  reminders: "Pengingat", remindersHint: "Notifikasi lembut pada jam yang kamu pilih, di perangkat ini.",
   enable: "Nyalakan pengingat", disable: "Matikan", test: "Kirim uji coba", addTime: "Tambah jam",
   skipIfLogged: "Lewati pengingat mulai pukul 12.00 kalau aku sudah check-in hari ini",
   pushUnsupported: "Browser ini tidak bisa menerima notifikasi push.",
@@ -146,7 +146,9 @@ const base = {
 
   privacyLink: "Pemberitahuan privasi", privacyTitle: "Pemberitahuan privasi", privacyOffline: "Halaman ini bagian dari aplikasi, jadi bisa dibaca saat offline.",
   accountTitle: "Akun",
-  accountIntro: "Opsional. Masuk agar check-in tersimpan di semua perangkatmu. Tanpa akun, Rasa hanya berjalan di perangkat ini.",
+  signInEyebrow: "Selamat datang di Rasa", signInTitle: "Masuk untuk mulai mencatat",
+  signInLead: "Rasa perlu akun. Setelah masuk, kamu yang memutuskan apakah check-in disinkronkan ke akunmu atau tetap di perangkat ini saja.",
+  signInLocalNote: "Ada {count} di perangkat ini. Semuanya tetap di sini. Setelah masuk, kamu bisa memilih menyimpannya ke akunmu.",
   accountUnconfigured: "Masuk belum tersedia di versi Rasa ini. Check-in-mu tetap di perangkat ini.",
   emailLabel: "Alamat email", sendCode: "Kirim kode", sendingCode: "Mengirim…",
   codeSent: "Kami mengirim email masuk ke {email}. Buka tautan di email itu, atau masukkan kode {n} digit di bawah bila email itu memuatnya.",
@@ -220,7 +222,7 @@ const base = {
   pauseSync: "Jeda sinkron", resumeSync: "Lanjutkan sinkron",
   pauseHint: "Selama dijeda, tidak ada yang diunggah atau diunduh. Datamu tetap di tempatnya.",
   signOut: "Keluar", signOutTitle: "Keluar dari Rasa?",
-  signOutBody: "Kamu bisa masuk lagi kapan saja dengan emailmu.",
+  signOutBody: "Rasa akan kembali ke layar masuk. Kamu bisa masuk lagi kapan saja.",
   wipeOnSignOut: "Hapus juga data Rasa di perangkat ini", wipeOnSignOutHint: "Disarankan di perangkat bersama atau pinjaman.",
   pendingTitle: "Sebagian check-in belum tersimpan",
   pendingBody: "{count} belum sampai ke server. Menghapus data perangkat ini akan menghilangkannya.",

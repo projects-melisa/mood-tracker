@@ -8,7 +8,7 @@ Halaman ini memuat tiga hal: pemberitahuan privasi dalam **Bahasa Indonesia**, p
 | Bukan nasihat hukum | Teks ini analisis kepatuhan dan draf. Minta pengacara privasi meninjaunya sebelum rilis publik. |
 | Sumber kebenaran | `src/views/privacy/privacy-notice.{en,id}.md`. Dua salinan di bawah diambil dari berkas itu pada commit ini, dengan tingkat judul digeser. |
 
-Ringkasan untuk pembaca yang terburu-buru: tanpa akun, check-in hanya di perangkat. Dengan akun dan persetujuan eksplisit, check-in (data kesehatan) disimpan di Supabase Singapura dan disinkronkan. Tanpa iklan, analitik, atau pelacak. Pengguna bisa mengekspor, menarik persetujuan, atau menghapus akun sendiri di Pengaturan. Akun yang tidak aktif 24 bulan dihapus otomatis tanpa email peringatan.
+Ringkasan untuk pembaca yang terburu-buru: Rasa wajib masuk sejak D30 (Google, atau email dengan kata sandi). Tanpa persetujuan sinkron, check-in hanya di perangkat. Dengan persetujuan eksplisit, check-in (data kesehatan) disimpan di Supabase Singapura dan disinkronkan. Tanpa iklan, analitik, atau pelacak. Pengguna bisa mengekspor, menarik persetujuan, atau menghapus akun sendiri di Pengaturan. Akun yang tidak aktif 24 bulan dihapus otomatis tanpa email peringatan.
 
 ## Isi
 
@@ -22,15 +22,15 @@ Ringkasan untuk pembaca yang terburu-buru: tanpa akun, check-in hanya di perangk
 
 ### Pemberitahuan privasi Rasa
 
-Berlaku sejak [EFFECTIVE_DATE]. Versi 2026-12-03.
+Berlaku sejak [EFFECTIVE_DATE]. Versi 2026-12-05.
 
 Rasa adalah pencatat suasana hati untuk refleksi diri. Apa yang kamu catat tentang mood bisa menggambarkan kesehatan mentalmu. Karena itu kami memperlakukannya sebagai **data kesehatan** dan hanya mengumpulkan seperlunya.
 
 **Versi singkat**
 
-- Kamu bisa memakai Rasa tanpa akun. Check-in-mu hanya tersimpan di perangkatmu.
-- Kalau kamu masuk dan setuju, kami menyimpan check-in di server agar tersinkron di semua perangkatmu.
-- Pengingat bisa dinyalakan tanpa akun. Untuk itu server kami menyimpan langganan push perangkatmu dan jam pengingatnya, tanpa mood atau catatan.
+- Rasa perlu akun: kamu masuk dengan Google, atau dengan email dan kata sandi. Selama kamu tidak menyetujui sinkron, check-in-mu hanya tersimpan di perangkatmu.
+- Kalau kamu setuju, kami menyimpan check-in di server agar tersinkron di semua perangkatmu.
+- Pengingat milik perangkat. Untuk itu server kami menyimpan langganan push perangkatmu dan jam pengingatnya, tanpa mood atau catatan.
 - Tanpa iklan, tanpa analitik, tanpa pelacak. Kami tidak pernah menjual atau membagikan datamu untuk pemasaran.
 - Kamu bisa mengekspor semua data atau menghapus akun kapan saja, langsung di Pengaturan.
 - Rasa bukan alat medis dan tidak mendiagnosis atau mengobati apa pun.
@@ -41,9 +41,11 @@ Rasa adalah pencatat suasana hati untuk refleksi diri. Apa yang kamu catat tenta
 
 #### Dua cara memakai Rasa
 
-**Hanya di perangkat ini (tanpa akun, atau akun tanpa sinkron).** Check-in tersimpan di penyimpanan browser di perangkat ini. Kami tidak pernah menerimanya. Kalau data browser dihapus atau perangkat hilang, check-in ikut hilang kecuali sudah kamu ekspor.
+Kamu perlu masuk untuk memakai Rasa, dengan akun Google atau dengan alamat email dan kata sandi yang kamu buat di Rasa. Rasa tidak mengirim email ke alamat itu. Setelah masuk, kamu memilih salah satu dari dua cara ini.
 
-**Dengan akun dan sinkron.** Kamu masuk dengan akun Google, atau dengan alamat email dan kata sandi yang kamu buat di Rasa. Rasa tidak mengirim email ke alamat itu. Setelah kamu setuju di layar persetujuan, check-in disimpan di server kami dan tersinkron ke perangkatmu yang lain.
+**Hanya di perangkat ini (akun tanpa sinkron).** Check-in tersimpan di penyimpanan browser di perangkat ini. Kami tidak pernah menerimanya. Kalau data browser dihapus atau perangkat hilang, check-in ikut hilang kecuali sudah kamu ekspor.
+
+**Dengan sinkron.** Setelah kamu setuju di layar persetujuan, check-in disimpan di server kami dan tersinkron ke perangkatmu yang lain.
 
 #### Data yang kami simpan dan alasannya
 
@@ -62,7 +64,7 @@ Kami **tidak** mengumpulkan nama, kontak, lokasi, atau pengenal perangkatmu, dan
 
 Notifikasi pengingat selalu memakai teks umum seperti "Lagi merasa apa?". Notifikasi tidak pernah menampilkan mood atau catatanmu, karena bisa muncul di layar kunci. Pengingat diantar oleh layanan push browsermu (Google, Apple, Mozilla, atau Microsoft, tergantung browser). Layanan itu melihat alamat perangkat dan waktu pengiriman, tetapi isi pesannya terenkripsi.
 
-Pengingat tidak butuh akun. Saat kamu menyalakannya, perangkat ini mengirim langganan push dan pengaturan pengingatnya ke server kami. Data itu milik perangkat, tidak terhubung ke akun, nama, atau email. Menarik persetujuan sinkron atau keluar dari akun tidak mematikan pengingat; matikan lewat Pengaturan. Menghapus akun, atau keluar sambil menghapus data di perangkat, ikut mematikan pengingat di perangkat itu.
+Pengingat milik perangkat, bukan akun. Saat kamu menyalakannya, perangkat ini mengirim langganan push dan pengaturan pengingatnya ke server kami. Data itu milik perangkat, tidak terhubung ke akun, nama, atau email. Menarik persetujuan sinkron atau keluar dari akun tidak mematikan pengingat; matikan lewat Pengaturan. Menghapus akun, atau keluar sambil menghapus data di perangkat, ikut mematikan pengingat di perangkat itu.
 
 #### Pihak yang memproses data untuk kami
 
@@ -97,7 +99,7 @@ Kapan saja kamu bisa:
 
 #### Usia
 
-Kamu harus berusia minimal 18 tahun untuk membuat akun dan memakai sinkron. Tanpa akun, check-in-mu tidak pernah sampai ke kami. Yang sampai hanya log teknis singkat di penyedia hosting (lihat di atas) saat aplikasi dimuat, dan, kalau kamu menyalakan pengingat, langganan push serta pengaturan pengingat perangkatmu.
+Kamu harus berusia minimal 18 tahun untuk memakai Rasa, karena Rasa perlu akun. Selama kamu tidak menyetujui sinkron, check-in-mu tidak pernah sampai ke kami. Yang sampai hanya data akunmu (lihat tabel di atas), log teknis singkat di penyedia hosting (lihat di atas) saat aplikasi dimuat, dan, kalau kamu menyalakan pengingat, langganan push serta pengaturan pengingat perangkatmu.
 
 #### Keamanan
 
@@ -123,8 +125,8 @@ Rasa is a mood tracker for self-reflection. What you log about your mood can say
 
 **Short version**
 
-- You can use Rasa without an account. Your check-ins then stay only on your device.
-- If you sign in and agree, we store your check-ins on our server so they sync across your devices.
+- Rasa needs an account: you sign in with Google, or with an email and a password. Until you agree to sync, your check-ins stay only on your device.
+- If you agree, we store your check-ins on our server so they sync across your devices.
 - No ads, no analytics, no trackers, and we never sell or share your data for marketing.
 - You can export everything or delete your account at any time, right in Settings.
 - Rasa is not a medical device and does not diagnose or treat anything.
@@ -135,9 +137,11 @@ Rasa is a mood tracker for self-reflection. What you log about your mood can say
 
 #### Two ways to use Rasa
 
-**On this device only (no account, or account without sync).** Your check-ins live in your browser's storage on this device. We never receive them. If you clear your browser data or lose the device, they are gone unless you exported them.
+You need to sign in to use Rasa, with your Google account or with an email address and a password you create in Rasa. Rasa sends no email to that address. Once signed in, you choose one of these two ways.
 
-**With an account and sync.** You sign in with your Google account, or with an email address and a password you create in Rasa. Rasa sends no email to that address. After you agree on the consent page, your check-ins are stored on our server and synced to your other devices.
+**On this device only (account without sync).** Your check-ins live in your browser's storage on this device. We never receive them. If you clear your browser data or lose the device, they are gone unless you exported them.
+
+**With sync.** After you agree on the consent page, your check-ins are stored on our server and synced to your other devices.
 
 #### What we store and why
 
@@ -191,7 +195,7 @@ You can, at any time:
 
 #### Age
 
-You must be at least 18 to create an account and sync. Without an account, none of your check-ins or settings reach us; only our hosting provider's short-lived technical logs (see above) are created when the app loads.
+You must be at least 18 to use Rasa, because Rasa needs an account. Until you agree to sync, none of your check-ins or settings reach us; only your account details (see the table above) and our hosting provider's short-lived technical logs (see above) are created.
 
 #### Security
 

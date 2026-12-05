@@ -33,7 +33,7 @@ What future work must keep:
 
 - Used mostly on a phone, often in short gaps of the day, sometimes offline. Installed to the home screen for push reminders (on iOS, push only works for the installed app, iOS 16.4+).
 - Reminders arrive as push notifications at times the person chooses, optionally skipped from 12:00 when they already checked in that day. Notification text is always generic and never mentions mood or notes.
-- Two ways to use it: **without an account** (data only on the device, IndexedDB) or **with an account** (email code or link, explicit consent, then sync through Supabase in Singapore).
+- Signing in is required (D30): Google, or an email and a password kept by Rasa (D29). The first screen for anyone not signed in is the sign-in screen; the help panel and the privacy notice stay reachable from it. After signing in there are still two ways to use it: **on this device only** (data in IndexedDB, nothing sent) or **with sync** (explicit consent, then sync through Supabase in Singapore).
 - The printable summary (print or save as PDF) is the artefact brought to a professional.
 
 ## Capabilities and Constraints

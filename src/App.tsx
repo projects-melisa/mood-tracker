@@ -14,6 +14,7 @@ import InstallSheet from "./views/InstallSheet";
 import LocalDataDialog from "./views/LocalData";
 import Privacy from "./views/Privacy";
 import Settings from "./views/Settings";
+import SignIn from "./views/SignIn";
 import Summary from "./views/Summary";
 import Today from "./views/Today";
 
@@ -66,6 +67,10 @@ export default function App() {
   const needsConsent = auth.status === "signed-in" && (auth.consent === "none" || auth.consent === "outdated");
   const showConsent = needsConsent && !declinedNow && !justAgreed && tab !== "privacy";
   const decideLocalData = auth.status === "signed-in" && auth.consent === "given" && auth.localDecision !== "none" && !deferUpload;
+  // Rasa needs an account (D30): nobody signed in sees the app, only the sign-in screen, the privacy notice and the help panel.
+  // A build without a backend ("unconfigured") cannot sign anyone in, so it runs on the device as before.
+  const gate = auth.status === "signed-out" ? "signin" : auth.status === "loading" ? "loading" : null;
+  const screen = showConsent ? "consent" : gate === "loading" ? "loading" : gate === "signin" && tab !== "privacy" ? "signin" : tab;
 
   const rememberDecline = useCallback((userId: string | null) => {
     if (!userId) return;
@@ -95,7 +100,8 @@ export default function App() {
   }, [prefs.theme]);
 
   // Every screen has its own title (WCAG 2.4.2).
-  const screenTitle = showConsent ? t.consentTitle : tab === "privacy" ? t.privacyLink : tab === "summary" ? t.summaryTitle : t[tab];
+  const screenTitle = screen === "consent" ? t.consentTitle : screen === "signin" ? t.signInTitle : screen === "loading" ? t.loading
+    : screen === "privacy" ? t.privacyLink : screen === "summary" ? t.summaryTitle : t[screen];
   useEffect(() => { document.title = `${screenTitle} · Rasa`; }, [screenTitle]);
 
   // After choosing a tab, focus would stay on the (already chosen) nav item. It moves to the new screen's heading instead, so Tab
@@ -119,6 +125,16 @@ export default function App() {
     if (at && at !== main.current && main.current?.contains(at)) return;
     focusHeading();
   }, [tab, focusHeading]);
+
+  // Signing in or out swaps the whole screen: focus goes to the new screen's heading instead of being lost with the old one.
+  // The first load (from "loading") leaves focus where the browser put it.
+  const shownGate = useRef(gate);
+  useEffect(() => {
+    if (shownGate.current === gate) return;
+    const from = shownGate.current;
+    shownGate.current = gate;
+    if (from !== "loading" && gate !== "loading") focusHeading();
+  }, [gate, focusHeading]);
 
   useEffect(() => {
     const on = () => setOnline(true), off = () => setOnline(false);
@@ -195,17 +211,21 @@ export default function App() {
             <span className="brand"><img src="/icons/icon.svg" alt="" width={28} height={28} loading="lazy" />{t.appName}</span>
             <button className="help-btn" onClick={openHelp}>{t.helpNow}</button>
           </header>
-          <nav className="tabbar" aria-label={t.mainNav}>
+          {!gate && <nav className="tabbar" aria-label={t.mainNav}>
             {TABS.map((x) => (
               <button key={x.id} className={tab === x.id ? "on" : ""} aria-current={tab === x.id ? "page" : undefined} onClick={() => go(x.id)}>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d={x.icon} /></svg>
                 <span>{t[x.id]}</span>
               </button>
             ))}
-          </nav>
+          </nav>}
         </div>
-        <main className="page" id="main" data-screen={showConsent ? "consent" : tab} ref={main}>
-          {showConsent ? (
+        <main className="page" id="main" data-screen={screen} ref={main}>
+          {screen === "loading" ? (
+            <p className="muted gate-loading" role="status">{t.loading}</p>
+          ) : screen === "signin" ? (
+            <SignIn />
+          ) : showConsent ? (
             <Consent onDone={(r) => { if (r === "declined") rememberDecline(auth.userId); else setJustAgreed(true); }} />
           ) : (
             <>
@@ -218,7 +238,7 @@ export default function App() {
             </>
           )}
         </main>
-        <InstallSheet hidden={showConsent || decideLocalData || helpOpen || tab === "privacy" || tab === "summary" || tab === "settings"} />
+        <InstallSheet hidden={gate !== null || showConsent || decideLocalData || helpOpen || tab === "privacy" || tab === "summary" || tab === "settings"} />
         <Help open={helpOpen} onClose={() => setHelpOpen(false)} />
         <LocalDataDialog open={decideLocalData} onClose={() => setDeferUpload(true)} />
       </div>

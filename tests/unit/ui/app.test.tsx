@@ -13,7 +13,8 @@ vi.mock("../../../src/lib/auth", async () => (await import("./fakeLib")).authMod
 vi.mock("../../../src/lib/sync", async () => (await import("./fakeLib")).syncModule());
 vi.mock("../../../src/lib/push", async () => (await import("./fakeLib")).pushModule());
 
-beforeEach(() => { fake.reset(); window.scrollTo = vi.fn(); history.replaceState(null, "", "/"); });
+// Rasa needs an account (D30): the shell is only shown signed in. Consent "unknown" keeps the device-only copy and no consent screen.
+beforeEach(() => { fake.reset(); fake.signIn({ consent: "unknown" }); window.scrollTo = vi.fn(); history.replaceState(null, "", "/"); });
 afterEach(() => { history.replaceState(null, "", "/"); document.documentElement.removeAttribute("data-theme"); });
 
 const tab = (name: string) => screen.getByRole("button", { name });
@@ -44,6 +45,7 @@ describe("App shell", () => {
   });
 
   it("opens the privacy notice from the URL with nobody signed in (PR-09)", () => {
+    fake.auth.reset();
     history.replaceState(null, "", "/?tab=privacy");
     render(<App />);
     expect(screen.getByRole("heading", { level: 1, name: "Pemberitahuan privasi Rasa" })).toBeInTheDocument();
@@ -71,9 +73,81 @@ describe("App shell", () => {
     expect(screen.getByText(tpl(t.pendingSync, { count: "2 check-in" }))).toBeInTheDocument();
   });
 
-  it("shows nothing about syncing when signed out", () => {
+  it("shows nothing about syncing before consent", () => {
     render(<App />);
     expect(screen.queryByText(/waiting to sync/)).not.toBeInTheDocument();
+  });
+});
+
+describe("App: signing in is required (D30)", () => {
+  beforeEach(() => fake.auth.reset());
+
+  it("shows only the sign-in screen to anyone not signed in: no navigation, no check-in", () => {
+    render(<App />);
+    expect(screen.getByRole("heading", { level: 1, name: t.signInTitle })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: t.signInGoogle })).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: t.mainNav })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2, name: t.todayEntries })).not.toBeInTheDocument();
+    expect(screen.getByRole("main")).toHaveAttribute("data-screen", "signin");
+    expect(document.title).toBe(`${t.signInTitle} · Rasa`);
+  });
+
+  it("keeps the help panel one tap away on the sign-in screen", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole("button", { name: t.helpNow }));
+    expect(screen.getByRole("dialog", { name: t.helpTitle })).toBeInTheDocument();
+  });
+
+  it("opens the privacy notice from the sign-in screen, and Back returns to it", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole("link", { name: t.privacyLink }));
+    expect(screen.getByRole("main")).toHaveAttribute("data-screen", "privacy");
+    await user.click(screen.getByRole("button", { name: t.back }));
+    expect(screen.getByRole("heading", { level: 1, name: t.signInTitle })).toBeInTheDocument();
+  });
+
+  it("says that check-ins already on this device stay there, only when there are some", () => {
+    fake.setEntries([{ id: "e1", ts: Date.now(), mood: 3, energy: null, emotions: [], tags: [], note: "", updatedAt: Date.now() } as never]);
+    const { unmount } = render(<App />);
+    expect(screen.getByText(tpl(t.signInLocalNote, { count: t.checkinOne }))).toBeInTheDocument();
+    unmount();
+    fake.setEntries([]);
+    render(<App />);
+    expect(screen.queryByText(/perangkat ini\. Semuanya tetap di sini/)).not.toBeInTheDocument();
+  });
+
+  it("opens the app once signed in, on the screen the address asked for, with focus on its heading", () => {
+    history.replaceState(null, "", "/?tab=history");
+    render(<App />);
+    expect(screen.getByRole("heading", { level: 1, name: t.signInTitle })).toBeInTheDocument();
+    act(() => fake.signIn({ consent: "unknown" }));
+    const heading = screen.getByRole("heading", { level: 1, name: t.history });
+    expect(heading).toHaveFocus();
+    expect(screen.getByRole("navigation", { name: t.mainNav })).toBeInTheDocument();
+  });
+
+  it("goes back to the sign-in screen after signing out, with focus on its heading", () => {
+    fake.signIn({ consent: "unknown" });
+    render(<App />);
+    act(() => fake.auth.reset());
+    expect(screen.getByRole("heading", { level: 1, name: t.signInTitle })).toHaveFocus();
+  });
+
+  it("while the session is still being read, shows neither the app nor the sign-in form", () => {
+    fake.auth.set((a) => ({ ...a, status: "loading" }));
+    render(<App />);
+    expect(screen.getByText(t.loading)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: t.signInGoogle })).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: t.mainNav })).not.toBeInTheDocument();
+  });
+
+  it("a build without a backend cannot sign anyone in, so it runs on the device as before", () => {
+    fake.auth.set((a) => ({ ...a, status: "unconfigured" }));
+    render(<App />);
+    expect(screen.getByRole("navigation", { name: t.mainNav })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 1, name: t.signInTitle })).not.toBeInTheDocument();
   });
 });
 

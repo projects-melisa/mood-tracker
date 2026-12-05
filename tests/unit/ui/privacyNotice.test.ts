@@ -25,7 +25,7 @@ describe.each(["en", "id"] as const)("privacy notice (%s) matches the behaviour"
   });
 
   it("names the controller, the contact, Google as a provider and the effective date, with no placeholder left", () => {
-    expect(text).toMatch(lang === "en" ? /Effective 2026-12-03\./ : /Berlaku sejak 2026-12-03\./);
+    expect(text).toMatch(lang === "en" ? /Effective 2026-12-05\./ : /Berlaku sejak 2026-12-05\./);
     expect(text).toMatch(/NRZNGR, Indonesia,/);
     expect(text).toContain("https://github.com/projects-melisa/mood-tracker/issues");
     // The contact is a public issue tracker: the notice must warn against posting health details there.
@@ -34,27 +34,35 @@ describe.each(["en", "id"] as const)("privacy notice (%s) matches the behaviour"
     expect(text.match(/\[[A-Z][A-Z_]*\]/g)).toBeNull();
   });
 
-  it("says reminders need no account, belong to the device, and how they stop (D26)", () => {
+  it("says reminders belong to the device, not the account, and how they stop (D26)", () => {
     const section = text.split(/^## /m).find((s) => /^(Reminders|Pengingat)\n/.test(s))!;
-    expect(section).toMatch(lang === "en" ? /Reminders do not need an account/ : /Pengingat tidak butuh akun/);
+    expect(section).toMatch(lang === "en" ? /Reminders belong to the device, not the account/ : /Pengingat milik perangkat, bukan akun/);
     expect(section).toMatch(lang === "en" ? /not linked to an account, name or email/ : /tidak terhubung ke akun, nama, atau email/);
     expect(section).toMatch(lang === "en" ? /turn them off in Settings/ : /matikan lewat Pengaturan/);
   });
 
-  it("does not claim nothing at all reaches us without an account (P-5)", () => {
+  it("does not claim nothing at all reaches us before sync is agreed (P-5)", () => {
     const section = text.split(/^## /m).find((s) => /^(Age|Usia)\n/.test(s))!;
     expect(section).not.toMatch(/nothing about you reaches us|tidak ada data tentangmu yang sampai/);
     expect(section).toMatch(lang === "en" ? /none of your check-ins reach us/ : /check-in-mu tidak pernah sampai ke kami/);
     expect(section).toMatch(lang === "en" ? /push subscription and reminder settings/ : /langganan push serta pengaturan pengingat/);
+    expect(section).toMatch(lang === "en" ? /your account details/ : /data akunmu/);
+    expect(section).toMatch(lang === "en" ? /at least 18 to use Rasa, because Rasa needs an account/ : /minimal 18 tahun untuk memakai Rasa, karena Rasa perlu akun/);
     expect(section).toMatch(lang === "en" ? /short-lived technical logs/ : /log teknis singkat/);
   });
 
   it("says sign-in is with Google or an email and password, and that no email is sent (D29)", () => {
     const section = text.split(/^## /m).find((s) => /^(Two ways to use Rasa|Dua cara memakai Rasa)\n/.test(s))!;
     expect(section).toContain(lang === "en"
-      ? "You sign in with your Google account, or with an email address and a password you create in Rasa. Rasa sends no email to that address."
-      : "Kamu masuk dengan akun Google, atau dengan alamat email dan kata sandi yang kamu buat di Rasa. Rasa tidak mengirim email ke alamat itu.");
+      ? "You need to sign in to use Rasa, with your Google account or with an email address and a password you create in Rasa. Rasa sends no email to that address."
+      : "Kamu perlu masuk untuk memakai Rasa, dengan akun Google atau dengan alamat email dan kata sandi yang kamu buat di Rasa. Rasa tidak mengirim email ke alamat itu.");
     expect(section).not.toMatch(/one-time code|kode sekali pakai/);
+  });
+
+  it("says up front that Rasa needs an account, and that check-ins stay on the device until sync is agreed (D30)", () => {
+    expect(text).toMatch(lang === "en" ? /- Rasa needs an account: .* Until you agree to sync, your check-ins stay only on your device\./
+      : /- Rasa perlu akun: .* Selama kamu tidak menyetujui sinkron, check-in-mu hanya tersimpan di perangkatmu\./);
+    expect(text).not.toMatch(/without an account|tanpa akun/i);
   });
 
   it("names what Google sends, that only a password hash is kept, and the failed sign-in counts (D29)", () => {

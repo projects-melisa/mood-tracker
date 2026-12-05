@@ -14,7 +14,8 @@ vi.mock("../../../src/lib/auth", async () => (await import("./fakeLib")).authMod
 vi.mock("../../../src/lib/sync", async () => (await import("./fakeLib")).syncModule());
 vi.mock("../../../src/lib/push", async () => (await import("./fakeLib")).pushModule());
 
-beforeEach(() => { fake.reset(); window.scrollTo = vi.fn(); history.replaceState(null, "", "/"); });
+// Rasa needs an account (D30): the shell is only shown signed in. Consent "unknown" keeps the device-only copy and no consent screen.
+beforeEach(() => { fake.reset(); fake.signIn({ consent: "unknown" }); window.scrollTo = vi.fn(); history.replaceState(null, "", "/"); });
 afterEach(() => { history.replaceState(null, "", "/"); unfreezeClock(); });
 
 const hrefs = (root: HTMLElement) => within(root).getAllByRole("link").map((a) => a.getAttribute("href"));

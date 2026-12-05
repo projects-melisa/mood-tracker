@@ -23,14 +23,11 @@ afterEach(() => vi.restoreAllMocks());
 const ta = stringsFor("account");
 
 describe("Account card: not signed in", () => {
-  it("shows the sign-in (Google, then email) with an optional-account explanation", () => {
+  it("has no sign-in form of its own: signed out, the app shows the sign-in screen instead (D30)", () => {
     renderWithStore(<Account />);
     expect(screen.getByRole("heading", { name: t.accountTitle })).toBeInTheDocument();
-    expect(screen.getByText(t.accountIntro)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: t.signInGoogle })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: t.signInEmailInstead })).toBeInTheDocument();
-    // The sign-in form carries the privacy link; the card does not repeat it.
-    expect(screen.getAllByRole("link", { name: t.privacyLink })).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: t.signInGoogle })).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
 
   it("says sign-in is unavailable when the build has no server, and offers no form", () => {

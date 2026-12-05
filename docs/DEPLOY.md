@@ -181,7 +181,7 @@ Tiga hal yang perlu kamu tahu saat mengisinya:
 
 1. **`check:release` menangkap semua placeholder, bukan hanya enam yang bernama.** Selain keenamnya (termasuk `[EMAIL_PROVIDER_COUNTRY]`), di berkas pemberitahuan setiap kata huruf besar dalam kurung siku (misalnya `[NAMA_BARU]`) dianggap placeholder, jadi placeholder yang ditambahkan kelak ikut tertangkap. Di `dist/` yang dihitung hanya token huruf besar yang memakai garis bawah. Akibatnya, jangan menulis kata huruf besar dalam kurung siku di pemberitahuan kecuali memang placeholder.
 2. **`npm test` akan gagal setelah kamu mengisi.** Tes `keeps the placeholders only a person can fill in` di `tests/unit/ui/privacyNotice.test.ts` justru mewajibkan placeholder itu ada. Ubah tes itu bersamaan dengan pengisian (hapus placeholder yang sudah terisi dari daftarnya, atau ganti dengan tes yang mewajibkan nilai barunya).
-3. **Versi pemberitahuan.** Pemberitahuan yang kamu ubah sebelum ada pengguna sungguhan tidak perlu menaikkan `NOTICE_VERSION` (`src/lib/auth.ts`, sekarang `"2026-12-02"`). Setelah ada pengguna, perubahan isi (apa yang dikumpulkan, tujuannya, penerimanya) harus menaikkan `NOTICE_VERSION` dan, bila yang berubah adalah dasar persetujuan, `CONSENT_VERSION` di kode dan di SQL (`private.min_consent_version()`) bersamaan, supaya pengguna diminta setuju lagi. Perubahan yang hanya mengisi placeholder tidak mengubah isi pemrosesan.
+3. **Versi pemberitahuan.** Pemberitahuan yang kamu ubah sebelum ada pengguna sungguhan tidak perlu menaikkan `NOTICE_VERSION` (`src/lib/auth.ts`, sekarang `"2026-12-05"`). Setelah ada pengguna, perubahan isi (apa yang dikumpulkan, tujuannya, penerimanya) harus menaikkan `NOTICE_VERSION` dan, bila yang berubah adalah dasar persetujuan, `CONSENT_VERSION` di kode dan di SQL (`private.min_consent_version()`) bersamaan, supaya pengguna diminta setuju lagi. Perubahan yang hanya mengisi placeholder tidak mengubah isi pemrosesan.
 
 Commit pemberitahuan yang sudah terisi **sebelum** deploy. Vercel membangun dari git, jadi yang tampil ke pengguna adalah apa yang ter-commit.
 
@@ -295,6 +295,10 @@ Rasa memakai Google lewat Supabase Auth. Email dan kata sandi dicek oleh fungsi 
 - [ ] Tombol "Masuk dengan Google" membuka halaman Google, lalu kembali ke Rasa dalam keadaan masuk.
 - [ ] Selama Google belum aktif, tombol itu menampilkan "Masuk dengan Google belum tersedia" dan masuk dengan email tetap jalan.
 - [ ] `CRON_SECRET` di Vercel ada dan minimal 32 karakter: rute `/api/auth/*` memakainya sebagai kunci HMAC hitungan gagal, dan menjawab 500 tanpanya.
+
+#### Wajib masuk (D30)
+
+Sejak D30 siapa pun yang belum masuk hanya melihat layar masuk (`src/views/SignIn.tsx`), panel "Butuh bantuan sekarang?", dan pemberitahuan privasi. Masuk bukan persetujuan sinkron: layar persetujuan tetap muncul sesudahnya, dan "Simpan di perangkat ini saja" tetap bisa dipilih. Check-in yang sudah ada di perangkat tidak disentuh; sesudah masuk orang memilih mengunggahnya atau tidak. Sesi yang tersimpan di perangkat langsung membuka aplikasi tanpa menunggu jaringan, tetapi hanya bila data dan pengaturan di perangkat sudah milik akun yang sama. Build tanpa `VITE_SUPABASE_*` (misalnya Preview, bagian 2) tidak bisa memasukkan siapa pun, jadi berjalan tanpa layar masuk seperti sebelumnya.
 
 ## 5. Pengingat: pg_cron ke Vercel
 

@@ -653,6 +653,15 @@ html:has(.install-sheet) { scroll-padding-bottom: calc(env(safe-area-inset-botto
 .btn.google:hover { background: var(--raised); }
 .google-mark { flex: none; }
 .login-alt { align-self: flex-start; min-height: 24px; }
+/* The sign-in screen (D30): what anyone not signed in sees. One narrow column at every width, the form in a card, and no tab bar,
+   so the page needs no room for one at the bottom. */
+.page:has(> .signin, > .gate-loading) { padding-bottom: calc(env(safe-area-inset-bottom) + 32px); }
+.signin { width: 100%; max-width: 480px; margin-inline: auto; display: flex; flex-direction: column; gap: 16px; }
+.signin-head { padding-top: 24px; }
+.signin-local { margin: 0; }
+.signin-card { padding: 20px; }
+.signin-card .login { max-width: none; }
+.gate-loading { margin: 24px 4px; }
 .login .actions { align-items: center; gap: 12px 16px; }
 .login .actions .login-alt { align-self: center; }
 /* The show button sits inside the field's frame, so the field stays one control wide. */

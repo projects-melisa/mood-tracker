@@ -1,14 +1,14 @@
 # Pemberitahuan privasi Rasa
 
-Berlaku sejak 2026-12-03. Versi 2026-12-03.
+Berlaku sejak 2026-12-05. Versi 2026-12-05.
 
 Rasa adalah pencatat suasana hati untuk refleksi diri. Apa yang kamu catat tentang mood bisa menggambarkan kesehatan mentalmu. Karena itu kami memperlakukannya sebagai **data kesehatan** dan hanya mengumpulkan seperlunya.
 
 **Versi singkat**
 
-- Kamu bisa memakai Rasa tanpa akun. Check-in-mu hanya tersimpan di perangkatmu.
-- Kalau kamu masuk dan setuju, kami menyimpan check-in di server agar tersinkron di semua perangkatmu.
-- Pengingat bisa dinyalakan tanpa akun. Untuk itu server kami menyimpan langganan push perangkatmu dan jam pengingatnya, tanpa mood atau catatan.
+- Rasa perlu akun: kamu masuk dengan Google, atau dengan email dan kata sandi. Selama kamu tidak menyetujui sinkron, check-in-mu hanya tersimpan di perangkatmu.
+- Kalau kamu setuju, kami menyimpan check-in di server agar tersinkron di semua perangkatmu.
+- Pengingat milik perangkat. Untuk itu server kami menyimpan langganan push perangkatmu dan jam pengingatnya, tanpa mood atau catatan.
 - Tanpa iklan, tanpa analitik, tanpa pelacak. Kami tidak pernah menjual atau membagikan datamu untuk pemasaran.
 - Kamu bisa mengekspor semua data atau menghapus akun kapan saja, langsung di Pengaturan.
 - Rasa bukan alat medis dan tidak mendiagnosis atau mengobati apa pun.
@@ -19,9 +19,11 @@ NRZNGR, Indonesia, bertanggung jawab atas datamu (Pengendali Data Pribadi). Kont
 
 ## Dua cara memakai Rasa
 
-**Hanya di perangkat ini (tanpa akun, atau akun tanpa sinkron).** Check-in tersimpan di penyimpanan browser di perangkat ini. Kami tidak pernah menerimanya. Kalau data browser dihapus atau perangkat hilang, check-in ikut hilang kecuali sudah kamu ekspor.
+Kamu perlu masuk untuk memakai Rasa, dengan akun Google atau dengan alamat email dan kata sandi yang kamu buat di Rasa. Rasa tidak mengirim email ke alamat itu. Setelah masuk, kamu memilih salah satu dari dua cara ini.
 
-**Dengan akun dan sinkron.** Kamu masuk dengan akun Google, atau dengan alamat email dan kata sandi yang kamu buat di Rasa. Rasa tidak mengirim email ke alamat itu. Setelah kamu setuju di layar persetujuan, check-in disimpan di server kami dan tersinkron ke perangkatmu yang lain.
+**Hanya di perangkat ini (akun tanpa sinkron).** Check-in tersimpan di penyimpanan browser di perangkat ini. Kami tidak pernah menerimanya. Kalau data browser dihapus atau perangkat hilang, check-in ikut hilang kecuali sudah kamu ekspor.
+
+**Dengan sinkron.** Setelah kamu setuju di layar persetujuan, check-in disimpan di server kami dan tersinkron ke perangkatmu yang lain.
 
 ## Data yang kami simpan dan alasannya
 
@@ -41,7 +43,7 @@ Selain nama dan foto yang dikirim Google saat kamu memilih masuk dengan Google, 
 
 Notifikasi pengingat selalu memakai teks umum seperti "Lagi merasa apa?". Notifikasi tidak pernah menampilkan mood atau catatanmu, karena bisa muncul di layar kunci. Pengingat diantar oleh layanan push browsermu (Google, Apple, Mozilla, atau Microsoft, tergantung browser). Layanan itu melihat alamat perangkat dan waktu pengiriman, tetapi isi pesannya terenkripsi.
 
-Pengingat tidak butuh akun. Saat kamu menyalakannya, perangkat ini mengirim langganan push dan pengaturan pengingatnya ke server kami. Data itu milik perangkat, tidak terhubung ke akun, nama, atau email. Menarik persetujuan sinkron atau keluar dari akun tidak mematikan pengingat; matikan lewat Pengaturan. Menghapus akun, atau keluar sambil menghapus data di perangkat, ikut mematikan pengingat di perangkat itu.
+Pengingat milik perangkat, bukan akun. Saat kamu menyalakannya, perangkat ini mengirim langganan push dan pengaturan pengingatnya ke server kami. Data itu milik perangkat, tidak terhubung ke akun, nama, atau email. Menarik persetujuan sinkron atau keluar dari akun tidak mematikan pengingat; matikan lewat Pengaturan. Menghapus akun, atau keluar sambil menghapus data di perangkat, ikut mematikan pengingat di perangkat itu.
 
 ## Pihak yang memproses data untuk kami
 
@@ -76,7 +78,7 @@ Kapan saja kamu bisa:
 
 ## Usia
 
-Kamu harus berusia minimal 18 tahun untuk membuat akun dan memakai sinkron. Tanpa akun, check-in-mu tidak pernah sampai ke kami. Yang sampai hanya log teknis singkat di penyedia hosting (lihat di atas) saat aplikasi dimuat, dan, kalau kamu menyalakan pengingat, langganan push serta pengaturan pengingat perangkatmu.
+Kamu harus berusia minimal 18 tahun untuk memakai Rasa, karena Rasa perlu akun. Selama kamu tidak menyetujui sinkron, check-in-mu tidak pernah sampai ke kami. Yang sampai hanya data akunmu (lihat tabel di atas), log teknis singkat di penyedia hosting (lihat di atas) saat aplikasi dimuat, dan, kalau kamu menyalakan pengingat, langganan push serta pengaturan pengingat perangkatmu.
 
 ## Keamanan
 

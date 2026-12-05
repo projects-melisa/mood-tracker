@@ -23,7 +23,7 @@ Dokumen ini untuk orang yang ingin menjalankan Rasa di komputernya, lalu men-dep
 - Antarmuka berbahasa Indonesia, tema terang, gelap, atau otomatis.
 - Ekspor JSON dan CSV, impor JSON.
 - Aplikasi web yang bisa dipasang (PWA) dan tetap bisa dipakai tanpa internet setelah kunjungan pertama. Selama belum terpasang, panel kecil di atas bilah tab menawarkan pemasangan (di iPhone dan iPad berupa dua langkah lewat Safari); "Nanti saja" menundanya 14 hari.
-- Dua cara pakai: **tanpa akun** (data hanya di perangkat) atau **dengan akun** (masuk lewat kode 8 digit atau tautan yang dikirim ke email, lalu setuju menyimpan dan menyinkronkan check-in ke server).
+- Wajib masuk (D30): dengan Google, atau email dan kata sandi yang disimpan Rasa sendiri (D29). Siapa pun yang belum masuk hanya melihat layar masuk, panel bantuan, dan pemberitahuan privasi. Sesudah masuk tetap ada dua cara pakai: **hanya di perangkat** (data di IndexedDB, tidak dikirim) atau **dengan sinkron** (setuju dulu, lalu check-in disimpan dan disinkronkan ke server).
 
 Pengingat tidak butuh akun (D26). Saat dinyalakan, perangkat mendaftarkan langganan push-nya beserta jam pengingat, zona waktu, dan opsi lewati ke `/api/push/subscribe`, dan memperbaruinya sendiri saat pengaturan atau check-in berubah (`startPushDeviceSync` di `src/lib/push.ts`). Server menyimpannya di tabel `push_devices` tanpa akun; perangkat membuktikan kepemilikannya dengan kunci `auth` dari langganan itu. Perangkat baru langsung menerima satu notifikasi "Pengingat aktif".
 
@@ -73,7 +73,7 @@ npm install
 npm run dev
 ```
 
-Buka http://localhost:5173. Tanpa berkas `.env.local`, aplikasi berjalan tanpa akun dan tanpa sinkron, semua data di IndexedDB browser. API lokal di http://127.0.0.1:8787 menjawab `GET /api/health` dengan `{"ok":true}`, dan menjawab 500 `server_misconfigured` untuk rute yang butuh Supabase.
+Buka http://localhost:5173. Tanpa berkas `.env.local`, aplikasi berjalan tanpa akun dan tanpa sinkron, semua data di IndexedDB browser. Kewajiban masuk (D30) hanya berlaku bila Supabase terkonfigurasi: build tanpa backend tidak bisa memasukkan siapa pun, jadi layar masuk dilewati. API lokal di http://127.0.0.1:8787 menjawab `GET /api/health` dengan `{"ok":true}`, dan menjawab 500 `server_misconfigured` untuk rute yang butuh Supabase.
 
 Hasil yang diharapkan di terminal: baris `rasa api on http://127.0.0.1:8787` dan `Local: http://localhost:5173/` dari Vite.
 

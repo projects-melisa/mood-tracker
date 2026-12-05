@@ -1,14 +1,14 @@
 # Rasa privacy notice
 
-Effective 2026-12-03. Version 2026-12-03.
+Effective 2026-12-05. Version 2026-12-05.
 
 Rasa is a mood tracker for self-reflection. What you log about your mood can say a lot about your mental health, so we treat it as **health data** and keep what we collect to a minimum.
 
 **Short version**
 
-- You can use Rasa without an account. Your check-ins then stay only on your device.
-- If you sign in and agree, we store your check-ins on our server so they sync across your devices.
-- Reminders work without an account. For them, our server keeps your device's push subscription and reminder times, never moods or notes.
+- Rasa needs an account: you sign in with Google, or with an email and a password. Until you agree to sync, your check-ins stay only on your device.
+- If you agree, we store your check-ins on our server so they sync across your devices.
+- Reminders belong to the device. For them, our server keeps your device's push subscription and reminder times, never moods or notes.
 - No ads, no analytics, no trackers, and we never sell or share your data for marketing.
 - You can export everything or delete your account at any time, right in Settings.
 - Rasa is not a medical device and does not diagnose or treat anything.
@@ -19,9 +19,11 @@ NRZNGR, Indonesia, is responsible for your data (the "controller"). Contact for 
 
 ## Two ways to use Rasa
 
-**On this device only (no account, or account without sync).** Your check-ins live in your browser's storage on this device. We never receive them. If you clear your browser data or lose the device, they are gone unless you exported them.
+You need to sign in to use Rasa, with your Google account or with an email address and a password you create in Rasa. Rasa sends no email to that address. Once signed in, you choose one of these two ways.
 
-**With an account and sync.** You sign in with your Google account, or with an email address and a password you create in Rasa. Rasa sends no email to that address. After you agree on the consent page, your check-ins are stored on our server and synced to your other devices.
+**On this device only (account without sync).** Your check-ins live in your browser's storage on this device. We never receive them. If you clear your browser data or lose the device, they are gone unless you exported them.
+
+**With sync.** After you agree on the consent page, your check-ins are stored on our server and synced to your other devices.
 
 ## What we store and why
 
@@ -41,7 +43,7 @@ Apart from the name and photo Google sends when you choose to sign in with Googl
 
 Reminder notifications always use generic text such as "How are you feeling?". They never show your moods or notes, because notifications can be seen while your phone is locked. Your browser's push service (Google, Apple, Mozilla or Microsoft, depending on your browser) delivers them. That service sees the device address and the time of delivery, but the message content is encrypted.
 
-Reminders do not need an account. When you turn them on, this device sends its push subscription and reminder settings to our server. They belong to the device and are not linked to an account, name or email. Withdrawing sync consent or signing out does not turn reminders off; turn them off in Settings. Deleting your account, or signing out and clearing the device, also turns that device's reminders off.
+Reminders belong to the device, not the account. When you turn them on, this device sends its push subscription and reminder settings to our server. They belong to the device and are not linked to an account, name or email. Withdrawing sync consent or signing out does not turn reminders off; turn them off in Settings. Deleting your account, or signing out and clearing the device, also turns that device's reminders off.
 
 ## Who processes your data for us
 
@@ -76,7 +78,7 @@ You can, at any time:
 
 ## Age
 
-You must be at least 18 to create an account and sync. Without an account, none of your check-ins reach us. Only our hosting provider's short-lived technical logs (see above) are created when the app loads, and, if you turn reminders on, your device's push subscription and reminder settings.
+You must be at least 18 to use Rasa, because Rasa needs an account. Until you agree to sync, none of your check-ins reach us. Only your account details (see the table above), our hosting provider's short-lived technical logs (see above) are created when the app loads, and, if you turn reminders on, your device's push subscription and reminder settings.
 
 ## Security
 

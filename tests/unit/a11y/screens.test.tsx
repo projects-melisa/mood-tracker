@@ -146,9 +146,10 @@ describe("axe: no WCAG 2.2 A/AA violations", () => {
       await expectNoAxeViolations();
     });
 
-    it("Settings, signed out: Google first, then the email and password form, then creating an account", async () => {
+    it("the sign-in screen (D30): Google first, then the email and password form, then creating an account", async () => {
       const user = userEvent.setup();
-      renderWithStore(<Settings />);
+      fake.setEntries([]);
+      render(<App />);
       await expectNoAxeViolations();
       await user.click(screen.getByRole("button", { name: local.signInEmailInstead }));
       await expectNoAxeViolations();
@@ -159,7 +160,7 @@ describe("axe: no WCAG 2.2 A/AA violations", () => {
     it("login: an error under the fields", async () => {
       const user = userEvent.setup();
       fn.signInWithPassword.mockRejectedValueOnce(new (await import("../../../src/lib/auth")).AuthFlowError("invalid_credentials"));
-      renderWithStore(<Account />);
+      render(<App />);
       await user.click(screen.getByRole("button", { name: local.signInEmailInstead }));
       await user.type(screen.getByRole("textbox", { name: local.emailLabel }), "ada@example.com");
       await user.type(screen.getByLabelText(local.passwordLabel), "salah sekali");

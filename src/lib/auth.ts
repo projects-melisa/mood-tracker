@@ -26,7 +26,7 @@ export type AuthState = {
 /** Same as private.min_consent_version() in SQL. Bump both together (PR-07). */
 export const CONSENT_VERSION = 1;
 /** Version of the privacy notice text shown to the user. */
-export const NOTICE_VERSION = "2026-12-03";
+export const NOTICE_VERSION = "2026-12-05";
 
 export type AuthErrorCode =
   | "invalid_email" | "rate_limited" | "invalid_code" | "expired" | "offline" | "unconfigured" | "provider_disabled"
@@ -185,6 +185,16 @@ async function refreshState() {
   const passwordAccount = (session.user.email ?? "").endsWith(`@${PASSWORD_AUTH_DOMAIN}`);
   const login = session.user.user_metadata?.login_email;
   const email = passwordAccount ? (typeof login === "string" ? login : null) : session.user.email ?? null;
+  // Signing in is required (D30), so the app waits for this state. When the device's data and settings already belong to this
+  // account, the kept session opens the app at once, even offline or on a slow network. Consent stays "unknown" until it is read,
+  // so nothing syncs and nothing is asked before then. Any other device (another account's data, or data not yet claimed) waits
+  // for the full check below, so nobody sees data that is not theirs.
+  if (state.status !== "signed-in" || state.userId !== userId) {
+    const prefsOwner = readOwnerKey();
+    const owned = (await getMeta("ownerId").catch(() => null)) === userId && (prefsOwner === null || prefsOwner === userId);
+    if (run !== generation) return;
+    if (owned) apply({ status: "signed-in", userId, email, consent: "unknown", localDecision: "none", passwordAccount });
+  }
   const { status: consent, grantId } = await readConsent(client, userId);
   const localDecision = await decideLocal(userId, consent, { client, id: grantId });
   if (run !== generation) return;

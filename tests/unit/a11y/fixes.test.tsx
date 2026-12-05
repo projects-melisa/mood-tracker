@@ -25,12 +25,14 @@ beforeEach(() => {
   window.scrollTo = vi.fn();
   history.replaceState(null, "", "/");
   document.title = "Rasa — Mood Tracker";
+  fake.signIn({ consent: "unknown" }); // the shell needs an account (D30); the sign-in tests below sign out first
 });
 
 describe("3.3.8 Accessible Authentication: a password manager can fill the form, and pasting works", () => {
   function toPasswordStep() {
     const user = userEvent.setup();
-    renderWithStore(<Account />);
+    fake.auth.reset();
+    render(<App />);
     return user.click(screen.getByRole("button", { name: t.signInEmailInstead })).then(() => user);
   }
 

@@ -61,7 +61,7 @@ afterEach(() => {
 describe("constants", () => {
   it("CONSENT_VERSION matches private.min_consent_version() and the notice version is the one from t02", () => {
     expect(auth.CONSENT_VERSION).toBe(1);
-    expect(auth.NOTICE_VERSION).toBe("2026-12-03");
+    expect(auth.NOTICE_VERSION).toBe("2026-12-05");
   });
 });
 
@@ -107,6 +107,26 @@ describe("state", () => {
     await signedIn();
     expect(auth.getAuthState()).toEqual({ status: "signed-in", userId: ME.id, email: ME.email, consent: "given", localDecision: "none", passwordAccount: false });
     expect(auth.syncAllowed()).toBe(true);
+  });
+
+  // Signing in is required (D30): the app waits for "signed-in", so a returning account must not wait on the network for it.
+  it("opens at once for the account that owns this device's data, even when the network never answers (D30)", async () => {
+    await db.setMeta("ownerId", ME.id);
+    server.state.silent = "deaf";
+    sb.signIn(ME);
+    auth.getAuthState();
+    await vi.waitFor(() => expect(auth.getAuthState()).toMatchObject({ status: "signed-in", userId: ME.id, consent: "unknown", localDecision: "none" }));
+    expect(auth.syncAllowed()).toBe(false); // nothing syncs until consent has been read
+  });
+
+  it("does not open early for an account that does not own this device's data, so it never sees another account's data (D30)", async () => {
+    await db.setMeta("ownerId", OTHER.id);
+    server.state.silent = "deaf";
+    const reads = () => sb.calls.rest.filter((c) => c === "select:consents").length;
+    sb.signIn(ME);
+    auth.getAuthState();
+    await vi.waitFor(() => expect(reads()).toBe(1)); // past the ownership check, waiting on the network
+    expect(auth.getAuthState().status).not.toBe("signed-in");
   });
 
   it("follows sign-in and sign-out events", async () => {
@@ -497,7 +517,7 @@ describe("giveConsent", () => {
     await auth.giveConsent({ locale: "id", ageConfirmed: true });
     const call = sb.calls.rpc.find((c) => c.fn === "give_consent")!;
     expect(call.args).toMatchObject({
-      p_consent_version: 1, p_notice_version: "2026-12-03", p_locale: "id", p_age_confirmed: true,
+      p_consent_version: 1, p_notice_version: "2026-12-05", p_locale: "id", p_age_confirmed: true,
       p_settings: { lang: "id", reminder_times: ["07:00"], skip_if_logged: false, client_updated_at: new Date(T).toISOString() },
     });
     expect((call.args as { p_settings: { tz: string } }).p_settings.tz).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);

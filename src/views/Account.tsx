@@ -8,7 +8,7 @@ import { ConfirmDialog } from "./Dialog";
 import { accountMessage, authMessage, genericMessage } from "./errors";
 import { saveExport } from "./exportFiles";
 import LocalDataDialog from "./LocalData";
-import Login, { PasswordField } from "./Login";
+import { PasswordField } from "./Login";
 import PrivacyLink from "./PrivacyLink";
 
 function ago(ts: number) {
@@ -27,9 +27,8 @@ export default function Account() {
       <h2 id="account-title">{t.accountTitle}</h2>
       {auth.status === "unconfigured" && <p className="muted">{t.accountUnconfigured}</p>}
       {auth.status === "loading" && <p className="muted">{t.loading}</p>}
-      {auth.status === "signed-out" && (<><p className="hint">{t.accountIntro}</p><Login /></>)}
       {auth.status === "signed-in" && <SignedIn />}
-      {/* Signed out, the sign-in form carries the link under its email note; one link per card. */}
+      {/* Signed out, the app shows the sign-in screen instead of Settings (D30), so this card has no sign-in form. */}
       {(auth.status === "unconfigured" || auth.status === "loading") && <p className="hint mt"><PrivacyLink /></p>}
     </section>
   );
