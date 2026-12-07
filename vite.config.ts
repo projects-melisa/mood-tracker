@@ -11,6 +11,7 @@ export function precacheUrls(files: string[]): string[] {
     .filter((url) => {
       if (url === "/sw.js" || url.endsWith(".map") || url.startsWith("/fonts/")) return false;
       if (url.endsWith(".woff2")) return /-latin-(?!ext)/.test(url); // en and id need no other script; the rest loads on demand
+      if (url.endsWith(".woff")) return /-latin-(400|700)-normal-/.test(url); // the PDF report's fonts (D32), so it can be made offline
       if (url.startsWith("/assets/")) return /\.(js|css)$/.test(url);
       return url === "/index.html" || url === "/manifest.webmanifest" || url.startsWith("/icons/");
     })

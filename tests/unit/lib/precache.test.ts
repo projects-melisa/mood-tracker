@@ -7,19 +7,34 @@ describe("precacheUrls", () => {
     "assets/index-abc123.js", "assets/index-abc123.css", "assets/index-abc123.js.map",
     "assets/atkinson-hyperlegible-next-latin-wght-normal-HASH.woff2", "assets/atkinson-hyperlegible-next-latin-ext-wght-normal-HASH.woff2",
     "assets/young-serif-latin-400-normal-HASH.woff2", "assets/young-serif-latin-400-normal-HASH.woff", "fonts/OFL-YoungSerif.txt", "robots.txt",
+    "assets/atkinson-hyperlegible-next-latin-400-normal-HASH.woff", "assets/atkinson-hyperlegible-next-latin-700-normal-HASH.woff",
+    "assets/young-serif-latin-ext-400-normal-HASH.woff",
   ];
 
   it("lists the shell, the hashed code and style, the icons, and only the Latin fonts", () => {
     expect(precacheUrls(dist)).toEqual([
+      "/assets/atkinson-hyperlegible-next-latin-400-normal-HASH.woff",
+      "/assets/atkinson-hyperlegible-next-latin-700-normal-HASH.woff",
       "/assets/atkinson-hyperlegible-next-latin-wght-normal-HASH.woff2",
       "/assets/index-abc123.css",
       "/assets/index-abc123.js",
+      "/assets/young-serif-latin-400-normal-HASH.woff",
       "/assets/young-serif-latin-400-normal-HASH.woff2",
       "/icons/badge-96.png",
       "/icons/icon-192.png",
       "/icons/icon.svg",
       "/index.html",
       "/manifest.webmanifest",
+    ]);
+  });
+
+  // D32: the three static .woff files the PDF report embeds are precached so a report can be made offline; other scripts are not.
+  it("lists the PDF report's three Latin .woff fonts and no latin-ext .woff", () => {
+    const woff = precacheUrls(dist).filter((u) => u.endsWith(".woff"));
+    expect(woff).toEqual([
+      "/assets/atkinson-hyperlegible-next-latin-400-normal-HASH.woff",
+      "/assets/atkinson-hyperlegible-next-latin-700-normal-HASH.woff",
+      "/assets/young-serif-latin-400-normal-HASH.woff",
     ]);
   });
 
