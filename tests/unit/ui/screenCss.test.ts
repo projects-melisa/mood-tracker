@@ -10,7 +10,7 @@ const tablet = at("screen and (min-width: 768px)");
 const desktop = at("screen and (min-width: 1024px)");
 const desktopTall = at("screen and (min-width: 1024px) and (min-height: 720px)");
 const wide = at("screen and (min-width: 1280px)");
-const wideTall = at("screen and (min-width: 1280px) and (min-height: 640px)");
+const wideTall = at("screen and (min-width: 1280px) and (min-height: 1200px)");
 const plain = topLevel(css);
 const px = (declarations: string, property: string) => Number(new RegExp(`${property}:\\s*(\\d+)px`).exec(declarations)![1]);
 
@@ -155,11 +155,13 @@ describe("Summary", () => {
     expect(r).toMatch(/align-items:\s*start/);
   });
 
-  it("sticks the controls only when the window is at least 640px tall", () => {
+  // The column holds the period card and the Laporan PDF card (D32), about 1150px at its tallest; stuck in a shorter window, its end
+  // (and Unduh PDF) would sit below the window for as long as the sheet scrolls.
+  it("sticks the controls only when the window is at least 1200px tall, so the whole column fits", () => {
     const r = rule(wideTall.body, ".summary-layout > .no-print")!;
     expect(r).toMatch(/position:\s*sticky/);
     expect(r).toMatch(/top:\s*24px/);
-    expect(Number(/min-height:\s*(\d+)px/.exec(wideTall.query)![1])).toBeGreaterThanOrEqual(640);
+    expect(Number(/min-height:\s*(\d+)px/.exec(wideTall.query)![1])).toBeGreaterThanOrEqual(1200);
   });
 
   it("lets the heading row wrap in the narrow column, so Back and Print do not overflow it", () => {

@@ -74,10 +74,11 @@ describe("round 1 wording (D17, D19)", () => {
 });
 
 describe("PR-42: no medical claims in UI copy", () => {
-  it("only the disclaimer mentions diagnosis, therapy, depression or screening", () => {
+  // The PDF report carries its own disclaimer (pdf.about, D32), on page 1 at body size.
+  it("only the disclaimers mention diagnosis, therapy, depression or screening", () => {
     const risky = /diagnos|depres|terapi|skrining/i;
     for (const mode of ["local", "account"] as const) {
-      for (const [k, v] of leaves(stringsFor(mode))) if (k !== "about") expect(v, `${mode}.${k}`).not.toMatch(risky);
+      for (const [k, v] of leaves(stringsFor(mode))) if (k !== "about" && k !== "pdf.about") expect(v, `${mode}.${k}`).not.toMatch(risky);
     }
   });
 });

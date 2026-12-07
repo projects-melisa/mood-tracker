@@ -18,13 +18,15 @@ Dokumen ini untuk orang yang ingin menjalankan Rasa di komputernya, lalu men-dep
 - Check-in untuk waktu yang sudah lewat. Waktu di masa depan ditolak.
 - Riwayat dan Wawasan: rata-rata 7 dan 30 hari, tren, mood per hari dalam seminggu, aktivitas yang berasosiasi dengan hari yang lebih baik atau lebih berat, kata emosi terbanyak, dan kalender bulanan yang menandai mood tiap hari. Wawasan menunjukkan keterkaitan dalam datamu sendiri, bukan sebab-akibat.
 - Saran strategi setelah check-in yang berat, dan kartu dukungan bila dalam 14 hari terakhir ada minimal 5 check-in di 4 hari berbeda dengan rata-rata mood 2 atau lebih rendah (`src/stats.ts`, `lowStretch`). Keduanya dihitung di perangkat dan tidak dikirim ke server.
-- Ringkasan yang bisa dicetak atau disimpan sebagai PDF.
+- Ringkasan yang bisa dicetak (Cetak), dan Laporan PDF untuk psikiater, psikolog, atau konselor (D32): berkas A4 yang dibuat sepenuhnya di perangkat, dengan penafian "catatan mandiri, bukan diagnosis", angka ringkas (termasuk sebaran antarhari dan perubahan dari hari ke hari), grafik suasana hati dan energi harian dengan hari kosong yang dibiarkan kosong, sebaran perasaan, aktivitas, pola per hari dan per jam, rentang yang perlu dicatat menurut aturan tetap yang ikut tercetak, dan catatan harian. Catatan hanya ikut bila dicentang. Nama dan "Untuk" boleh diisi, hanya dicetak di halaman 1, tidak disimpan, tidak masuk nama berkas atau metadata. Di ponsel dan tablet berkas dibuka lewat lembar Bagikan, di tempat lain diunduh sebagai `rasa-laporan-{dari}_{sampai}.pdf`. Paling panjang 366 hari; di atas 92 hari grafiknya satu panel per bulan.
 - Pengingat lewat notifikasi push pada jam yang kamu pilih, dengan opsi melewatkan pengingat mulai pukul 12.00 bila kamu sudah check-in hari itu. Isi notifikasi selalu teks umum, tidak pernah menyebut mood atau catatan.
 - Notifikasi yang terasa seperti aplikasi (D31): ikon Rasa, badge monokrom, jam kirim, dan bahasa Indonesia. Di Chrome dan Edge notifikasinya punya tombol "Check-in sekarang" dan "Nanti saja". Saat Rasa sedang terbuka di layar, pengingat muncul sebagai banner di atas aplikasi, tanpa notifikasi sistem (di Chrome dan Edge) atau dengan notifikasi senyap yang langsung ditutup lagi (Safari, Firefox). Banner hilang sendiri setelah 8 detik, berhenti selama disentuh, ditunjuk atau difokus, bisa diusap ke atas atau ditutup, dan ketukan membuka check-in. Menyimpan check-in menutup pengingat yang masih ada di baki notifikasi dan menghapus badge.
 - Antarmuka berbahasa Indonesia, tema terang, gelap, atau otomatis.
 - Ekspor JSON dan CSV, impor JSON.
 - Aplikasi web yang bisa dipasang (PWA) dan tetap bisa dipakai tanpa internet setelah kunjungan pertama. Selama belum terpasang, panel kecil di atas bilah tab menawarkan pemasangan (di iPhone dan iPad berupa dua langkah lewat Safari); "Nanti saja" menundanya 14 hari.
 - Wajib masuk (D30): dengan Google, atau email dan kata sandi yang disimpan Rasa sendiri (D29). Siapa pun yang belum masuk hanya melihat layar masuk, panel bantuan, dan pemberitahuan privasi. Sesudah masuk tetap ada dua cara pakai: **hanya di perangkat** (data di IndexedDB, tidak dikirim) atau **dengan sinkron** (setuju dulu, lalu check-in disimpan dan disinkronkan ke server).
+
+Laporan PDF dibuat di perangkat (D32). Kode PDF (`src/report/`) adalah potongan terpisah yang baru dimuat saat "Unduh PDF" pertama kali diketuk: `buildReport()` menyusun isi laporan dari helper yang sama dengan layar (`src/stats.ts`), lalu penulis PDF kecil menggambar halaman A4 dengan font yang disematkan (Type0/CIDFontType2, Identity-H, ToUnicode, sehingga teksnya bisa disalin dan dicari) dan memadatkannya dengan `CompressionStream`. Tidak ada yang dikirim ke server, dan lima berkas font `.woff` (Atkinson 400 dan 700 beserta subset latin-ext-nya, dan Young Serif) ikut di-precache service worker agar laporan bisa dibuat saat offline. Browser tanpa Compression Streams (iOS di bawah 16.4) mendapat pesan, dan Cetak tetap tersedia.
 
 Pengingat tidak butuh akun (D26). Saat dinyalakan, perangkat mendaftarkan langganan push-nya beserta jam pengingat, zona waktu, dan opsi lewati ke `/api/push/subscribe`, dan memperbaruinya sendiri saat pengaturan atau check-in berubah (`startPushDeviceSync` di `src/lib/push.ts`). Server menyimpannya di tabel `push_devices` tanpa akun; perangkat membuktikan kepemilikannya dengan kunci `auth` dari langganan itu. Perangkat baru langsung menerima satu notifikasi "Pengingat aktif".
 
@@ -59,6 +61,7 @@ Diagram ini ringkasan. Kontrak antarmodul dan keputusan arsitektur ada di `artif
 - Safari menghapus data situs setelah 7 hari pemakaian Safari tanpa interaksi dengan situs itu, kecuali untuk web app Home Screen. Tanpa akun, data bisa hilang bila browser membersihkannya. Ekspor secara berkala, atau pakai akun.
 - Check-in yang dihapus meninggalkan penanda kosong selama 30 hari agar penghapusan tersinkron. Perangkat yang offline lebih lama dari itu bisa menghidupkan lagi check-in yang sudah dihapus saat tersambung.
 - Satu akun dibatasi 20.000 check-in dan 20 MiB isi. Kalau batas tercapai, check-in baru ditolak, tetapi mengedit dan menghapus tetap bisa.
+- Laporan PDF belum ber-tag (tidak punya pohon struktur), jadi pembaca layar membacanya sebagai satu aliran teks. Huruf Latin, termasuk Ł, ş, ğ, dan Đ, tercetak; emoji dihilangkan, dan aksara lain (Arab, Tionghoa, Kiril, huruf bertanda nada Vietnam) ditandai "[…]". Keduanya ada di daftar pekerjaan berikutnya.
 - Rasa belum diuji di perangkat iOS atau Android fisik. Lihat daftar uji manual di [docs/DEPLOY.md](docs/DEPLOY.md#7-verifikasi-setelah-deploy).
 
 ## Jalankan lokal
@@ -163,6 +166,7 @@ shared/api-contract.ts  Tipe permintaan/jawaban API, dipakai klien dan API (impo
 src/                    Aplikasi React
   lib/                  Lapisan data: auth, sync, db (IndexedDB), push, prefs, supabase
   views/                Layar dan dialog; views/privacy/ berisi pemberitahuan privasi dalam aplikasi
+  report/               Laporan PDF (D32): model laporan, penulis PDF (pdf/), pengiriman (bagikan atau unduh)
   App.tsx, i18n.ts, store.ts, stats.ts, moods.ts, styles.css
 public/                 manifest.webmanifest, sw.js (service worker), ikon, lisensi font
 scripts/                dev.mjs, dev-api.ts, check-csp.mjs, check-release.mjs, icons.mjs
@@ -180,4 +184,4 @@ docs/                   DEPLOY.md, PRIVACY.md
 
 Repo ini belum punya berkas `LICENSE`, dan `package.json` menandainya `private`. Tanpa lisensi, semua hak ada pada pemiliknya. Pemilik perlu memilih lisensi sebelum orang lain memakai atau menyalin kodenya.
 
-Komponen pihak ketiga yang ikut dikirim: font Young Serif dan Atkinson Hyperlegible Next (SIL OFL 1.1, berkasnya ada di `public/fonts/`), dan `web-push` (MPL-2.0, dipakai tanpa modifikasi).
+Komponen pihak ketiga yang ikut dikirim: font Young Serif dan Atkinson Hyperlegible Next (SIL OFL 1.1, berkasnya ada di `public/fonts/`; versi variabel untuk layar dari `@fontsource-variable/atkinson-hyperlegible-next`, versi statis 400 dan 700 dari `@fontsource/atkinson-hyperlegible-next` yang disematkan utuh ke dalam Laporan PDF, D32), dan `web-push` (MPL-2.0, dipakai tanpa modifikasi). Penulis PDF-nya ditulis sendiri (`src/report/pdf/`), tanpa pustaka PDF.

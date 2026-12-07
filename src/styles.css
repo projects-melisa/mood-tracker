@@ -436,6 +436,21 @@ input[type="time"] { width: auto; }
 .summary-notes time { font-size: 13px; color: var(--muted); }
 .note-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .summary-footer { margin-top: 20px; }
+/* Laporan PDF: the second card under the summary controls. Two optional names (one column in a phone or the 300px column, two when the
+   card is wide), an example under "Untuk", the privacy hint they share, then the screen's one primary action at full width with a
+   polite status line under it. */
+.summary-pdf { margin-top: 16px; }
+.pdf-names { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px 16px; margin-top: 14px; }
+.pdf-names .legend { margin-bottom: 0; }
+.hint.pdf-for-hint { margin: 6px 0 0; }
+.hint.pdf-names-hint { margin: 12px 0 0; }
+.pdf-actions { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 18px; }
+.pdf-actions .btn.primary { width: 100%; min-height: 44px; }
+.pdf-actions .btn[aria-busy="true"] { cursor: progress; }
+.pdf-actions .link { min-height: 24px; font-size: 15px; }
+.hint.pdf-note { margin: 10px 0 0; }
+.hint.pdf-status { margin: 10px 0 0; color: var(--ink-2); }
+.hint.pdf-status:empty { margin: 0; }
 
 @media print {
   .rail, .tabbar, .topbar, .no-print, .offline, .sync-pill, .toast { display: none !important; }
@@ -682,8 +697,9 @@ html:has(.install-sheet) { scroll-padding-bottom: calc(env(safe-area-inset-botto
   .summary-layout .head .btn { flex: 1 1 100%; justify-content: center; }
   main[data-screen="today"], main[data-screen="history"], main[data-screen="insights"], main[data-screen="settings"], main[data-screen="summary"] { max-width: 1280px; }
 }
-/* The controls follow the sheet down the page, but only where they fit in the window with the sheet's top still in view. */
-@media screen and (min-width: 1280px) and (min-height: 640px) {
+/* The controls follow the sheet down the page, but only where the whole column fits in the window: with the Laporan PDF card it is about
+   1150px at its tallest (custom dates, a status line and an error), and a sticky column taller than the window would hide Unduh PDF. */
+@media screen and (min-width: 1280px) and (min-height: 1200px) {
   .summary-layout > .no-print { position: sticky; top: 24px; }
 }
 
