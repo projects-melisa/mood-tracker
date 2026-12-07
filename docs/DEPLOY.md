@@ -449,6 +449,7 @@ Gunakan jendela privat dan email milikmu sendiri.
 - [ ] Setelah setuju, simpan satu check-in. Buka Rasa di browser lain atau perangkat lain, masuk dengan akun yang sama: check-in muncul.
 - [ ] Putuskan internet, simpan check-in, sambungkan lagi: check-in tersinkron.
 - [ ] Pengaturan, Ekspor JSON dan CSV menghasilkan berkas yang memuat check-in tadi.
+- [ ] Ringkasan, "Unduh PDF" (D32): berkas `rasa-laporan-{dari}_{sampai}.pdf` masuk ke Unduhan tanpa permintaan jaringan selain berkas font dari `/assets/` (tab Network). Buka di Chrome dan di Preview: halaman 1 memuat penafian, nomor halaman "Halaman i dari n" benar, dan teksnya bisa dipilih dan dicari. Matikan internet lalu buat lagi: tetap jadi.
 - [ ] Tarik persetujuan ("Berhenti sinkron dan hapus data mood saya dari server"): data di server hilang, data di perangkat tetap ada.
 - [ ] Hapus akun uji ini dari Pengaturan (ketik kata konfirmasi). Akun hilang dari daftar pengguna Supabase. Pastikan juga `select count(*) from public.entries;` dan tabel lain kembali ke jumlah semula.
 
@@ -471,6 +472,7 @@ Syarat: iOS atau iPadOS **16.4 atau lebih baru**, dan Rasa dipasang ke Home Scre
 - [ ] Hapus aplikasi dari Home Screen dan pasang lagi: periksa bahwa kamu bisa masuk dan data tersinkron kembali.
 - [ ] Penyimpanan Safari dan aplikasi terpasang terpisah: check-in yang kamu simpan di tab Safari tidak muncul di aplikasi terpasang. Pastikan tidak ada teks di aplikasi yang menjanjikan sebaliknya, dan data baru bisa datang lewat masuk atau impor.
 - [ ] Airplane mode: buka aplikasi terpasang tanpa jaringan, simpan check-in, sambungkan lagi, dan check-in tersinkron.
+- [ ] Ringkasan, "Simpan atau bagikan PDF" (D32): lembar Bagikan iOS terbuka dengan berkas PDF, dan "Simpan ke File" menghasilkan PDF yang terbuka di Quick Look. Bila iOS menolak karena ketukannya sudah terlalu lama (laporan panjang), tombol berubah menjadi "Bagikan PDF" dan satu ketukan lagi membuka lembar Bagikan. Menutup lembar Bagikan tidak memunculkan pesan galat.
 - [ ] Safari bisa membersihkan penyimpanan situs yang jarang dipakai. Aplikasi meminta penyimpanan permanen (`navigator.storage.persist()`) setelah check-in pertama, tetapi hasilnya hanya terlihat setelah beberapa minggu. Catat dan pantau di pemakai awal.
 
 ### 7.5 Android (perlu perangkat fisik, belum diuji)
@@ -480,6 +482,7 @@ Syarat: iOS atau iPadOS **16.4 atau lebih baru**, dan Rasa dipasang ke Home Scre
 - [ ] Mengetuk notifikasi saat aplikasi tertutup membuka Rasa pada layar check-in (`/?checkin=1`).
 - [ ] Ikon badge di bilah status tampil sebagai smiley putih, bukan kotak polos. Tes e2e menemukan `public/icons/badge-96.png` dulu tanpa piksel transparan; sekarang berkas itu smiley putih di latar transparan dan ada tes unitnya (`tests/unit/lib/badge-icon.test.ts`). Bentuk di bilah status hanya terlihat di ponsel, jadi tetap lihat sendiri.
 - [ ] Tekan lama ikon aplikasi: dua pintasan ("Check in now", "Insights") muncul dan membuka layar yang benar. iOS tidak mendukung pintasan manifest.
+- [ ] Ringkasan, "Simpan atau bagikan PDF" (D32): lembar Bagikan Android terbuka dengan berkas PDF, dan berkas yang disimpan terbuka di penampil PDF bawaan.
 - [ ] Ganti zona waktu perangkat (mis. ke Asia/Jakarta) dan periksa pengingat tetap datang pada jam setempat yang diatur.
 
 ### 7.6 Setelah selesai

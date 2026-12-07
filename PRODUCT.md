@@ -11,13 +11,13 @@ web
 Two groups of busy adults (18+) in Indonesia:
 
 - **Students and young workers** who are short on time and check in between classes, work and commuting. A check-in has to fit in a few seconds on a phone.
-- **People working with a professional** (psychologist or counsellor) who use Rasa between sessions and bring the printable summary to a session.
+- **People working with a professional** (psychiatrist, psychologist or counsellor) who use Rasa between sessions and bring the PDF report or the printed summary to a session.
 
 The job for both: notice how their mood moves over days and weeks, and what it moves with, without the tracking itself becoming a chore.
 
 ## Product Purpose
 
-Rasa is a mood tracker for self-reflection, installed as a PWA. A check-in takes two taps: pick a mood, then Save. Energy, emotion words, activities, a note and a past time are optional. Over time, History and Insights show averages, trends, weekday patterns, activities linked with better or harder days, the most-named emotions and a year in pixels. A printable summary turns a chosen period into something to share.
+Rasa is a mood tracker for self-reflection, installed as a PWA. A check-in takes two taps: pick a mood, then Save. Energy, emotion words, activities, a note and a past time are optional. Over time, History and Insights show averages, trends, weekday patterns, activities linked with better or harder days, the most-named emotions and a year in pixels. A printable summary and a PDF report turn a chosen period into something to share.
 
 Success means people keep checking in regularly, and can recognise their own patterns.
 
@@ -34,7 +34,7 @@ What future work must keep:
 - Used mostly on a phone, often in short gaps of the day, sometimes offline. Installed to the home screen for push reminders (on iOS, push only works for the installed app, iOS 16.4+).
 - Reminders arrive as push notifications at times the person chooses, optionally skipped from 12:00 when they already checked in that day. Notification text is always generic and never mentions mood or notes.
 - Signing in is required (D30): Google, or an email and a password kept by Rasa (D29). The first screen for anyone not signed in is the sign-in screen; the help panel and the privacy notice stay reachable from it. After signing in there are still two ways to use it: **on this device only** (data in IndexedDB, nothing sent) or **with sync** (explicit consent, then sync through Supabase in Singapore).
-- The printable summary (print or save as PDF) is the artefact brought to a professional.
+- The printable summary, and a PDF report made on the device (Laporan PDF, D32), are the artefacts brought to a professional. The report is a self-record ("catatan mandiri"): a disclaimer on page 1 at body size, no scores, screening labels or diagnostic terms, the 1 to 5 scale read as pleasantness (never as depression or elevation), missing days left empty and never estimated, a count of days at 4 or higher beside every count of days at 2 or lower, and every derived list printed with its fixed rule. Notes go in only when chosen. A name and an "Untuk" name may be typed for one file; they are printed on page 1 only and never stored, synced, put in the file name or the PDF metadata. Nothing is sent anywhere to make it.
 
 ## Capabilities and Constraints
 
