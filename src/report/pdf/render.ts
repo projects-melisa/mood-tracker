@@ -382,7 +382,7 @@ function stretches(f: Flow, m: ReportModel) {
 
 // ---- Daily log -----------------------------------------------------------------------------------------------------
 
-const LOG_COLS: Col[] = [{ w: 66 }, { w: 56, align: "right", gap: 6 }, { w: 82 }, { w: 44 }, { w: 46 }, { w: 106 }, { w: CONTENT_W - 400 }];
+const LOG_COLS: Col[] = [{ w: 80 }, { w: 56, align: "right", gap: 6 }, { w: 80 }, { w: 44 }, { w: 46 }, { w: 102 }, { w: CONTENT_W - 408 }];
 
 function dailyLog(f: Flow, m: ReportModel) {
   const s = f.s;
