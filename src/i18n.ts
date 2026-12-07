@@ -136,7 +136,7 @@ const base = {
   range7: "7 hari terakhir", range30: "30 hari terakhir", rangeCustom: "Pilih tanggal", rangeFrom: "Dari", rangeTo: "Sampai",
   rangeInvalid: "Tanggal mulai harus sama dengan atau sebelum tanggal akhir.",
   includeNotes: "Sertakan catatanku", includeNotesHint: "Tidak disertakan kecuali kamu mencentang ini. Catatan bisa bersifat pribadi.",
-  printSummary: "Cetak atau simpan sebagai PDF",
+  printSummary: "Cetak",
   summaryPeriod: "{from} sampai {to}",
   summaryCheckins: "Check-in", summaryDays: "Hari dengan check-in", summaryAverage: "Rata-rata suasana hati",
   summaryOutOf: "dari {n}", summaryTopEmotions: "Perasaan yang paling sering disebut", summaryTopTags: "Aktivitas yang paling sering",
@@ -144,7 +144,17 @@ const base = {
   summaryColMood: "Suasana hati", summaryColCount: "Jumlah",
   summaryNotes: "Catatan", summaryFooter: "Dibuat dengan Rasa pada {date}. Ringkasan refleksi diri, bukan rekam medis atau penilaian.",
 
-  // The PDF report (D32), read by a professional, so neutral rather than "kamu".
+  // Laporan PDF (D32). The UI speaks to "kamu"; the `pdf` block is the report itself, read by a professional, so it is neutral.
+  pdfTitle: "Laporan PDF",
+  pdfIntro: "Berkas PDF dengan grafik dan tabel harian, rapi untuk dibawa ke psikiater, psikolog, atau konselor. Dibuat di perangkat ini dan tidak dikirim ke mana pun.",
+  pdfName: "Namamu (opsional)", pdfFor: "Untuk (opsional)",
+  pdfNamesHint: "Misalnya nama dokter atau psikologmu. Kedua nama hanya dicetak di berkas ini, tidak disimpan dan tidak dikirim.",
+  pdfDownload: "Unduh PDF", pdfShare: "Simpan atau bagikan PDF", pdfShareAgain: "Bagikan PDF", pdfDownloadInstead: "Unduh saja",
+  pdfBusy: "Menyiapkan PDF…", pdfReady: "PDF siap: {file}.",
+  pdfReadyTap: "PDF siap. Ketuk Bagikan PDF untuk menyimpan atau mengirimnya.",
+  pdfError: "PDF belum bisa dibuat. Coba lagi, atau pakai Cetak.",
+  pdfUnsupported: "Perangkat ini belum bisa membuat PDF. Kamu tetap bisa memakai Cetak.",
+  pdfTooLong: "Laporan PDF paling panjang 366 hari. Pilih periode yang lebih pendek.",
   pdf: {
     title: "Laporan suasana hati", subtitle: "Catatan mandiri dari aplikasi Rasa",
     name: "Nama", for: "Untuk", period: "Periode", generated: "Dibuat", timeZone: "Zona waktu",
