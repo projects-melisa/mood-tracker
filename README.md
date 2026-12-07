@@ -20,12 +20,15 @@ Dokumen ini untuk orang yang ingin menjalankan Rasa di komputernya, lalu men-dep
 - Saran strategi setelah check-in yang berat, dan kartu dukungan bila dalam 14 hari terakhir ada minimal 5 check-in di 4 hari berbeda dengan rata-rata mood 2 atau lebih rendah (`src/stats.ts`, `lowStretch`). Keduanya dihitung di perangkat dan tidak dikirim ke server.
 - Ringkasan yang bisa dicetak atau disimpan sebagai PDF.
 - Pengingat lewat notifikasi push pada jam yang kamu pilih, dengan opsi melewatkan pengingat mulai pukul 12.00 bila kamu sudah check-in hari itu. Isi notifikasi selalu teks umum, tidak pernah menyebut mood atau catatan.
+- Notifikasi yang terasa seperti aplikasi (D31): ikon Rasa, badge monokrom, jam kirim, dan bahasa Indonesia. Di Chrome dan Edge notifikasinya punya tombol "Check-in sekarang" dan "Nanti saja". Saat Rasa sedang terbuka di layar, pengingat muncul sebagai banner di atas aplikasi, dan notifikasi sistemnya ditutup lagi. Banner hilang sendiri setelah 6 detik, berhenti selama disentuh, ditunjuk atau difokus, bisa diusap ke atas atau ditutup, dan ketukan membuka check-in. Menyimpan check-in menutup pengingat yang masih ada di baki notifikasi dan menghapus badge.
 - Antarmuka berbahasa Indonesia, tema terang, gelap, atau otomatis.
 - Ekspor JSON dan CSV, impor JSON.
 - Aplikasi web yang bisa dipasang (PWA) dan tetap bisa dipakai tanpa internet setelah kunjungan pertama. Selama belum terpasang, panel kecil di atas bilah tab menawarkan pemasangan (di iPhone dan iPad berupa dua langkah lewat Safari); "Nanti saja" menundanya 14 hari.
 - Wajib masuk (D30): dengan Google, atau email dan kata sandi yang disimpan Rasa sendiri (D29). Siapa pun yang belum masuk hanya melihat layar masuk, panel bantuan, dan pemberitahuan privasi. Sesudah masuk tetap ada dua cara pakai: **hanya di perangkat** (data di IndexedDB, tidak dikirim) atau **dengan sinkron** (setuju dulu, lalu check-in disimpan dan disinkronkan ke server).
 
 Pengingat tidak butuh akun (D26). Saat dinyalakan, perangkat mendaftarkan langganan push-nya beserta jam pengingat, zona waktu, dan opsi lewati ke `/api/push/subscribe`, dan memperbaruinya sendiri saat pengaturan atau check-in berubah (`startPushDeviceSync` di `src/lib/push.ts`). Server menyimpannya di tabel `push_devices` tanpa akun; perangkat membuktikan kepemilikannya dengan kunci `auth` dari langganan itu. Perangkat baru langsung menerima satu notifikasi "Pengingat aktif".
+
+Banner di dalam aplikasi (D31) tidak menggantikan notifikasi sistem: Safari mencabut langganan push yang tidak menampilkan apa pun, jadi service worker selalu memanggil `showNotification` tepat satu kali. Sebelum itu ia menanyai jendela Rasa yang sedang terlihat dan fokus lewat `MessageChannel` (pesan `rasa:push` v1, `InAppPushMessage` di `shared/api-contract.ts`) dan menunggu paling lama 1 detik. Hanya jawaban `{ shown: true }` membuat notifikasi sistemnya senyap dan langsung ditutup; tanpa jawaban (halaman lama, layar masuk, dialog terbuka, tab tersembunyi) notifikasi tampil seperti biasa. Server menambahkan `sentAt` (waktu kirim) ke setiap push. Tidak ada perubahan database.
 
 ## Cara kerja
 
