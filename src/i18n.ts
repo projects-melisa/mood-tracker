@@ -91,6 +91,7 @@ const base = {
   installIos: "Di Safari, ketuk Bagikan, lalu \"Tambahkan ke Layar Utama\".",
   installed: "Terpasang",
   installTitle: "Tambahkan Rasa ke Layar Utama", installBody: "Buka sekali ketuk, tetap jalan tanpa internet, dan terima pengingat check-in.",
+  installSignInFirst: "Lalu masuk dari Rasa di Layar Utama. Di iPhone, masuk lewat Safari tidak ikut terbawa ke sana.",
   installStepShare: "Ketuk Bagikan di bilah Safari", installStepAdd: "Pilih \"Tambahkan ke Layar Utama\"",
   tags: "Aktivitas", addTag: "Tambah aktivitas", tagName: "Nama", tagPlaceholder: "🎸 gitar", remove: "Hapus",
   data: "Datamu",

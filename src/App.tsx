@@ -247,7 +247,10 @@ export default function App() {
             </>
           )}
         </main>
-        <InstallSheet hidden={gate !== null || showConsent || decideLocalData || helpOpen || tab === "privacy" || tab === "summary" || tab === "settings"} />
+        {/* Also on the sign-in screen: a new device starts there, and on iPhone the home-screen app keeps its own storage, so
+            adding it first means signing in once, inside the app (D35). */}
+        <InstallSheet beforeSignIn={gate === "signin"}
+          hidden={gate === "loading" || showConsent || decideLocalData || helpOpen || tab === "privacy" || (gate === null && (tab === "summary" || tab === "settings"))} />
         <Help open={helpOpen} onClose={() => setHelpOpen(false)} />
         <LocalDataDialog open={decideLocalData} onClose={() => setDeferUpload(true)} />
       </div>

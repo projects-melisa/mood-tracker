@@ -492,6 +492,9 @@ input[type="time"] { width: auto; }
 .install-steps .icon { width: 18px; height: 18px; color: var(--ink); }
 .install-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .install-close { margin-top: -6px; }
+.install-text .install-note { margin: 10px 0 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
+/* The sign-in screen has no tab bar to sit above. */
+@media (max-width: 1023px) { .app:has(.signin) .install-sheet { bottom: calc(env(safe-area-inset-bottom) + 12px); } }
 /* While the sheet is up, the end of the page can still scroll clear of it. */
 .app:has(.install-sheet) .page { padding-bottom: calc(env(safe-area-inset-bottom) + 240px); }
 /* Below 1024px the sheet sits 72px above the tab bar and is up to 180px tall, so a focused control stops above all of it (WCAG 2.4.11).

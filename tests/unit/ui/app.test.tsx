@@ -108,6 +108,43 @@ describe("App: signing in is required (D30)", () => {
     expect(screen.getByRole("heading", { level: 1, name: t.signInTitle })).toBeInTheDocument();
   });
 
+  describe("a new device: 'Add to home screen' shows on the sign-in screen too (D35)", () => {
+    const sheet = () => screen.queryByRole("complementary", { name: t.installTitle });
+    afterEach(() => { fake.platform.set({ ios: false, standalone: false }); window.__installPrompt = null; localStorage.clear(); });
+
+    it("on iPhone: the steps, and a note to sign in from the home-screen app", async () => {
+      fake.platform.set({ ios: true, standalone: false });
+      render(<App />);
+      expect(await screen.findByRole("complementary", { name: t.installTitle }, { timeout: 2500 })).toBeInTheDocument();
+      expect(screen.getByText(t.installSignInFirst)).toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 1, name: t.signInTitle })).toBeInTheDocument();
+    });
+
+    it("where the browser can install: its button, without the iPhone note", async () => {
+      window.__installPrompt = Object.assign(new Event("beforeinstallprompt"), { prompt: vi.fn(async () => {}), userChoice: Promise.resolve({ outcome: "dismissed" }) });
+      render(<App />);
+      expect(await screen.findByRole("button", { name: t.install }, { timeout: 2500 })).toBeInTheDocument();
+      expect(screen.queryByText(t.installSignInFirst)).not.toBeInTheDocument();
+    });
+
+    it("not while Rasa is still finding out whether someone is signed in", async () => {
+      fake.platform.set({ ios: true, standalone: false });
+      fake.auth.set((a) => ({ ...a, status: "loading" }));
+      render(<App />);
+      await act(async () => { await new Promise((r) => setTimeout(r, 1500)); });
+      expect(sheet()).not.toBeInTheDocument();
+    });
+
+    it("stays after signing in, without the note", async () => {
+      fake.platform.set({ ios: true, standalone: false });
+      render(<App />);
+      await screen.findByRole("complementary", { name: t.installTitle }, { timeout: 2500 });
+      act(() => { fake.signIn({ consent: "unknown" }); });
+      expect(sheet()).toBeInTheDocument();
+      expect(screen.queryByText(t.installSignInFirst)).not.toBeInTheDocument();
+    });
+  });
+
   it("says that check-ins already on this device stay there, only when there are some", () => {
     fake.setEntries([{ id: "e1", ts: Date.now(), mood: 3, energy: null, emotions: [], tags: [], note: "", updatedAt: Date.now() } as never]);
     const { unmount } = render(<App />);

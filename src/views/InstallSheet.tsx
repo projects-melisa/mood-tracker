@@ -13,7 +13,7 @@ const snoozed = () => {
  * Asks once in a while to add Rasa to the home screen, where it opens in one tap, works offline and can send reminders
  * (on iPhone, reminders only work there). A sheet above the tab bar, not a dialog: the check-in stays usable underneath.
  */
-export default function InstallSheet({ hidden }: { hidden: boolean }) {
+export default function InstallSheet({ hidden, beforeSignIn = false }: { hidden: boolean; beforeSignIn?: boolean }) {
   const { t } = useStore();
   const { installed, canPrompt, ios, install } = useInstall();
   const [dismissed, setDismissed] = useState(snoozed);
@@ -39,6 +39,8 @@ export default function InstallSheet({ hidden }: { hidden: boolean }) {
             <li><Icon name="plusSquare" />{t.installStepAdd}</li>
           </ol>
         )}
+        {/* On iPhone the app on the home screen does not share Safari's sign-in. */}
+        {beforeSignIn && !canPrompt && <p className="install-note">{t.installSignInFirst}</p>}
         <div className="install-actions">
           {canPrompt && <button className="btn primary small" onClick={() => void install()}>{t.install}</button>}
           <button className="btn ghost small" onClick={later}>{t.notNow}</button>
