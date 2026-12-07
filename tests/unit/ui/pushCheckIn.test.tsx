@@ -3,7 +3,7 @@
 import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { word } from "../../../src/i18n";
-import { BANNER_MS, clearReminders } from "../../../src/lib/notify";
+import { BANNER_MS, clearReminders, takeQuickFromUrl, takeQuickPending } from "../../../src/lib/notify";
 import PushBanner, { SAVED_MS } from "../../../src/views/PushBanner";
 import { fake, fn } from "./fakeLib";
 import { renderWithStore, t } from "./render";
@@ -235,5 +235,52 @@ describe("after saving", () => {
     click(t.save);
     await flush();
     expect(screen.queryByRole("button", { name: t.helpNow })).toBeNull();
+  });
+});
+
+describe("a check-in reminder tapped in the system tray (D34)", () => {
+  afterEach(() => { takeQuickPending(); history.replaceState(null, "", "/"); });
+
+  it("the address is cleaned: no marker, no check-in request for the card; other parts stay", () => {
+    history.replaceState(null, "", "/?checkin=1&via=notification");
+    expect(takeQuickFromUrl()).toBe(true);
+    expect(location.search).toBe("");
+    history.replaceState(null, "", "/?tab=today&checkin=1");
+    expect(takeQuickFromUrl()).toBe(false);
+    expect(location.search).toBe("?tab=today&checkin=1");
+  });
+
+  it("opening the app from it: the moods are already up when the banner mounts, and they stay until answered or closed", () => {
+    history.replaceState(null, "", "/?checkin=1&via=notification");
+    takeQuickFromUrl();
+    setup();
+    expect(moods()).toBeInTheDocument();
+    expect(card()).toHaveTextContent(t.pbQuickTitle);
+    expect(clearReminders).toHaveBeenCalled();
+    wait(BANNER_MS * 4);
+    expect(moods()).toBeInTheDocument();
+    click(t.good);
+    click(t.save);
+    expect(fn.saveEntry).toHaveBeenCalled();
+  });
+
+  it("with the app already open: the tap reaches the banner at once, and is taken once", () => {
+    setup();
+    expect(card()).toBeNull();
+    act(() => { takeQuickFromUrl(`${ORIGIN}/?checkin=1&via=notification`); });
+    expect(moods()).toBeInTheDocument();
+    click(t.pushBannerClose);
+    wait(300);
+    expect(card()).toBeNull();
+    expect(takeQuickPending()).toBe(false);
+  });
+
+  it("does not wipe a check-in already being filled in", () => {
+    setup();
+    push();
+    click(t.good);
+    click(t.energyHigh);
+    act(() => { takeQuickFromUrl(`${ORIGIN}/?checkin=1&via=notification`); });
+    expect(btn(t.energyHigh)).toHaveAttribute("aria-pressed", "true");
   });
 });

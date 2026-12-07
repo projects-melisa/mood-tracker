@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type PointerEvent } from "react";
 import { tpl } from "../i18n";
-import { BANNER_MS, clearReminders, readNotice, SWIPE, whenLabel, type Notice } from "../lib/notify";
+import { BANNER_MS, clearReminders, QUICK_EVENT, readNotice, SWIPE, takeQuickPending, whenLabel, type Notice } from "../lib/notify";
 import { useStore } from "../store";
 import { Icon } from "./Icon";
 import PushCheckIn from "./PushCheckIn";
@@ -151,6 +151,24 @@ export default function PushBanner({ enabled, onOpen, onFocusLost }: Props) {
     };
   }, []);
 
+  // A check-in reminder tapped in the system tray (D34): the moods drop in as soon as the banner may show, and stay until answered
+  // or closed (the person came here to answer). Waits through loading, signing in and the consent question.
+  useEffect(() => {
+    const show = () => {
+      if (!latest.current.enabled || dialogOpen() || latest.current.phase === "fill" || !takeQuickPending()) return;
+      clearTimeout(leaveTimer.current);
+      card.current?.style.removeProperty("--pb-dy");
+      const tt = latest.current.t;
+      setNotice({ title: tt.pbQuickTitle, body: tt.pbQuickBody, url: new URL("/?checkin=1", location.origin).href, tag: "checkin", sentAt: Date.now(), sticky: true });
+      setLeaving(false); setArrival((a) => a + 1); setPhase("ask"); setFresh(true);
+      latest.current.say(tpl(tt.pushBannerSr, { title: tt.pbQuickTitle, body: tt.pbQuickBody }));
+      void clearReminders();
+    };
+    if (enabled) show();
+    addEventListener(QUICK_EVENT, show);
+    return () => removeEventListener(QUICK_EVENT, show);
+  }, [enabled]);
+
   // Help, signing out or the local-data question took over: the banner goes at once.
   const up = notice !== null;
   useEffect(() => { if (up && !enabled) latest.current.remove(); }, [up, enabled]);
@@ -171,10 +189,10 @@ export default function PushBanner({ enabled, onOpen, onFocusLost }: Props) {
   // While a check-in is being filled in nothing runs out: the person is answering, and closing would lose what they chose.
   const held = hold.hover || hold.focus || hold.touch || hidden;
   useEffect(() => {
-    if (!up || leaving || held || phase === "fill") return;
+    if (!up || leaving || held || phase === "fill" || (phase === "ask" && notice?.sticky)) return;
     const id = setTimeout(() => latest.current.dismiss(), phase === "saved" ? SAVED_MS : BANNER_MS);
     return () => clearTimeout(id);
-  }, [up, arrival, leaving, held, phase]);
+  }, [up, arrival, leaving, held, phase, notice?.sticky]);
 
   function saved(line: string, hard: boolean) {
     const inside = card.current?.contains(document.activeElement) || document.activeElement === document.body;

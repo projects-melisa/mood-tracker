@@ -3,7 +3,7 @@
 import type { InAppPushMessage } from "../../shared/api-contract";
 
 /** A reminder the banner can show: the same fixed, generic text as the system notification (never mood data). */
-export type Notice = { title: string; body: string; url: string; tag: InAppPushMessage["tag"]; sentAt: number };
+export type Notice = { title: string; body: string; url: string; tag: InAppPushMessage["tag"]; sentAt: number; sticky?: boolean };
 
 /**
  * How long the banner stays when nobody is touching, hovering over or focused in it. Long enough to read two short lines at an
@@ -69,4 +69,31 @@ export async function clearReminders(): Promise<void> {
     const nav = navigator as Navigator & { clearAppBadge?: () => Promise<void> };
     await nav.clearAppBadge?.();
   } catch { /* no Badging API, or not allowed here */ }
+}
+
+/**
+ * A check-in reminder tapped in the system tray (D34): the service worker opens the app with `?checkin=1&via=notification`.
+ * The address is cleaned at once (so the check-in card does not also grab focus), and the banner shows its moods as soon as it
+ * can (after loading and signing in). Held here because the app can still be loading when this is known.
+ */
+let quickPending = false;
+export const QUICK_EVENT = "rasa:quick-checkin";
+
+/** True when this address came from a tapped check-in reminder. Strips the marker and the check-in request from the address. */
+export function takeQuickFromUrl(href: string = location.href): boolean {
+  const u = new URL(href, location.origin);
+  if (u.searchParams.get("via") !== "notification") return false;
+  u.searchParams.delete("via");
+  u.searchParams.delete("checkin");
+  history.replaceState(history.state, "", u.pathname + u.search + u.hash);
+  quickPending = true;
+  dispatchEvent(new Event(QUICK_EVENT));
+  return true;
+}
+
+/** Taken once by the banner. */
+export function takeQuickPending(): boolean {
+  const was = quickPending;
+  quickPending = false;
+  return was;
 }

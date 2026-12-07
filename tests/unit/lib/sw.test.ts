@@ -301,7 +301,7 @@ describe("notificationclick", () => {
     sw.windows.push({ url: `${ORIGIN}/`, postMessage, focus });
     const closed = await sw.click({ url: "/?checkin=1" });
     expect(closed).toHaveBeenCalled();
-    expect(postMessage).toHaveBeenCalledWith({ type: "open", url: `${ORIGIN}/?checkin=1` });
+    expect(postMessage).toHaveBeenCalledWith({ type: "open", url: `${ORIGIN}/?checkin=1&via=notification` });
     expect(focus).toHaveBeenCalled();
     expect(sw.nav.clearAppBadge).toHaveBeenCalled();
     expect(sw.opened).toEqual([]);
@@ -310,16 +310,23 @@ describe("notificationclick", () => {
   it("opens a window when the app is not open", async () => {
     const sw = boot();
     await sw.click({ url: "/?checkin=1" });
-    expect(sw.opened).toEqual([`${ORIGIN}/?checkin=1`]);
+    expect(sw.opened).toEqual([`${ORIGIN}/?checkin=1&via=notification`]);
   });
 
   it("ignores a window of another origin, and a foreign or missing target", async () => {
     const sw = boot();
     sw.windows.push({ url: "https://other.example/", postMessage: vi.fn(), focus: vi.fn(async () => undefined) });
     await sw.click({ url: "https://evil.example/" });
-    expect(sw.opened).toEqual([`${ORIGIN}/?checkin=1`]);
+    expect(sw.opened).toEqual([`${ORIGIN}/?checkin=1&via=notification`]);
     await sw.click(undefined);
-    expect(sw.opened[1]).toBe(`${ORIGIN}/?checkin=1`);
+    expect(sw.opened[1]).toBe(`${ORIGIN}/?checkin=1&via=notification`);
+  });
+
+  it("marks only a check-in address as tapped from a notification (D34); any other address opens as it is", async () => {
+    const sw = boot();
+    await sw.click({ url: "/?tab=history" });
+    await sw.click({ url: "/" });
+    expect(sw.opened).toEqual([`${ORIGIN}/?tab=history`, `${ORIGIN}/`]);
   });
 });
 
@@ -568,7 +575,7 @@ describe("notification buttons and dismissal", () => {
   it("'Check-in sekarang' always opens the check-in, even from the welcome push that points at /", async () => {
     const sw = boot();
     await sw.click({ url: "/" }, "checkin");
-    expect(sw.opened).toEqual([`${ORIGIN}/?checkin=1`]);
+    expect(sw.opened).toEqual([`${ORIGIN}/?checkin=1&via=notification`]);
     expect(sw.nav.clearAppBadge).toHaveBeenCalled();
   });
 

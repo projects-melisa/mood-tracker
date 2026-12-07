@@ -78,6 +78,7 @@ const base = {
   pushActionCheckin: "Check-in sekarang", pushActionLater: "Nanti saja",
   pbStep: "Langkah {n} dari {total}", pbNext: "Lanjut", pbDiscard: "Tutup tanpa menyimpan", pbSavedSr: "Check-in tersimpan. {more}",
   pbSkipHint: "Semua langkah ini opsional. Simpan kapan saja.",
+  pbQuickTitle: "Lagi merasa apa?", pbQuickBody: "Pilih yang paling dekat. Langkah berikutnya opsional.",
   pushErr: {
     denied: "Notifikasi diblokir. Izinkan lewat pengaturan browser atau sistem.",
     endpoint_not_allowed: "Layanan notifikasi browser ini belum didukung.",

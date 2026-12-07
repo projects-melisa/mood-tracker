@@ -490,6 +490,7 @@ Syarat: iOS atau iPadOS **16.4 atau lebih baru**, dan Rasa dipasang ke Home Scre
 - [ ] Notifikasi datang dari cron pada jam yang diatur, juga saat aplikasi tertutup dan layar mati. Catat bila hemat daya (Doze) menundanya.
 - [ ] Mengetuk notifikasi saat aplikasi tertutup membuka Rasa pada layar check-in (`/?checkin=1`).
 - [ ] Notifikasi heads-up menampilkan dua tombol ("Check-in sekarang", "Nanti saja") dan waktu relatif ("5 mnt"). "Nanti saja" menutupnya; mengusapnya pergi menghapus titik badge.
+- [ ] Tutup Rasa, Kirim uji, lalu tekan notifikasinya (atau tombol "Check-in sekarang"): Rasa terbuka dengan banner lima mood di atas, dan banner tidak hilang sendiri. Pilih mood, Simpan, dan check-in ada di Hari ini. Lakukan juga di iPhone (di sana notifikasinya memang tanpa tombol).
 - [ ] Dengan Rasa terbuka di depan, Kirim uji: hanya banner di dalam aplikasi, tanpa heads-up atau bunyi. Di Chrome Android worker tidak menampilkan notifikasi sistem di jalur ini; catat bila heads-up atau "Situs ini telah diperbarui di latar belakang" tetap muncul.
 - [ ] Ikon badge di bilah status tampil sebagai smiley putih, bukan kotak polos. Tes e2e menemukan `public/icons/badge-96.png` dulu tanpa piksel transparan; sekarang berkas itu smiley putih di latar transparan dan ada tes unitnya (`tests/unit/lib/badge-icon.test.ts`). Bentuk di bilah status hanya terlihat di ponsel, jadi tetap lihat sendiri.
 - [ ] Tekan lama ikon aplikasi: dua pintasan ("Check in now", "Insights") muncul dan membuka layar yang benar. iOS tidak mendukung pintasan manifest.

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { countCheckins, stringsFor, tpl } from "./i18n";
 import { CONSENT_VERSION, useAuth } from "./lib/auth";
 import { EVENTS, takeAuthLinkResult, type AuthLinkResult } from "./lib/internal";
+import { takeQuickFromUrl } from "./lib/notify";
 import type { Entry } from "./lib/db";
 import { usePrefs } from "./lib/prefs";
 import { useSyncStatus } from "./lib/sync";
@@ -139,6 +140,8 @@ export default function App() {
 
   // A reminder opened while the app is already open: a tapped system notification, or the in-app banner.
   const openFromNotification = useCallback((href: string) => {
+    // A tapped check-in reminder: Hari ini, and the banner asks for the mood (D34). The card keeps its place.
+    if (takeQuickFromUrl(href)) { setTab(tabFromUrl()); return; }
     const url = new URL(href, location.origin);
     history.replaceState(null, "", url.pathname + url.search);
     setTab(tabFromUrl());

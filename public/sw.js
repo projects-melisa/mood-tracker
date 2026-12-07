@@ -190,6 +190,14 @@ self.addEventListener("push", (e) => {
   e.waitUntil(deliver(readPayload(e)));
 });
 
+// A reminder that asks for a check-in is answered in the app's banner (D34): the system notification cannot hold the moods
+// (iOS shows no buttons on a web app's notification, Chrome at most two), so a tap opens Rasa with the moods dropping in at once.
+const VIA = "via";
+function fromNotification(u) {
+  if (u.searchParams.has("checkin")) u.searchParams.set(VIA, "notification");
+  return u;
+}
+
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
   // "Nanti saja": close and clear the badge. No snooze; the next reminder comes at its usual time.
@@ -198,7 +206,7 @@ self.addEventListener("notificationclick", (e) => {
     return;
   }
   const path = e.action === "checkin" ? DEFAULT_CLICK_URL : sameOriginPath(e.notification.data && e.notification.data.url);
-  const target = new URL(path, ORIGIN).href;
+  const target = fromNotification(new URL(path, ORIGIN)).href;
   e.waitUntil(Promise.all([
     badge("clearAppBadge"),
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
