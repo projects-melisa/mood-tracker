@@ -6,6 +6,9 @@ import { isIos, isStandalone } from "../lib/push";
  * Chrome, Edge and Android hand over an install prompt (kept by src/main.tsx); iPhone and iPad have none,
  * so there the person adds it by hand from Safari's Share menu.
  */
+/** Android browsers that hold back the install prompt (another browser, an emulator, Chrome still deciding) still have it in their menu. */
+const isAndroid = () => /android/i.test(navigator.userAgent);
+
 export function useInstall() {
   const [canPrompt, setCanPrompt] = useState(Boolean(window.__installPrompt));
   const [installed, setInstalled] = useState(isStandalone);
@@ -28,5 +31,5 @@ export function useInstall() {
     setCanPrompt(false);
   }
 
-  return { installed, canPrompt, ios: isIos(), install };
+  return { installed, canPrompt, ios: isIos(), android: isAndroid(), install };
 }

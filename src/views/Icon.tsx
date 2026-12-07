@@ -11,6 +11,8 @@ const PATHS = {
   // The iOS Share symbol and "Add to Home Screen" symbol, so the steps match what the person sees in Safari.
   share: "M12 3v12M8 7l4-4 4 4M6 11H5v10h14V11h-1",
   plusSquare: "M5 4h14v16H5zM12 8v8M8 12h8",
+  // The browser menu button (⋮) on Android.
+  menu: "M12 4.5v1M12 11.5v1M12 18.5v1",
 } as const;
 
 export type IconName = keyof typeof PATHS;

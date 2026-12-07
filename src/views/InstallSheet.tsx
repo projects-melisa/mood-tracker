@@ -15,13 +15,13 @@ const snoozed = () => {
  */
 export default function InstallSheet({ hidden, beforeSignIn = false }: { hidden: boolean; beforeSignIn?: boolean }) {
   const { t } = useStore();
-  const { installed, canPrompt, ios, install } = useInstall();
+  const { installed, canPrompt, ios, android, install } = useInstall();
   const [dismissed, setDismissed] = useState(snoozed);
   // Wait a moment after the app opens, so the sheet does not land on top of the first look at the screen.
   const [settled, setSettled] = useState(false);
   useEffect(() => { const id = setTimeout(() => setSettled(true), 1200); return () => clearTimeout(id); }, []);
 
-  if (installed || dismissed || hidden || !settled || !(canPrompt || ios)) return null;
+  if (installed || dismissed || hidden || !settled || !(canPrompt || ios || android)) return null;
 
   const later = () => {
     try { localStorage.setItem(SNOOZE_KEY, String(Date.now())); } catch { /* private mode: it comes back next launch */ }
@@ -33,14 +33,19 @@ export default function InstallSheet({ hidden, beforeSignIn = false }: { hidden:
       <img className="install-icon" src="/icons/icon-192.png" alt="" width={44} height={44} />
       <div className="install-text">
         <h2 id="install-title">{t.installTitle}</h2>
-        {canPrompt ? <p>{t.installBody}</p> : (
+        {canPrompt ? <p>{t.installBody}</p> : ios ? (
           <ol className="install-steps">
             <li><Icon name="share" />{t.installStepShare}</li>
             <li><Icon name="plusSquare" />{t.installStepAdd}</li>
           </ol>
+        ) : (
+          <ol className="install-steps">
+            <li><Icon name="menu" />{t.installStepMenu}</li>
+            <li><Icon name="plusSquare" />{t.installStepInstall}</li>
+          </ol>
         )}
         {/* On iPhone the app on the home screen does not share Safari's sign-in. */}
-        {beforeSignIn && !canPrompt && <p className="install-note">{t.installSignInFirst}</p>}
+        {beforeSignIn && ios && !canPrompt && <p className="install-note">{t.installSignInFirst}</p>}
         <div className="install-actions">
           {canPrompt && <button className="btn primary small" onClick={() => void install()}>{t.install}</button>}
           <button className="btn ghost small" onClick={later}>{t.notNow}</button>

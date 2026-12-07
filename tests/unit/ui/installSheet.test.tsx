@@ -54,6 +54,27 @@ describe("'Add to home screen' sheet", () => {
     expect(sheet()).not.toBeInTheDocument();
   });
 
+  describe("on Android without the browser's prompt (another browser, an emulator, Chrome still deciding)", () => {
+    const realUa = navigator.userAgent;
+    beforeEach(() => { Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36", configurable: true }); });
+    afterEach(() => { Object.defineProperty(navigator, "userAgent", { value: realUa, configurable: true }); });
+
+    it("shows the two steps through the browser menu instead of a button", () => {
+      show();
+      expect(sheet()).toBeInTheDocument();
+      expect(screen.getByText(t.installStepMenu)).toBeInTheDocument();
+      expect(screen.getByText(t.installStepInstall)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: t.install })).not.toBeInTheDocument();
+    });
+
+    it("switches to the button once the prompt arrives", () => {
+      show();
+      act(() => { offerPrompt(); dispatchEvent(new Event("rasa:installable")); });
+      expect(screen.getByRole("button", { name: t.install })).toBeInTheDocument();
+      expect(screen.queryByText(t.installStepMenu)).not.toBeInTheDocument();
+    });
+  });
+
   it("does not appear where the browser cannot install the app", () => {
     show();
     expect(sheet()).not.toBeInTheDocument();

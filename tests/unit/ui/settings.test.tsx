@@ -212,3 +212,25 @@ describe("Settings: language, theme, activities", () => {
     expect(patch.tags.at(-1)).toMatchObject({ icon: "🎸", label: "guitar", group: "custom" });
   });
 });
+
+describe("Settings: installing without the browser's prompt", () => {
+  const realUa = navigator.userAgent;
+  afterEach(() => { Object.defineProperty(navigator, "userAgent", { value: realUa, configurable: true }); fake.platform.set({ ios: false, standalone: false }); });
+
+  it("on Android, says where in the browser menu to find it", () => {
+    Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36", configurable: true });
+    renderWithStore(<Settings />);
+    expect(screen.getByText(t.installAndroid)).toBeInTheDocument();
+  });
+
+  it("on iPhone, the Safari steps", () => {
+    fake.platform.set({ ios: true, standalone: false });
+    renderWithStore(<Settings />);
+    expect(screen.getByText(t.installIos)).toBeInTheDocument();
+  });
+
+  it("elsewhere, where to look and what to try when the browser cannot install", () => {
+    renderWithStore(<Settings />);
+    expect(screen.getByText(t.installOther)).toBeInTheDocument();
+  });
+});

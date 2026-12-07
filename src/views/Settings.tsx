@@ -22,7 +22,7 @@ export default function Settings() {
   const [reminderError, setReminderError] = useState<string | null>(null);
   const [dataMsg, setDataMsg] = useState<string | null>(null);
   const [dataError, setDataError] = useState<string | null>(null);
-  const { installed, canPrompt: canInstall, ios, install: showInstall } = useInstall();
+  const { installed, canPrompt: canInstall, ios, android, install: showInstall } = useInstall();
   const [wiping, setWiping] = useState(false);
   const [wipeError, setWipeError] = useState<string | null>(null);
   const [newTag, setNewTag] = useState("");
@@ -136,7 +136,7 @@ export default function Settings() {
               <p className="hint">{t.installHint}</p>
               {canInstall ? (
                 <button className="btn primary" onClick={() => void showInstall()}>{t.install}</button>
-              ) : ios ? <p className="note">{t.installIos}</p> : null}
+              ) : <p className="note">{ios ? t.installIos : android ? t.installAndroid : t.installOther}</p>}
             </>
           )}
         </section>
