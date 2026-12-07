@@ -1,17 +1,23 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { runInNewContext } from "node:vm";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { STRINGS } from "../../../src/i18n";
 import { stampServiceWorker } from "../../../vite.config";
 
 const SOURCE = readFileSync(join(import.meta.dirname, "../../../public/sw.js"), "utf8");
 const ORIGIN = "https://rasa.example";
 
 type Handler = (event: Record<string, unknown>) => void;
-type Boot = { version?: string; precache?: string[]; badge?: boolean };
+type Boot = { version?: string; precache?: string[]; badge?: boolean; maxActions?: number | null };
+type Win = {
+  url: string; postMessage: (m: unknown, ports?: MessagePort[]) => void; focus: () => Promise<unknown>;
+  focused?: boolean; visibilityState?: "visible" | "hidden";
+};
+type Shown = { title: string; options: Record<string, unknown>; close: ReturnType<typeof vi.fn>; closed: boolean };
 
 /** Runs sw.js the way a browser would: its own global, an in-memory Cache API, a scripted fetch. */
-function boot({ version = "t1", precache = [], badge = true }: Boot = {}) {
+function boot({ version = "t1", precache = [], badge = true, maxActions = 2 }: Boot = {}) {
   const handlers = new Map<string, Handler>();
   const stores = new Map<string, Map<string, Response>>();
   const keyOf = (r: Request | string) => new URL(typeof r === "string" ? r : r.url, ORIGIN).pathname + new URL(typeof r === "string" ? r : r.url, ORIGIN).search;
@@ -34,11 +40,11 @@ function boot({ version = "t1", precache = [], badge = true }: Boot = {}) {
     match: async (req: Request | string) => { for (const s of stores.values()) { const hit = s.get(keyOf(req)); if (hit) return hit.clone(); } return undefined; },
   };
   const net = vi.fn(async (_req: Request | string): Promise<Response> => new Response("net", { status: 200 }));
-  const shown: { title: string; options: Record<string, unknown> }[] = [];
+  const shown: Shown[] = [];
   const posted: unknown[] = [];
   const opened: string[] = [];
   const focus = vi.fn(async () => undefined);
-  const windows: { url: string; postMessage: (m: unknown) => void; focus: () => Promise<unknown> }[] = [];
+  const windows: Win[] = [];
   const nav = { setAppBadge: vi.fn(async () => undefined), clearAppBadge: vi.fn(async () => undefined) };
   const self: Record<string, unknown> = {
     location: { origin: ORIGIN },
@@ -49,9 +55,18 @@ function boot({ version = "t1", precache = [], badge = true }: Boot = {}) {
       matchAll: async () => windows,
       openWindow: async (url: string) => { opened.push(url); },
     },
-    registration: { showNotification: async (title: string, options: Record<string, unknown>) => { shown.push({ title, options }); } },
+    registration: {
+      showNotification: async (title: string, options: Record<string, unknown>) => {
+        // A notification with the same tag replaces the one before it, as in a browser.
+        for (const n of shown) if (n.options.tag === options.tag) n.closed = true;
+        const n: Shown = { title, options, closed: false, close: vi.fn(() => { n.closed = true; }) };
+        shown.push(n);
+      },
+      getNotifications: async ({ tag }: { tag?: string } = {}) => shown.filter((n) => !n.closed && (tag === undefined || n.options.tag === tag)),
+    },
     navigator: badge ? nav : {},
   };
+  if (maxActions !== null) self.Notification = { maxActions };
   const source = stampServiceWorker(SOURCE, precache, version);
   // A worker resolves relative URLs against its own location, and a same-origin network answer has type "basic".
   class WorkerRequest extends Request {
@@ -61,7 +76,11 @@ function boot({ version = "t1", precache = [], badge = true }: Boot = {}) {
     const res = await net(req);
     return Object.defineProperty(res, "type", { value: "basic" });
   };
-  runInNewContext(source, { self, caches, fetch: fetchFromNetwork, Request: WorkerRequest, Response, URL, Promise, JSON, console });
+  // Timers and Date go through the test's globals at call time, so fake timers reach the worker too.
+  runInNewContext(source, {
+    self, caches, fetch: fetchFromNetwork, Request: WorkerRequest, Response, URL, Promise, JSON, console, MessageChannel, Date,
+    setTimeout: (fn: () => void, ms: number) => setTimeout(fn, ms), clearTimeout: (id: ReturnType<typeof setTimeout>) => clearTimeout(id),
+  });
 
   const lifetimes = async (event: { waits: Promise<unknown>[] }) => { await Promise.all(event.waits); };
   const dispatch = async (type: string, extra: Record<string, unknown> = {}) => {
@@ -89,9 +108,9 @@ function boot({ version = "t1", precache = [], badge = true }: Boot = {}) {
   }
   const push = (payload: unknown, raw?: string) =>
     dispatch("push", { data: payload === undefined ? null : { json: () => (raw !== undefined ? JSON.parse(raw) : payload), text: () => raw ?? JSON.stringify(payload) } });
-  const click = (data: unknown) => {
+  const click = (data: unknown, action = "") => {
     const closed = vi.fn();
-    return dispatch("notificationclick", { notification: { close: closed, data } }).then(() => closed);
+    return dispatch("notificationclick", { action, notification: { close: closed, data } }).then(() => closed);
   };
   return { handlers, stores, caches, net, shown, posted, opened, focus, windows, nav, self, dispatch, fetchEvent, push, click };
 }
@@ -204,12 +223,19 @@ describe("fetch", () => {
 describe("push: a notification is always shown", () => {
   const payload = { title: "Waktunya check-in", body: "Sepuluh detik saja.", url: "/?checkin=1", tag: "checkin" };
 
-  it("shows the server's text with the §4.4 options", async () => {
+  it("shows the server's text with the app's options: Indonesian, icon, badge mask, the send time, alert again", async () => {
     const sw = boot();
-    await sw.push(payload);
+    const sentAt = Date.now() - 30_000;
+    await sw.push({ ...payload, sentAt });
     expect(sw.shown).toHaveLength(1);
     expect(sw.shown[0].title).toBe("Waktunya check-in");
-    expect(sw.shown[0].options).toMatchObject({ body: "Sepuluh detik saja.", tag: "checkin", renotify: true, icon: "/icons/icon-192.png", badge: "/icons/badge-96.png", data: { url: "/?checkin=1" } });
+    expect(sw.shown[0].options).toMatchObject({
+      body: "Sepuluh detik saja.", tag: "checkin", renotify: true, lang: "id", timestamp: sentAt,
+      icon: "/icons/icon-192.png", badge: "/icons/badge-96.png", data: { url: "/?checkin=1" },
+    });
+    // Nothing a phone ignores or that nags: no vibration pattern (no effect on Android 8+), no sticky notification, no image.
+    for (const k of ["silent", "vibrate", "requireInteraction", "image"]) expect(sw.shown[0].options, k).not.toHaveProperty(k);
+    expect(sw.shown[0].closed).toBe(false);
   });
 
   it("test pushes keep their own tag", async () => {
@@ -291,6 +317,209 @@ describe("notificationclick", () => {
     expect(sw.opened).toEqual([`${ORIGIN}/?checkin=1`]);
     await sw.click(undefined);
     expect(sw.opened[1]).toBe(`${ORIGIN}/?checkin=1`);
+  });
+});
+
+describe("push: the send time and the action buttons", () => {
+  const payload = { title: "Lagi merasa apa?", body: "Luangkan sepuluh detik untuk check-in.", url: "/?checkin=1", tag: "checkin" };
+  beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-12-07T08:00:00Z")); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it.each([
+    ["missing", undefined],
+    ["not a number", "08:00"],
+    ["not finite", Number.POSITIVE_INFINITY],
+    ["more than two hours old", Date.parse("2026-12-07T05:59:00Z")],
+    ["more than five minutes ahead", Date.parse("2026-12-07T08:05:01Z")],
+  ])("uses the time it arrived when sentAt is %s", async (_name, sentAt) => {
+    const sw = boot();
+    await sw.push({ ...payload, sentAt });
+    expect(sw.shown[0].options.timestamp).toBe(Date.parse("2026-12-07T08:00:00Z"));
+  });
+
+  it("keeps the server's time inside the window (a delayed push still says when it was sent)", async () => {
+    const sw = boot();
+    for (const at of ["2026-12-07T06:00:01Z", "2026-12-07T08:04:59Z"]) {
+      await sw.push({ ...payload, sentAt: Date.parse(at) });
+      expect(sw.shown.at(-1)!.options.timestamp).toBe(Date.parse(at));
+    }
+  });
+
+  it("offers 'Check-in sekarang' and 'Nanti saja' where the browser shows two actions, in the words of the app", async () => {
+    const sw = boot({ maxActions: 2 });
+    await sw.push(payload);
+    expect(sw.shown[0].options.actions).toEqual([{ action: "checkin", title: "Check-in sekarang" }, { action: "later", title: "Nanti saja" }]);
+    expect(STRINGS.pushActionCheckin).toBe("Check-in sekarang");
+    expect(STRINGS.pushActionLater).toBe("Nanti saja");
+  });
+
+  it("test pushes carry the same buttons, so a test looks like a real reminder", async () => {
+    const sw = boot({ maxActions: 3 });
+    await sw.push({ ...payload, tag: "test" });
+    expect((sw.shown[0].options.actions as unknown[]).length).toBe(2);
+  });
+
+  it.each([1, 0])("offers no buttons where the browser shows %i (both or neither)", async (maxActions) => {
+    const sw = boot({ maxActions });
+    await sw.push(payload);
+    expect(sw.shown[0].options.actions).toEqual([]);
+  });
+
+  it("offers no buttons where there is no Notification object in the worker", async () => {
+    const sw = boot({ maxActions: null });
+    await sw.push(payload);
+    expect(sw.shown[0].options.actions).toEqual([]);
+  });
+});
+
+describe("push while Rasa is open and in front: the app shows its own banner", () => {
+  const payload = { title: "Lagi merasa apa?", body: "Luangkan sepuluh detik untuk check-in.", url: "/?checkin=1", tag: "checkin", sentAt: 0 };
+  const sent = () => ({ ...payload, sentAt: Date.now() - 1000 });
+  /** A window that answers the offer on the port it was given (or not at all). */
+  function win(sw: ReturnType<typeof boot>, opts: { reply?: unknown; focused?: boolean; visibilityState?: "visible" | "hidden"; url?: string; throws?: boolean } = {}) {
+    const messages: unknown[] = [];
+    const w: Win = {
+      url: opts.url ?? `${ORIGIN}/?tab=settings`,
+      focused: opts.focused ?? true,
+      visibilityState: opts.visibilityState ?? "visible",
+      focus: vi.fn(async () => undefined),
+      postMessage: vi.fn((m: unknown, ports?: MessagePort[]) => {
+        if (opts.throws) throw new Error("DataCloneError");
+        messages.push(m);
+        if (opts.reply !== undefined) ports?.[0]?.postMessage(opts.reply);
+      }),
+    };
+    sw.windows.push(w);
+    return { w, messages };
+  }
+
+  it("sends the v1 message to the focused, visible window with an absolute same-origin URL", async () => {
+    const sw = boot();
+    const { messages } = win(sw, { reply: { shown: true } });
+    const p = sent();
+    await sw.push(p);
+    expect(messages).toEqual([{ type: "rasa:push", v: 1, title: p.title, body: p.body, url: `${ORIGIN}/?checkin=1`, tag: "checkin", sentAt: p.sentAt }]);
+  });
+
+  it("on {shown: true} still shows the notification (WebKit's quota), silently, then closes it and sets no badge", async () => {
+    const sw = boot();
+    win(sw, { reply: { shown: true } });
+    await sw.push(sent());
+    expect(sw.shown).toHaveLength(1);
+    expect(sw.shown[0].options).toMatchObject({ silent: true, tag: "checkin" });
+    expect(sw.shown[0].options).not.toHaveProperty("renotify");
+    expect(sw.shown[0].close).toHaveBeenCalled();
+    expect(await (sw.self.registration as { getNotifications: (o: object) => Promise<unknown[]> }).getNotifications({ tag: "checkin" })).toEqual([]);
+    expect(sw.nav.setAppBadge).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["answers shown: false", { reply: { shown: false } }],
+    ["answers something else", { reply: "yes" }],
+    ["answers shown: 'true' as a string", { reply: { shown: "true" } }],
+    ["cannot be messaged", { throws: true }],
+  ])("falls back to a normal notification when the window %s", async (_name, opts) => {
+    const sw = boot();
+    win(sw, opts);
+    await sw.push(sent());
+    expect(sw.shown).toHaveLength(1);
+    expect(sw.shown[0].options).toMatchObject({ renotify: true });
+    expect(sw.shown[0].options).not.toHaveProperty("silent");
+    expect(sw.shown[0].close).not.toHaveBeenCalled();
+    expect(sw.nav.setAppBadge).toHaveBeenCalledWith(1);
+  });
+
+  it("waits at most one second for a page that never answers (a page from before the update), then shows it normally", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const sw = boot();
+      win(sw);
+      const done = sw.push(sent());
+      await vi.advanceTimersByTimeAsync(999);
+      expect(sw.shown).toHaveLength(0);
+      await vi.advanceTimersByTimeAsync(1);
+      await done;
+      expect(sw.shown).toHaveLength(1);
+      expect(sw.shown[0].options).toMatchObject({ renotify: true });
+      expect(sw.shown[0].close).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ["open but not focused", { focused: false }],
+    ["focused but hidden", { visibilityState: "hidden" as const }],
+    ["of another origin", { url: "https://other.example/" }],
+  ])("does not ask a window that is %s", async (_name, opts) => {
+    const sw = boot();
+    const { w } = win(sw, { reply: { shown: true }, ...opts });
+    await sw.push(sent());
+    expect(w.postMessage).not.toHaveBeenCalled();
+    expect(sw.shown[0].options).toMatchObject({ renotify: true });
+  });
+
+  it("asks only the focused window when several are open", async () => {
+    const sw = boot();
+    const back = win(sw, { focused: false, reply: { shown: true } });
+    const front = win(sw, { reply: { shown: true } });
+    await sw.push(sent());
+    expect(back.w.postMessage).not.toHaveBeenCalled();
+    expect(front.w.postMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows exactly one notification on every path (WebKit removes a subscription after pushes that show nothing)", async () => {
+    for (const opts of [{ reply: { shown: true } }, { reply: { shown: false } }, { throws: true }, { focused: false }]) {
+      const sw = boot();
+      win(sw, opts);
+      await sw.push(sent());
+      expect(sw.shown, JSON.stringify(opts)).toHaveLength(1);
+    }
+    const empty = boot();
+    await empty.push(sent());
+    expect(empty.shown).toHaveLength(1);
+  });
+
+  it("still shows a notification when listing the windows fails", async () => {
+    const sw = boot();
+    (sw.self.clients as { matchAll: () => Promise<unknown> }).matchAll = async () => { throw new Error("no clients"); };
+    await sw.push(sent());
+    expect(sw.shown).toHaveLength(1);
+  });
+});
+
+describe("notification buttons and dismissal", () => {
+  it("'Nanti saja' closes the notification and clears the badge, and opens or focuses nothing", async () => {
+    const sw = boot();
+    const postMessage = vi.fn(), focus = vi.fn(async () => undefined);
+    sw.windows.push({ url: `${ORIGIN}/`, postMessage, focus });
+    const closed = await sw.click({ url: "/?checkin=1" }, "later");
+    expect(closed).toHaveBeenCalled();
+    expect(sw.nav.clearAppBadge).toHaveBeenCalled();
+    expect(postMessage).not.toHaveBeenCalled();
+    expect(focus).not.toHaveBeenCalled();
+    expect(sw.opened).toEqual([]);
+  });
+
+  it("'Check-in sekarang' always opens the check-in, even from the welcome push that points at /", async () => {
+    const sw = boot();
+    await sw.click({ url: "/" }, "checkin");
+    expect(sw.opened).toEqual([`${ORIGIN}/?checkin=1`]);
+    expect(sw.nav.clearAppBadge).toHaveBeenCalled();
+  });
+
+  it("a tap on the body keeps going to the notification's own address", async () => {
+    const sw = boot();
+    await sw.click({ url: "/" });
+    expect(sw.opened).toEqual([`${ORIGIN}/`]);
+  });
+
+  it("swiping a reminder away clears the badge; a test notification leaves it alone", async () => {
+    const sw = boot();
+    await sw.dispatch("notificationclose", { notification: { tag: "checkin" } });
+    expect(sw.nav.clearAppBadge).toHaveBeenCalledTimes(1);
+    await sw.dispatch("notificationclose", { notification: { tag: "test" } });
+    expect(sw.nav.clearAppBadge).toHaveBeenCalledTimes(1);
   });
 });
 

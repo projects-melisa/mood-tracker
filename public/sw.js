@@ -52,8 +52,11 @@ self.addEventListener("fetch", (e) => {
   }
 });
 
-// Payload (ARCHITECTURE.md §4.4): { title, body, url, tag }. Safari revokes the subscription if a push shows nothing,
-// so every push shows a notification, even one that arrives empty or malformed.
+// Payload (shared/api-contract.ts, PushPayload): { title, body, url, tag, sentAt? }. Safari revokes the subscription if a push
+// shows nothing, so every push shows a notification, even one that arrives empty or malformed, and even one the open app shows itself.
+const SENT_AT_PAST_MS = 2 * 3600_000;
+const SENT_AT_FUTURE_MS = 5 * 60_000;
+
 function readPayload(e) {
   let data = {};
   try { data = e.data ? e.data.json() : {}; } catch { data = {}; }
@@ -63,7 +66,14 @@ function readPayload(e) {
     body: typeof data.body === "string" && data.body ? data.body.slice(0, 300) : "Luangkan sepuluh detik untuk check-in.",
     tag: data.tag === "test" ? "test" : "checkin",
     url: sameOriginPath(data.url),
+    sentAt: sentAtOf(data.sentAt),
   };
+}
+
+/** The server's send time, shown as the notification's time. Anything odd (missing, stale, a clock far ahead) becomes now. */
+function sentAtOf(raw) {
+  const now = Date.now();
+  return typeof raw === "number" && Number.isFinite(raw) && raw >= now - SENT_AT_PAST_MS && raw <= now + SENT_AT_FUTURE_MS ? raw : now;
 }
 
 function sameOriginPath(raw) {
@@ -78,24 +88,93 @@ function sameOriginPath(raw) {
 
 const badge = (fn) => (typeof self.navigator?.[fn] === "function" ? Promise.resolve(fn === "setAppBadge" ? self.navigator.setAppBadge(1) : self.navigator.clearAppBadge()).catch(() => undefined) : Promise.resolve());
 
+// The same words as pushActionCheckin and pushActionLater in src/i18n.ts (a unit test keeps them equal).
+const ACTIONS = [
+  { action: "checkin", title: "Check-in sekarang" },
+  { action: "later", title: "Nanti saja" },
+];
+// Both or neither: a lone "Check-in sekarang" would do what tapping the notification already does. Chrome and Edge allow two.
+const actionsFor = () => {
+  const N = self.Notification;
+  const max = typeof N === "function" || (typeof N === "object" && N !== null) ? N.maxActions : 0;
+  return typeof max === "number" && max >= 2 ? ACTIONS : [];
+};
+
+/** Notification options. In the app's own banner path the system copy is silent and closed at once; otherwise it alerts again. */
+const options = (p, inApp) => ({
+  body: p.body,
+  icon: "/icons/icon-192.png",
+  badge: "/icons/badge-96.png",
+  lang: "id",
+  tag: p.tag,
+  timestamp: p.sentAt,
+  data: { url: p.url },
+  actions: actionsFor(),
+  ...(inApp ? { silent: true } : { renotify: true }),
+});
+
+// How long the open app has to answer. Only a window that says it showed the banner keeps the system notification quiet.
+const FOREGROUND_WAIT_MS = 1000;
+
+async function focusedWindow() {
+  const list = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  return list.find((c) => c.focused === true && c.visibilityState === "visible" && new URL(c.url).origin === ORIGIN) ?? null;
+}
+
+/** Offers the push to the open window (message v1, see InAppPushMessage in shared/api-contract.ts). True only if it said it showed it in time. */
+function offerToWindow(client, p) {
+  if (typeof MessageChannel !== "function") return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const ch = new MessageChannel();
+    let timer;
+    const done = (shown) => {
+      clearTimeout(timer);
+      ch.port1.onmessage = null;
+      ch.port1.close();
+      resolve(shown);
+    };
+    timer = setTimeout(() => done(false), FOREGROUND_WAIT_MS);
+    ch.port1.onmessage = (m) => done(m.data !== null && typeof m.data === "object" && m.data.shown === true);
+    try {
+      client.postMessage({ type: "rasa:push", v: 1, title: p.title, body: p.body, url: new URL(p.url, ORIGIN).href, tag: p.tag, sentAt: p.sentAt }, [ch.port2]);
+    } catch {
+      done(false);
+    }
+  });
+}
+
+async function deliver(p) {
+  let inApp = false;
+  try {
+    const client = await focusedWindow();
+    inApp = client ? await offerToWindow(client, p) : false;
+  } catch {
+    inApp = false;
+  }
+  // Always, on every path: WebKit counts a push that shows nothing against the subscription.
+  await self.registration.showNotification(p.title, options(p, inApp));
+  if (inApp) {
+    // The banner is the alert, as in a native app in front: nothing stays in the tray and no badge is set.
+    const shown = typeof self.registration.getNotifications === "function" ? await self.registration.getNotifications({ tag: p.tag }).catch(() => []) : [];
+    for (const n of shown) n.close();
+  } else if (p.tag === "checkin") {
+    await badge("setAppBadge");
+  }
+}
+
 self.addEventListener("push", (e) => {
-  const p = readPayload(e);
-  e.waitUntil(Promise.all([
-    self.registration.showNotification(p.title, {
-      body: p.body,
-      icon: "/icons/icon-192.png",
-      badge: "/icons/badge-96.png",
-      tag: p.tag,
-      renotify: true,
-      data: { url: p.url },
-    }),
-    p.tag === "checkin" ? badge("setAppBadge") : Promise.resolve(),
-  ]));
+  e.waitUntil(deliver(readPayload(e)));
 });
 
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
-  const target = new URL(sameOriginPath(e.notification.data && e.notification.data.url), ORIGIN).href;
+  // "Nanti saja": close and clear the badge. No snooze; the next reminder comes at its usual time.
+  if (e.action === "later") {
+    e.waitUntil(badge("clearAppBadge"));
+    return;
+  }
+  const path = e.action === "checkin" ? DEFAULT_CLICK_URL : sameOriginPath(e.notification.data && e.notification.data.url);
+  const target = new URL(path, ORIGIN).href;
   e.waitUntil(Promise.all([
     badge("clearAppBadge"),
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
@@ -108,4 +187,9 @@ self.addEventListener("notificationclick", (e) => {
       return self.clients.openWindow(target);
     }),
   ]));
+});
+
+// The person swiped a reminder away: the badge goes with it.
+self.addEventListener("notificationclose", (e) => {
+  if (e.notification && e.notification.tag === "checkin") e.waitUntil(badge("clearAppBadge"));
 });

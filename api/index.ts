@@ -296,7 +296,7 @@ export function createApp(deps: ApiDeps): Hono {
       return { ok: false, status: null };
     }
     try {
-      await deps.sendNotification(sub, JSON.stringify(payload), {
+      await deps.sendNotification(sub, JSON.stringify({ ...payload, sentAt: deps.now().getTime() } satisfies PushPayload), {
         TTL: 3600, urgency: "normal", timeout: 10_000,
         vapidDetails: { subject: env.VAPID_SUBJECT, publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY },
       });

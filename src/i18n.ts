@@ -69,8 +69,13 @@ const base = {
   pushIosInstall: "Di iPhone dan iPad, tambahkan Rasa ke Layar Utama dulu, lalu buka dari sana untuk menyalakan pengingat.",
   pushDenied: "Notifikasi diblokir. Izinkan lewat pengaturan browser atau sistem.",
   pushOn: "Pengingat aktif di perangkat ini. Notifikasi konfirmasi sedang dikirim.",
-  pushTestSent: "Uji coba terkirim. Notifikasinya muncul dalam beberapa detik.",
+  pushTestSent: "Uji coba terkirim. Notifikasinya muncul dalam beberapa detik, di atas layar ini selama Rasa terbuka.",
   pushTroubleshoot: "Tidak muncul? Cek izin notifikasi untuk browser ini di pengaturan HP atau komputer, dan matikan mode Fokus atau Jangan Ganggu.",
+  // A reminder that arrives while Rasa is open shows as a banner at the top (src/views/PushBanner.tsx). The two action words are
+  // mirrored in public/sw.js for the system notification's buttons; a test keeps them equal.
+  pushBannerLabel: "Notifikasi", pushBannerNow: "sekarang", pushBannerOpen: "Buka check-in.", pushBannerClose: "Tutup notifikasi",
+  pushBannerSr: "Notifikasi dari Rasa: {title} {body}",
+  pushActionCheckin: "Check-in sekarang", pushActionLater: "Nanti saja",
   pushErr: {
     denied: "Notifikasi diblokir. Izinkan lewat pengaturan browser atau sistem.",
     endpoint_not_allowed: "Layanan notifikasi browser ini belum didukung.",

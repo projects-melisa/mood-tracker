@@ -27,7 +27,13 @@ export type UnsubscribeRequest = { endpoint: string; auth: string };
 export type TestPushRequest = { endpoint: string; auth: string };
 export type AccountDeleteRequest = { confirm: "DELETE" };
 export type CronSummary = { claimed: number; sent: number; removed: number; failed: number };
-export type PushPayload = { title: string; body: string; url: string; tag: "checkin" | "test" };
+/** What a push carries. `sentAt` (ms since epoch) is stamped by the server at send time; older servers leave it out. */
+export type PushPayload = { title: string; body: string; url: string; tag: "checkin" | "test"; sentAt?: number };
+/**
+ * Service worker to the open, focused Rasa window when a push arrives (public/sw.js, src/views/PushBanner.tsx). The window
+ * answers `{ shown: boolean }` on the transferred port within 1 s; only `shown: true` keeps the system notification silent.
+ */
+export type InAppPushMessage = { type: "rasa:push"; v: 1; title: string; body: string; url: string; tag: PushPayload["tag"]; sentAt: number };
 
 /**
  * Email and password sign-in, checked by the API against Rasa's own table (D29). The answer is an ordinary Supabase session,
