@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { EMOTION_DEFS, LOCALE, tpl, word } from "../i18n";
 import { saveEntry, useEntries } from "../lib/data";
 import { dayKey } from "../lib/db";
+import { clearReminders } from "../lib/notify";
 import { usePrefs } from "../lib/prefs";
 import { EMOTIONS, MOODS, quadrants, strategyQuadrant, type Energy, type Mood } from "../moods";
 import { stats } from "../stats";
@@ -91,6 +92,8 @@ export default function CheckIn() {
       return;
     }
     setBusy(false);
+    // Checked in: a reminder still in the tray, and the app badge, have done their job.
+    void clearReminders();
     const said = reward(ts, mood);
     setTipsFor(editing ? null : strategyQuadrant(mood, energy, emotions));
     setMood(null); setEnergy(null); setEmotions([]); setTags([]); setNote(""); setWhen(null); setOpenDef(null);

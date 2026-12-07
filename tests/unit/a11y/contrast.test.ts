@@ -36,6 +36,24 @@ describe("dark theme tokens", () => {
   });
 });
 
+describe("the floating banner's tone (--float)", () => {
+  // The banner's text is ink, ink-2 and muted on --float, so --float must be one of the surfaces those are tested on above.
+  it("is the card colour in light, lifted by the install sheet's shadow", () => {
+    expect(light["--float"]).toBe("var(--surface)");
+    expect(light["--float-shadow"]).toBe("0 12px 32px rgb(28 35 80 / 0.18), 0 2px 6px rgb(28 35 80 / 0.08)");
+  });
+  it("is the raised tone in dark, with no shadow (dark separates by tone only)", () => {
+    for (const d of [dark, darkAuto]) {
+      expect(d["--float"]).toBe("var(--raised)");
+      expect(d["--float-shadow"]).toBe("none");
+    }
+  });
+  it.each(Object.entries({ light, dark }))("keeps its text at 4.5:1 in the %s theme", (_name, tokens) => {
+    const bg = tokens[tokens["--float"].replace(/^var\((--[\w-]+)\)$/, "$1")];
+    for (const fg of ["--ink", "--ink-2", "--muted"]) expect(ratio(tokens[fg], bg), fg).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
 describe.each(Object.entries(themes))("colour contrast, %s theme", (_name, tokens) => {
   const surfaces = ["--bg", "--surface", "--raised"];
 
@@ -131,7 +149,15 @@ describe("rules that cannot be checked in jsdom", () => {
     expect(block).toMatch(/\.mood:active, \.btn:active, \.mood\.on \.mood-mark \{ transform: none; \}/);
     expect(block).toMatch(/\.bar \{ transition: none; \}/);
     // Every keyframe animation outside this block is one of those above, so nothing else can move.
-    expect([...css.matchAll(/@keyframes ([\w-]+)/g)].map((m) => m[1]).sort()).toEqual(["fade", "rise", "sheet-in", "weave"]);
+    expect([...css.matchAll(/@keyframes ([\w-]+)/g)].map((m) => m[1]).sort()).toEqual(["drop", "fade", "rise", "sheet-in", "weave"]);
+    // The in-app notification banner drops in; with reduced motion it fades, and a banner that leaves fades where it is.
+    // Its rule comes after the banner's own `animation` shorthand, so it wins.
+    const banner = css.indexOf(".push-banner {");
+    const calm = [...css.matchAll(/@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n\}/g)].find((m) => m[1].includes(".push-banner"));
+    expect(calm, "a reduced-motion block for the banner").toBeDefined();
+    expect(calm!.index).toBeGreaterThan(banner);
+    expect(calm![1]).toMatch(/\.push-banner \{ animation-name: fade; transition: opacity 0\.2s; \}/);
+    expect(calm![1]).toMatch(/\.push-banner\.leaving \{ transform: translateY\(var\(--pb-dy, 0px\)\); \}/);
     // Nothing loops: an animation that repeats on its own would need a way to pause it (2.2.2).
     expect(css).not.toMatch(/infinite/);
   });

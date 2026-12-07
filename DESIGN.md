@@ -273,6 +273,7 @@ A warm cotton-and-indigo base, five natural-dye mood colours, four emotion-quadr
 - **Field Edge** (`field`): borders of text fields (3:1, WCAG 1.4.11), hover borders on tiles and chips, and the dashes of an undyed thread. Dark: `dark-field`.
 - **Mengkudu Red** (`danger`): errors, destructive text buttons, the solid 112 button, negative deltas. Dark: `dark-danger`.
 - **Leaf Up** (`up`): positive deltas in Insights. Dark: `dark-up`.
+- **Float** (`--float`, `--float-shadow`): what floats over the page for a moment, the in-app notification banner. Light: `surface` with the install sheet's shadow. Dark: `raised` and no shadow, because a `surface` card over `surface` cards would not separate and dark has no shadows. Aliases of existing tokens, so its text keeps the tested `ink`, `ink-2` and `muted` contrast (`tests/unit/a11y/contrast.test.ts`).
 
 ### Named Rules
 **The Dye Rule.** Saturated colour belongs to the five mood dyes, the four quadrants and the turmeric glow of a reward. Chrome (borders, buttons, navigation) stays on cotton and indigo. A new surface that wants a colour must be showing a mood, a quadrant or a reward.
@@ -313,7 +314,7 @@ A warm cotton-and-indigo base, five natural-dye mood colours, four emotion-quadr
 
 ## Layout
 
-The shell and the screens inside it change with width. One DOM order serves every width: skip link, status bar and notices, `.rail` (the top bar with the brand and the "Butuh bantuan sekarang?" pill, then the navigation), `main#main` (carrying `data-screen`), then the install sheet. Only CSS changes how it is laid out, never different markup per viewport (`tests/unit/ui/shellCss.test.ts` forbids width queries in JS).
+The shell and the screens inside it change with width. One DOM order serves every width: skip link, status bar and notices, the in-app notification banner (only while one shows), `.rail` (the top bar with the brand and the "Butuh bantuan sekarang?" pill, then the navigation), `main#main` (carrying `data-screen`), then the install sheet. Only CSS changes how it is laid out, never different markup per viewport (`tests/unit/ui/shellCss.test.ts` forbids width queries in JS).
 
 **Below 768px (phones, 320 and 390 included).** A single scrolling column. `.rail` is `display: contents`, so the top bar and the tab bar behave as if it were not there. `main.page` is a flex column with a `16px` gap, `max-width: 620px`, centred, `16px` side padding, `16px` top padding plus the top safe-area inset, and a bottom padding of `100px` plus the bottom safe-area inset so the last card clears the fixed tab bar (`240px` while the install sheet is up). A sticky `.statusbar` (z-index 9) holds the live region for "offline" and the "waiting to sync" pill. The top bar is one right-aligned help pill. The tab bar is `position: fixed` at the bottom, four equal columns, side padding `max(8px, calc(50vw - 310px))`.
 
@@ -322,6 +323,8 @@ The shell and the screens inside it change with width. One DOM order serves ever
 **1024px and up.** A side rail replaces the tab bar. `.app` becomes a grid of `--rail-w` (`232px`) and `minmax(0, 1fr)`, at most `1512px` wide and centred, so wider windows get empty margins in `bg` rather than stretched cards. `.rail` is a sticky, full-height (`100dvh`) column with `overflow-y: auto`, `28px 16px 24px` padding, a `1px` `line` right border and an opaque `bg` fill, holding, top to bottom: the brand (28px icon and "Rasa" in Young Serif 24px, not a heading or a link), the help pill at full rail width (`40px` tall, may wrap) and the navigation. The status bar and notices are static rows across the whole grid. `main.page` is `max-width: 800px` with `--gutter` (`40px`) side padding, `32px` top and `64px` bottom padding (`200px` while the install sheet is up). `--rail-w` and `--gutter` are declared inside the media query, never in the first `:root` block (a test checks it).
 
 **Install sheet.** Below 1024px it floats above the tab bar (`left: 50%`, `72px` up). From 1024px it is centred on the content column, `24px` from the bottom, `min(560px, 100vw - rail - 2 gutters)` wide, and it steps aside (`display: none`) while a check-in's details are open, so it never covers Save.
+
+**Notification banner.** A reminder that arrives while Rasa is open (see Components) is `position: fixed` at `z-index: 12`: above the status bar (9), the tab bar (10) and the install sheet (11), below dialogs (100) and the skip link (200). Below 1024px it sits under the top safe-area inset plus `8px`, centred, `min(560px, 100% - 16px)` wide; for up to 8 seconds it covers the top of the screen, including the help pill, which stays in the DOM and the Tab order. From 1024px it sits top-right, `24px` from the top and `24px` in from the shell's edge (`max(24px, (100% - 1512px) / 2 + 24px)`), `360px` wide. It never covers the tab bar, the install sheet or Save.
 
 **Skip link.** `a.skip-link` is the first Tab stop on every screen, at every width. It is off screen until it has keyboard focus, then drawn like the primary button at the top left. It moves focus to the screen's `h1`, or to `main` when a screen has none, and does not touch the address.
 
@@ -359,14 +362,14 @@ Print: `@media print` hides the rail, tab bar, top bar, offline bar, sync pill, 
 
 ## Elevation & Depth
 
-Hybrid, leaning flat, on a textured ground. The page is cotton with a fine grain: `body::before` is a fixed, full-screen SVG `feTurbulence` noise behind everything (`z-index: -1`, `pointer-events: none`) at `--grain-o` opacity (`0.5` in light, `0.25` in dark, hidden in print). It never sits over text. Above it, page (`bg`), card (`surface`) and raised panel (`raised`) are three tonal layers separated by a one-pixel `line`. In light, cards add a soft shadow that pools below them; in dark the shadow token is `none` and tone does the work. Only transient things lift further: the install sheet and the dialog.
+Hybrid, leaning flat, on a textured ground. The page is cotton with a fine grain: `body::before` is a fixed, full-screen SVG `feTurbulence` noise behind everything (`z-index: -1`, `pointer-events: none`) at `--grain-o` opacity (`0.5` in light, `0.25` in dark, hidden in print). It never sits over text. Above it, page (`bg`), card (`surface`) and raised panel (`raised`) are three tonal layers separated by a one-pixel `line`. In light, cards add a soft shadow that pools below them; in dark the shadow token is `none` and tone does the work. Only transient things lift further: the install sheet, the notification banner and the dialog.
 
 ### Shadow Vocabulary
 - **Card** (`--shadow`: `0 1px 0 rgb(28 35 80 / 0.04), 0 12px 28px -14px rgb(28 35 80 / 0.18)`): every `.card`. `none` in dark and in print.
 - **Selected mood** (`0 8px 18px -10px color-mix(in srgb, var(--c) 80%, transparent)`): a soft glow in the picked dye under the selected mood tile.
 - **Selected segment** (`0 1px 3px rgb(28 35 80 / 0.14)`): the chosen option inside a segmented control.
 - **Thread edge** (`inset 0 0 0 1px color-mix(in srgb, var(--c) 60%, var(--ink))`): a dyed thread's edge, part of the Data Edge Rule.
-- **Install sheet** (`0 12px 32px rgb(28 35 80 / 0.18), 0 2px 6px rgb(28 35 80 / 0.08)`): the "add to home screen" sheet.
+- **Install sheet** (`0 12px 32px rgb(28 35 80 / 0.18), 0 2px 6px rgb(28 35 80 / 0.08)`): the "add to home screen" sheet. The notification banner reuses it through `--float-shadow` in light; in dark it is `none`.
 - **Dialog** (`0 24px 64px rgb(12 14 30 / 0.35)` over a `rgb(12 14 30 / 0.55)` backdrop): modal dialogs.
 
 ### Named Rules
@@ -471,6 +474,13 @@ The thread is the recurring silhouette: a rounded vertical stroke. It is a day i
 ### Install sheet
 - A fixed card (`min(560px, 100% - 24px)`, 20px radius, `14px 8px 14px 14px` padding) with a 44px app icon, a 16px title, body or numbered iOS steps, a primary install button and a ghost "Nanti saja", plus a close icon. It slides up (`sheet-in`, 0.36s), appears 1.2s after load, snoozes for 14 days and never covers the tab bar or Save.
 
+### Notification banner (in-app push)
+- `src/views/PushBanner.tsx`. When a reminder arrives while Rasa is open and in front, the service worker asks the window first (`public/sw.js`); the app shows this banner instead of a system alert, like a native app in the foreground. The text is the push's own fixed, generic text; it never names a mood or a note.
+- **Anatomy:** a `section` labelled "Notifikasi", `--float` fill, `1px line` border, 20px radius, `4px` padding, two columns: the open button and a 36px close icon button ("Tutup notifikasi"). The open button (16px radius, `10px 4px 12px 10px` padding) holds the 36px app icon (`icon.svg`, 10px radius) beside three lines: "Rasa" (Atkinson 700 13px `ink`) · the time (600 13px `muted`, tabular; "sekarang" within a minute, and for a send time ahead of the device clock; otherwise "08.00"), the title (Atkinson 700 16px), the body (15px `ink-2`, 1.4, `text-wrap: pretty`). A visually hidden "Buka check-in." ends its name, so the name starts with the visible text (2.5.3). Hover on either button mixes `line` 45% into `--float`. On touch screens (`pointer: coarse`) a 36 by 4px grabber thread (`field` mixed 45% into `--float`) sits under the text.
+- **Behaviour:** it drops in (`drop`, 0.32s). It leaves after 8 seconds, enough to read two short lines unhurried. The timer pauses while the pointer is over it, while it is touched (a press let go outside the card still ends the pause), while focus is inside and while the tab is hidden, then starts again from the full 8 seconds. The pause is a courtesy, not how it meets WCAG 2.2.1: a keyboard user in `main` cannot reach it in time, and pausing is not one of 2.2.1's mechanisms. It conforms because it is not essential: the same check-in is always on Hari ini, and the status region has already said the text. Never move focus into it to make up for that. The close button, Escape (focus inside) and a swipe up (past 40% of its height, or faster than 0.5px/ms; down gives at most 12px) close it with a 0.2s slide and fade. A tap or Enter opens the check-in through the same flow as a tapped system notification and removes it at once. A second reminder replaces the text in place, resting where a banner rests even if the first was mid-swipe, and restarts the timer. A reminder that reaches the page after the worker stopped waiting (`respondBy`, a busy main thread) is not shown: the system notification has already alerted.
+- **Accessibility:** it never takes focus. A polite `role="status"` paragraph, always in the page, says "Notifikasi dari Rasa: {title} {body}"; the card itself is not live. The same text twice is emptied and put back after 100ms, so it is said again. If focus was inside when it closes, focus goes back to where it was, or to the screen heading. Swiping has a single-pointer alternative, the close button (2.5.1). Hidden in print.
+- **Withheld** (the system notification shows instead) on loading, sign-in and consent, while Help, the local-data question or any dialog is open, and in a hidden tab; if one of those starts while it is up, it goes at once.
+
 ### Skip link
 - A primary-style button (`accent` fill, `accent-ink` text, 12px radius, `10px 16px`, Atkinson 700 15px), fixed at the top left, translated off screen until `:focus-visible`.
 
@@ -482,8 +492,8 @@ The thread is the recurring silhouette: a rounded vertical stroke. It is a day i
 
 ### Motion
 - Transitions carry state only: tile, chip and button colour (0.15 to 0.2s), the face's pop when picked (0.25s, `cubic-bezier(0.34, 1.56, 0.64, 1)`), the card's dye edge (0.3s), the reward panel (opacity 0.3s; height, margin and padding 0.45s, `cubic-bezier(0.16, 1, 0.3, 1)`), bar growth (0.4s).
-- The stylesheet has exactly four keyframes: `fade` (opacity), `rise` (the details, 0.3s, 8px up), `sheet-in` (the install sheet, 0.36s, 14px up) and `weave` (today's thread, 0.9s, scaleY from 0). Each runs once. Nothing loops: the test forbids `infinite`.
-- `prefers-reduced-motion: reduce` maps `rise`, `sheet-in` and `weave` to `fade` (the install sheet's rule comes after its own `animation` shorthand so it wins), turns the reward panel into an opacity-only `0.2s` transition, drops the press scales and the face pop, drops bar growth and sets scrolling to `auto`. `tests/unit/a11y/contrast.test.ts` pins this block, the keyframe list and the absence of `infinite`.
+- The stylesheet has exactly five keyframes: `drop` (the notification banner, 0.32s, 16px down), `fade` (opacity), `rise` (the details, 0.3s, 8px up), `sheet-in` (the install sheet, 0.36s, 14px up) and `weave` (today's thread, 0.9s, scaleY from 0). Each runs once. Nothing loops: the test forbids `infinite`.
+- `prefers-reduced-motion: reduce` maps `drop`, `rise`, `sheet-in` and `weave` to `fade` (the install sheet's and the banner's rules come after their own `animation` shorthand so they win; the banner still follows a finger, but snaps back and leaves with a fade only), turns the reward panel into an opacity-only `0.2s` transition, drops the press scales and the face pop, drops bar growth and sets scrolling to `auto`. `tests/unit/a11y/contrast.test.ts` pins this block, the keyframe list and the absence of `infinite`.
 
 ## Do's and Don'ts
 
@@ -506,7 +516,7 @@ The thread is the recurring silhouette: a rounded vertical stroke. It is a day i
 - **Don't** put translucency, blur, a gradient or the grain behind the tab bar, the rail or any text that must stay readable.
 - **Don't** use Young Serif for buttons, labels, chips or table cells, and don't give it a weight other than 400.
 - **Don't** use fluid type (`clamp()` or viewport units) or sizes below 12px.
-- **Don't** add a keyframe beyond `fade`, `rise`, `sheet-in` and `weave` without updating the reduced-motion block and its test. Don't loop any animation.
+- **Don't** add a keyframe beyond `drop`, `fade`, `rise`, `sheet-in` and `weave` without updating the reduced-motion block and its test. Don't loop any animation.
 - **Don't** write guilt or shame copy: no "you missed", no broken-streak warnings, no scolding, no red for a gap. A goal is said as days to go ("3 hari lagi menuju 7 hari"), never as days lost.
 - **Don't** draw a missed day as a hole, a cross or an empty slot, and don't show a number that can go down as the main measure of progress after a break.
 - **Don't** require anything but a mood to save a check-in, and don't put a new step, prompt or reward in front of the Save button.

@@ -375,7 +375,7 @@ describe("POST /api/push/subscribe (no account, D26)", () => {
     expect(db.tables.push_devices).toHaveLength(1);
     expect(db.tables.push_devices[0]).toMatchObject({ endpoint: FCM, tz: "Asia/Jakarta", reminder_times: ["08:00", "20:00"], skip_if_logged: true, last_success_at: state.clock.toISOString() });
     expect(sent).toHaveLength(1);
-    expect(JSON.parse(sent[0].payload)).toEqual(WELCOME);
+    expect(JSON.parse(sent[0].payload)).toEqual({ ...WELCOME, sentAt: state.clock.getTime() });
   });
 
   it("updates the settings of a known device with the same keys, without another welcome", async () => {
@@ -864,13 +864,14 @@ describe("POST /api/cron/reminders", () => {
 describe("push payload (PR-15)", () => {
   const BODIES = ["Luangkan sepuluh detik untuk check-in.", "Check-in singkat membantumu melihat pola nanti.", "Berhenti sejenak. Bagaimana suasana hatimu sekarang?"];
 
-  it("reminders carry only title, body, url, tag, with an Indonesian body from the fixed set", async () => {
+  it("reminders carry only title, body, url, tag and the send time, with an Indonesian body from the fixed set", async () => {
     for (const r of [0, 0.34, 0.99]) {
-      const { call, db, sent } = setup({ random: () => r });
+      const { call, db, sent, state } = setup({ random: () => r });
       db.addDevice({ endpoint: FCM, due: true });
       await call("POST", "/api/cron/reminders", { headers: { Authorization: `Bearer ${ENV.CRON_SECRET}` } });
       const payload = JSON.parse(sent[0].payload) as PushPayload;
-      expect(Object.keys(payload).sort()).toEqual(["body", "tag", "title", "url"]);
+      expect(Object.keys(payload).sort()).toEqual(["body", "sentAt", "tag", "title", "url"]);
+      expect(payload.sentAt).toBe(state.clock.getTime());
       expect(BODIES).toContain(payload.body);
       expect(payload.title).toBe("Lagi merasa apa?");
       expect(payload.tag).toBe("checkin");
@@ -878,15 +879,16 @@ describe("push payload (PR-15)", () => {
     }
   });
 
-  it("the test push and the welcome have the same shape with tag test, and carry no mood data", async () => {
-    const { call, db, sent } = setup();
+  it("the test push and the welcome have the same shape with tag test and the send time, and carry no mood data", async () => {
+    const { call, db, sent, state } = setup();
     db.addDevice({ endpoint: FCM });
     await call("POST", "/api/push/test", { body: { endpoint: FCM, auth: AUTH } });
     await call("POST", "/api/push/subscribe", { body: goodDevice("https://updates.push.services.mozilla.com/x") });
     for (const s of sent) {
       const payload = JSON.parse(s.payload) as PushPayload;
-      expect(Object.keys(payload).sort()).toEqual(["body", "tag", "title", "url"]);
+      expect(Object.keys(payload).sort()).toEqual(["body", "sentAt", "tag", "title", "url"]);
       expect(payload.tag).toBe("test");
+      expect(payload.sentAt).toBe(state.clock.getTime());
     }
     expect(sent).toHaveLength(2);
   });

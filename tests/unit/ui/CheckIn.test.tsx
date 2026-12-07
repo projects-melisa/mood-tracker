@@ -2,6 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { word } from "../../../src/i18n";
+import { clearReminders } from "../../../src/lib/notify";
 import CheckIn from "../../../src/views/CheckIn";
 import { at, entry } from "../helpers";
 import { fake, fn } from "./fakeLib";
@@ -12,13 +13,14 @@ vi.mock("../../../src/lib/prefs", async () => (await import("./fakeLib")).prefsM
 vi.mock("../../../src/lib/auth", async () => (await import("./fakeLib")).authModule());
 vi.mock("../../../src/lib/sync", async () => (await import("./fakeLib")).syncModule());
 vi.mock("../../../src/lib/push", async () => (await import("./fakeLib")).pushModule());
+vi.mock("../../../src/lib/notify", async (actual) => ({ ...(await actual<typeof import("../../../src/lib/notify")>()), clearReminders: vi.fn(async () => undefined) }));
 
 // Selectors use roles and visible labels only, so markup changes (a11y fixes) do not break them.
 const mood = (name: string) => screen.getByRole("radio", { name });
 const save = () => screen.getByRole("button", { name: t.save });
 const lastSaved = () => fn.saveEntry.mock.calls.at(-1)![0];
 
-beforeEach(() => fake.reset());
+beforeEach(() => { fake.reset(); vi.mocked(clearReminders).mockClear(); });
 
 describe("CheckIn: new entry", () => {
   it("shows the five moods and no details or save button until one is picked", () => {
@@ -139,6 +141,16 @@ describe("CheckIn: new entry", () => {
     await user.click(save());
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: t.note })).toHaveValue("keep me");
+    expect(clearReminders).not.toHaveBeenCalled();
+  });
+
+  it("clears reminders left in the tray and the app badge once a check-in is saved", async () => {
+    const user = userEvent.setup();
+    renderWithStore(<CheckIn />);
+    await user.click(mood(t.good));
+    expect(clearReminders).not.toHaveBeenCalled();
+    await user.click(save());
+    await waitFor(() => expect(clearReminders).toHaveBeenCalledTimes(1));
   });
 });
 
