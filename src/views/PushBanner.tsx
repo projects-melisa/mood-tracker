@@ -3,6 +3,7 @@ import { tpl } from "../i18n";
 import { BANNER_MS, clearReminders, readNotice, SWIPE, whenLabel, type Notice } from "../lib/notify";
 import { useStore } from "../store";
 import { Icon } from "./Icon";
+import PushCheckIn from "./PushCheckIn";
 
 type Props = {
   /** False on loading, sign-in and consent, and while Help or the local-data question is open: the system notification shows instead. */
@@ -19,6 +20,15 @@ const dialogOpen = () => document.querySelector(".dialog-root") !== null;
 const NO_HOLD = { hover: false, focus: false, touch: false };
 /** Long enough for a screen reader to notice the status region was emptied before the same text comes back. */
 const REANNOUNCE_MS = 100;
+/** How long "Tersimpan" stays after a check-in made in the banner (paused the same way as the reminder). */
+export const SAVED_MS = 6000;
+/** Taps on the moods are ignored while the banner drops in: a finger already on its way to the top of the page is not an answer. */
+export const ARRIVE_MS = 450;
+
+/** ask: the reminder with its mood buttons. fill: a mood was picked and the next steps are open. saved: the check-in is in. */
+type Phase = "ask" | "fill" | "saved";
+/** Reminders that ask for a check-in carry their mood buttons; "Pengingat aktif" (the welcome) opens the app and asks nothing. */
+const asksCheckin = (url: string) => { try { return new URL(url).searchParams.has("checkin"); } catch { return false; } };
 
 /**
  * A reminder that arrives while Rasa is open and in front, shown the way a phone shows a notification over an app in use:
@@ -33,7 +43,7 @@ const REANNOUNCE_MS = 100;
  * hidden is a courtesy on top, not the reason it conforms. Swiping has a single-pointer alternative, the close button (2.5.1).
  */
 export default function PushBanner({ enabled, onOpen, onFocusLost }: Props) {
-  const { t } = useStore();
+  const { t, openHelp } = useStore();
   const [notice, setNotice] = useState<Notice | null>(null);
   // Bumped by every push shown: restarts the timer when a second one replaces the text in place.
   const [arrival, setArrival] = useState(0);
@@ -42,6 +52,10 @@ export default function PushBanner({ enabled, onOpen, onFocusLost }: Props) {
   const [said, setSaid] = useState("");
   const [hold, setHold] = useState(NO_HOLD);
   const [hidden, setHidden] = useState(() => document.visibilityState === "hidden");
+  const [phase, setPhase] = useState<Phase>("ask");
+  const [savedLine, setSavedLine] = useState({ line: "", hard: false });
+  const [fresh, setFresh] = useState(false);
+  const savedText = useRef<HTMLParagraphElement>(null);
   const card = useRef<HTMLElement>(null);
   /** The element that had focus before focus came into the banner, to go back to when it closes. */
   const before = useRef<HTMLElement | null>(null);
@@ -72,7 +86,7 @@ export default function PushBanner({ enabled, onOpen, onFocusLost }: Props) {
     clearTimeout(leaveTimer.current);
     stopWatchingRelease.current?.();
     drag.current = null;
-    setNotice(null); setLeaving(false); setDragging(false); setHold(NO_HOLD); say("");
+    setNotice(null); setLeaving(false); setDragging(false); setHold(NO_HOLD); say(""); setPhase("ask"); setFresh(false);
   }
 
   /** The banner closes with focus inside: put focus back where it was, or on the screen heading. Never leave it on the body. */
@@ -99,8 +113,8 @@ export default function PushBanner({ enabled, onOpen, onFocusLost }: Props) {
   }
 
   // Timers and listeners call the latest versions without re-subscribing.
-  const latest = useRef({ dismiss, remove, say, enabled, t });
-  latest.current = { dismiss, remove, say, enabled, t };
+  const latest = useRef({ dismiss, remove, say, enabled, t, phase });
+  latest.current = { dismiss, remove, say, enabled, t, phase };
 
   useEffect(() => {
     const sw = navigator.serviceWorker;
@@ -110,11 +124,13 @@ export default function PushBanner({ enabled, onOpen, onFocusLost }: Props) {
       if (typeof data !== "object" || data === null || (data as { type?: unknown }).type !== "rasa:push") return;
       const n = readNotice(data, location.origin);
       const show = n !== null && latest.current.enabled && document.visibilityState === "visible" && !dialogOpen();
-      if (show) {
+      if (show && latest.current.phase === "fill") {
+        // A check-in is being filled in: another reminder does not wipe it. It is up, so the system stays quiet.
+      } else if (show) {
         clearTimeout(leaveTimer.current);
         // A swipe that just dismissed the last one left its offset on the card; this one starts where a banner rests.
         if (!drag.current?.moved) card.current?.style.removeProperty("--pb-dy");
-        setNotice(n); setLeaving(false); setArrival((a) => a + 1);
+        setNotice(n); setLeaving(false); setArrival((a) => a + 1); setPhase("ask"); setFresh(true);
         latest.current.say(tpl(latest.current.t.pushBannerSr, { title: n.title, body: n.body }));
       }
       // Answered right away, after the update is scheduled. A page that cannot show it says so, and the system notification shows.
@@ -146,12 +162,28 @@ export default function PushBanner({ enabled, onOpen, onFocusLost }: Props) {
     return () => watch.disconnect();
   }, [up]);
 
+  useEffect(() => {
+    if (!fresh) return;
+    const id = setTimeout(() => setFresh(false), ARRIVE_MS);
+    return () => clearTimeout(id);
+  }, [fresh, arrival]);
+
+  // While a check-in is being filled in nothing runs out: the person is answering, and closing would lose what they chose.
   const held = hold.hover || hold.focus || hold.touch || hidden;
   useEffect(() => {
-    if (!up || leaving || held) return;
-    const id = setTimeout(() => latest.current.dismiss(), BANNER_MS);
+    if (!up || leaving || held || phase === "fill") return;
+    const id = setTimeout(() => latest.current.dismiss(), phase === "saved" ? SAVED_MS : BANNER_MS);
     return () => clearTimeout(id);
-  }, [up, arrival, leaving, held]);
+  }, [up, arrival, leaving, held, phase]);
+
+  function saved(line: string, hard: boolean) {
+    const inside = card.current?.contains(document.activeElement) || document.activeElement === document.body;
+    setSavedLine({ line, hard });
+    setPhase("saved");
+    say(tpl(t.pbSavedSr, { more: line }));
+    // The step that had focus is gone; the result takes it, so the keyboard stays in the banner until it closes.
+    if (inside) setTimeout(() => savedText.current?.focus({ preventScroll: true }), 0);
+  }
 
   function onFocus(e: FocusEvent<HTMLElement>) {
     const from = e.relatedTarget as HTMLElement | null;
@@ -162,7 +194,8 @@ export default function PushBanner({ enabled, onOpen, onFocusLost }: Props) {
     if (!card.current?.contains(e.relatedTarget as Node | null)) setHold((h) => ({ ...h, focus: false }));
   }
   function onKeyDown(e: KeyboardEvent<HTMLElement>) {
-    if (e.key === "Escape") { e.preventDefault(); dismiss(); }
+    // Escape closes a reminder or "Tersimpan", never a check-in being filled in: that takes the button that says it discards.
+    if (e.key === "Escape" && phase !== "fill") { e.preventDefault(); dismiss(); }
   }
 
   /**
@@ -191,7 +224,8 @@ export default function PushBanner({ enabled, onOpen, onFocusLost }: Props) {
     swallowClick.current = false;
     setHold((h) => ({ ...h, touch: true }));
     watchRelease(e.pointerId);
-    if ((e.pointerType === "mouse" && e.button !== 0) || (e.target as Element).closest(".pb-close")) return;
+    // Only a reminder or a "Tersimpan" can be swiped away; an open check-in is closed with its button, so nothing goes by accident.
+    if ((e.pointerType === "mouse" && e.button !== 0) || (e.target as Element).closest(".pb-close") || phase === "fill") return;
     drag.current = { id: e.pointerId, y0: e.clientY, t0: e.timeStamp, dy: 0, moved: false };
   }
   function onPointerMove(e: PointerEvent<HTMLElement>) {
@@ -237,26 +271,48 @@ export default function PushBanner({ enabled, onOpen, onFocusLost }: Props) {
   }
 
   const when = notice ? whenLabel(notice.sentAt, Date.now(), t.pushBannerNow) : "";
+  const interactive = notice !== null && asksCheckin(notice.url);
+  const meta = notice && (
+    <span className="pb-meta">
+      <span className="pb-app">{t.appName}</span>{" "}
+      <span aria-hidden="true">·</span>{" "}
+      <time dateTime={new Date(Math.min(notice.sentAt, Date.now())).toISOString()}>{when}</time>
+    </span>
+  );
+  const classes = ["push-banner", "no-print", leaving && "leaving", dragging && "dragging", phase === "fill" && "engaged", fresh && "arriving"].filter(Boolean).join(" ");
   return (
     <>
       <p className="sr-only" role="status">{said}</p>
       {notice && (
-        <section ref={card} className={`push-banner no-print${leaving ? " leaving" : ""}${dragging ? " dragging" : ""}`} aria-label={t.pushBannerLabel}
+        <section ref={card} className={classes} aria-label={t.pushBannerLabel}
           onFocus={onFocus} onBlur={onBlur} onKeyDown={onKeyDown}
           onPointerEnter={() => setHold((h) => ({ ...h, hover: true }))} onPointerLeave={() => setHold((h) => ({ ...h, hover: false }))}
           onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel}>
-          <button type="button" className="pb-open" onClick={open}>
-            <img className="pb-icon" src="/icons/icon.svg" alt="" width={36} height={36} draggable={false} />
-            <span className="pb-meta">
-              <span className="pb-app">{t.appName}</span>{" "}
-              <span aria-hidden="true">·</span>{" "}
-              <time dateTime={new Date(Math.min(notice.sentAt, Date.now())).toISOString()}>{when}</time>
-            </span>{" "}
-            <span className="pb-title">{notice.title}</span>{" "}
-            <span className="pb-body">{notice.body}</span>
-            {" "}<span className="sr-only">{t.pushBannerOpen}</span>
-          </button>
-          <button type="button" className="icon-btn pb-close" aria-label={t.pushBannerClose} onClick={dismiss}><Icon name="close" /></button>
+          {phase === "ask" ? (
+            <button type="button" className="pb-open" onClick={open}>
+              <img className="pb-icon" src="/icons/icon.svg" alt="" width={36} height={36} draggable={false} />
+              {meta}{" "}
+              <span className="pb-title">{notice.title}</span>{" "}
+              <span className="pb-body">{notice.body}</span>
+              {" "}<span className="sr-only">{t.pushBannerOpen}</span>
+            </button>
+          ) : (
+            <div className="pb-head">
+              <img className="pb-icon small" src="/icons/icon.svg" alt="" width={24} height={24} draggable={false} />
+              {meta}
+            </div>
+          )}
+          <button type="button" className="icon-btn pb-close" aria-label={phase === "fill" ? t.pbDiscard : t.pushBannerClose} onClick={dismiss}><Icon name="close" /></button>
+          {interactive && phase !== "saved" && (
+            <div className="pb-quick"><PushCheckIn onStart={() => setPhase("fill")} onSaved={saved} /></div>
+          )}
+          {phase === "saved" && (
+            <div className="pb-saved">
+              <Icon name="check" />
+              <p ref={savedText} tabIndex={-1}><strong>{t.saved}</strong>{savedLine.line && <> <span>{savedLine.line}</span></>}</p>
+              {savedLine.hard && <button type="button" className="link pb-help" onClick={openHelp}>{t.helpNow}</button>}
+            </div>
+          )}
           <span className="pb-grabber" aria-hidden="true" />
         </section>
       )}

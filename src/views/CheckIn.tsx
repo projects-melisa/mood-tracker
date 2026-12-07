@@ -1,24 +1,19 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { EMOTION_DEFS, LOCALE, tpl, word } from "../i18n";
 import { saveEntry, useEntries } from "../lib/data";
-import { dayKey } from "../lib/db";
 import { clearReminders } from "../lib/notify";
 import { usePrefs } from "../lib/prefs";
 import { EMOTIONS, MOODS, quadrants, strategyQuadrant, type Energy, type Mood } from "../moods";
-import { stats } from "../stats";
 import { useStore } from "../store";
 import { dataMessage } from "./errors";
 import { Icon } from "./Icon";
-import { MILESTONES } from "./Kain";
 import { MoodMark } from "./MoodMark";
+import { rewardLine } from "./reward";
 
 function toLocalInput(ts: number) {
   const d = new Date(ts - new Date(ts).getTimezoneOffset() * 60000);
   return d.toISOString().slice(0, 16);
 }
-
-/** A different line each day, the same one all day: a small surprise, never a slot machine. */
-const ofTheDay = <T,>(list: readonly T[], ts: number) => list[Math.floor((ts - new Date(ts).getTimezoneOffset() * 60000) / 86_400_000) % list.length];
 
 /** Smooth scrolling is motion the person triggered; it stops when they ask the system for reduced motion (WCAG 2.3.3). */
 const scrollBehavior = (): ScrollBehavior => (matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
@@ -62,20 +57,8 @@ export default function CheckIn() {
     if (editing) top.current?.scrollIntoView({ behavior: scrollBehavior() });
   }, [editing]);
 
-  /** What saving this check-in adds, said kindly: a hard day is acknowledged, not celebrated; a streak milestone is named. */
-  function reward(ts: number, m: Mood): string {
-    if (editing) return "";
-    const before = stats(entries);
-    const key = dayKey(ts);
-    if (key !== dayKey(Date.now())) return t.rewardPast;
-    // A hard check-in is met first and only with acknowledgment: no "good start", no milestone, no tally.
-    if (m <= 2) return ofTheDay(t.rewardHard, ts);
-    if (before.days.has(key)) return t.rewardAgain;
-    if (entries.length === 0) return t.rewardFirst;
-    const streak = before.streak + 1;
-    if (MILESTONES.includes(streak)) return tpl(t.rewardMilestone, { n: streak });
-    return ofTheDay(t.rewardPool, ts);
-  }
+  /** What saving this check-in adds; nothing for an edit. */
+  const reward = (ts: number, m: Mood): string => (editing ? "" : rewardLine(t, entries, ts, m));
 
   const toggle = (list: string[], set: (v: string[]) => void, v: string) => set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 

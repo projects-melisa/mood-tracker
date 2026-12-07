@@ -532,6 +532,48 @@ html:has(.install-sheet) { scroll-padding-bottom: calc(env(safe-area-inset-botto
 .pb-body { font-size: 15px; line-height: 1.4; color: var(--ink-2); text-wrap: pretty; overflow-wrap: anywhere; }
 .pb-close { margin-top: 4px; }
 .pb-grabber { display: none; grid-column: 1 / -1; justify-self: center; width: 36px; height: 4px; margin-bottom: 4px; border-radius: 999px; background: color-mix(in srgb, var(--field) 45%, var(--float)); }
+/* The check-in inside the banner (src/views/PushCheckIn.tsx): five moods under the reminder, then one optional step at a time.
+   Once a mood is picked the card is a small form: it scrolls inside itself, text can be selected, and only its button closes it. */
+.push-banner.engaged {
+  touch-action: auto; user-select: auto; -webkit-user-select: auto;
+  max-height: calc(100dvh - env(safe-area-inset-top) - 16px); overflow-y: auto; overscroll-behavior: contain;
+}
+.push-banner.engaged .pb-grabber { display: none; }
+.pb-head { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 12px 4px 4px 12px; }
+.pb-icon.small { width: 24px; height: 24px; border-radius: 7px; }
+.pb-quick { grid-column: 1 / -1; min-width: 0; padding: 2px 8px 10px; }
+.pb-moods { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.pb-mood {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; min-height: 44px; padding: 8px 2px 7px;
+  border: 1.5px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink-2);
+  font-size: 12px; line-height: 1.15; transition: transform 0.15s, background 0.2s, border-color 0.2s;
+}
+.pb-mood:hover { border-color: var(--field); }
+.pb-mood:active { transform: scale(0.95); }
+.pb-mood.on { border-color: var(--c); background: color-mix(in srgb, var(--c) 20%, var(--surface)); color: var(--ink); font-weight: 700; }
+.pb-mood-label { text-align: center; overflow-wrap: anywhere; }
+.push-banner.arriving .pb-moods { pointer-events: none; }
+.pb-step { display: flex; flex-direction: column; gap: 10px; }
+.pb-step-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pb-chosen {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 3px 12px 3px 3px;
+  border: 1.5px solid var(--c); border-radius: 999px; background: color-mix(in srgb, var(--c) 18%, var(--surface));
+  color: var(--ink); font-size: 14px; font-weight: 700;
+}
+.pb-count { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pb-legend { margin: 2px 0 0; font: 700 16px/1.3 var(--font); }
+.pb-legend:focus { outline: none; }
+.pb-hint { margin: -6px 0 0; font-size: 13px; line-height: 1.4; color: var(--muted); }
+.pb-field .chips { max-height: min(36vh, 240px); overflow-y: auto; padding: 3px; margin: -3px; }
+.pb-field textarea { width: 100%; }
+.pb-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pb-actions-end { display: flex; gap: 6px; margin-left: auto; }
+.pb-saved { grid-column: 1 / -1; display: grid; grid-template-columns: 16px minmax(0, 1fr); column-gap: 10px; row-gap: 8px; padding: 4px 14px 14px; }
+.pb-saved .icon { margin-top: 3px; color: var(--accent); }
+.pb-saved p { margin: 0; line-height: 1.45; color: var(--ink-2); }
+.pb-saved p strong { color: var(--ink); }
+.pb-saved p:focus { outline: none; }
+.pb-help { grid-column: 2; justify-self: start; }
 /* A grabber says "swipe me" only where there is a finger to swipe with. */
 @media (pointer: coarse) { .pb-grabber { display: block; } }
 /* After the banner's own `animation` shorthand. The finger still moves it (movement the person makes); everything else only fades,
@@ -644,6 +686,7 @@ html:has(.install-sheet) { scroll-padding-bottom: calc(env(safe-area-inset-botto
   .app:has(.checkin .details) .install-sheet { display: none; }
   /* The banner sits top-right inside the shell, 24px in, lined up with the 1512px edge on a wide window. */
   .push-banner { top: 24px; left: auto; right: max(24px, calc((100% - 1512px) / 2 + 24px)); margin: 0; width: 360px; }
+  .push-banner.engaged { max-height: calc(100dvh - 48px); }
 
   /* Save stays in reach when the open check-in is taller than the window, so choosing a mood and saving never needs a scroll.
      Opaque, so the label's contrast does not depend on what scrolls under it. */

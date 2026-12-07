@@ -236,7 +236,7 @@ describe("shell: a reminder while Rasa is open (the in-app banner)", () => {
   };
   const banner = () => screen.queryByRole("region", { name: t.pushBannerLabel });
 
-  it("keeps the skip link the first Tab stop; the banner's two buttons come next, then help", async () => {
+  it("keeps the skip link the first Tab stop; the banner's open and close buttons and one stop for its moods come next, then help", async () => {
     const user = userEvent.setup();
     render(<App />);
     expect(push()).toHaveBeenCalledWith({ shown: true });
@@ -246,6 +246,8 @@ describe("shell: a reminder while Rasa is open (the in-app banner)", () => {
     expect(within(banner()!).getAllByRole("button")[0]).toHaveFocus();
     await user.tab();
     expect(screen.getByRole("button", { name: t.pushBannerClose })).toHaveFocus();
+    await user.tab();
+    expect(within(banner()!).getByRole("button", { name: t.awful })).toHaveFocus();
     await user.tab();
     expect(screen.getByRole("button", { name: t.helpNow })).toHaveFocus();
   });

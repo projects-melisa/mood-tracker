@@ -477,6 +477,7 @@ Syarat: iOS atau iPadOS **16.4 atau lebih baru**, dan Rasa dipasang ke Home Scre
 - [ ] Kunci layar: notifikasi tampil dengan teks umum. Kirim uji kedua kali dalam satu menit ditolak ("Terlalu sering mencoba…" / "Too many tests…").
 - [ ] Dengan aplikasi terpasang terbuka di depan, Kirim uji: banner muncul di bawah notch. **Catat** apakah iOS juga sempat menampilkan banner sistem atau berbunyi: iOS tidak mendokumentasikan `silent` untuk web app. Bila ya, jalan keluarnya di `public/sw.js`: di iOS lewati `silent` dan tetap tutup notifikasinya segera (tetap satu panggilan `showNotification`). Lakukan tiga kali berturut-turut lalu cek bahwa langganan masih aktif (Kirim uji keempat masih sampai), karena Safari mencabut langganan push yang tidak menampilkan apa pun.
 - [ ] Banner bisa diusap ke atas, dan ketukan membuka check-in.
+- [ ] Pilih mood di banner, lanjutkan sampai Catatan, ketik dengan papan ketik iPhone: banner tetap terbaca di atas papan ketik dan bisa digulir. Simpan: "Tersimpan" muncul, dan check-in ada di Hari ini.
 - [ ] Hapus aplikasi dari Home Screen dan pasang lagi: periksa bahwa kamu bisa masuk dan data tersinkron kembali.
 - [ ] Penyimpanan Safari dan aplikasi terpasang terpisah: check-in yang kamu simpan di tab Safari tidak muncul di aplikasi terpasang. Pastikan tidak ada teks di aplikasi yang menjanjikan sebaliknya, dan data baru bisa datang lewat masuk atau impor.
 - [ ] Airplane mode: buka aplikasi terpasang tanpa jaringan, simpan check-in, sambungkan lagi, dan check-in tersinkron.
