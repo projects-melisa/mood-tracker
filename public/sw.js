@@ -133,9 +133,20 @@ async function anyVisibleWindow() {
   return list.some((c) => c.visibilityState === "visible" && new URL(c.url).origin === ORIGIN);
 }
 
-async function focusedWindow() {
-  const list = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-  return list.find((c) => c.focused === true && c.visibilityState === "visible" && new URL(c.url).origin === ORIGIN) ?? null;
+// On a phone only the app in front is visible, but WindowClient.focused is not reliable there (an installed app on Android can
+// report false while in use), so a visible window counts. On a computer a visible window can sit behind another app, so it must
+// also be focused: otherwise the reminder would go to a banner nobody is looking at.
+const isMobile = () => {
+  const nav = self.navigator;
+  if (typeof nav !== "object" || nav === null) return false;
+  if (nav.userAgentData && typeof nav.userAgentData.mobile === "boolean") return nav.userAgentData.mobile;
+  return /android|iphone|ipad|ipod/i.test(typeof nav.userAgent === "string" ? nav.userAgent : "");
+};
+
+async function frontWindow() {
+  const list = (await self.clients.matchAll({ type: "window", includeUncontrolled: true }))
+    .filter((c) => c.visibilityState === "visible" && new URL(c.url).origin === ORIGIN);
+  return list.find((c) => c.focused === true) ?? (isMobile() ? list[0] ?? null : null);
 }
 
 /** Offers the push to the open window (message v1, see InAppPushMessage in shared/api-contract.ts). True only if it said it showed it in time. */
@@ -166,7 +177,7 @@ function offerToWindow(client, p) {
 async function deliver(p) {
   let inApp = false;
   try {
-    const client = await focusedWindow();
+    const client = await frontWindow();
     inApp = client ? await offerToWindow(client, p) : false;
   } catch {
     inApp = false;
@@ -207,19 +218,28 @@ self.addEventListener("notificationclick", (e) => {
   }
   const path = e.action === "checkin" ? DEFAULT_CLICK_URL : sameOriginPath(e.notification.data && e.notification.data.url);
   const target = fromNotification(new URL(path, ORIGIN)).href;
-  e.waitUntil(Promise.all([
-    badge("clearAppBadge"),
-    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
-      for (const c of list) {
-        if (new URL(c.url).origin === ORIGIN) {
-          c.postMessage({ type: "open", url: target });
-          return c.focus();
-        }
-      }
-      return self.clients.openWindow(target);
-    }),
-  ]));
+  e.waitUntil(Promise.all([badge("clearAppBadge"), openApp(target)]));
 });
+
+/**
+ * Brings Rasa to the front at `target`: an open window if one can be focused (one the person can see first), told where to go
+ * once it is in front; otherwise a new window. A window that cannot be focused (Android can refuse for an app in the background)
+ * no longer swallows the tap: the next one is tried, then a new window opens.
+ */
+async function openApp(target) {
+  let list = [];
+  try { list = await self.clients.matchAll({ type: "window", includeUncontrolled: true }); } catch { list = []; }
+  const mine = list.filter((c) => new URL(c.url).origin === ORIGIN)
+    .sort((a, b) => Number(b.visibilityState === "visible") - Number(a.visibilityState === "visible"));
+  for (const c of mine) {
+    try {
+      const front = (await c.focus()) || c;
+      front.postMessage({ type: "open", url: target });
+      return;
+    } catch { /* not allowed to focus this one: try the next */ }
+  }
+  await self.clients.openWindow(target);
+}
 
 // The person swiped a reminder away: the badge goes with it.
 self.addEventListener("notificationclose", (e) => {

@@ -9,7 +9,7 @@ const SOURCE = readFileSync(join(import.meta.dirname, "../../../public/sw.js"), 
 const ORIGIN = "https://rasa.example";
 
 type Handler = (event: Record<string, unknown>) => void;
-type Boot = { version?: string; precache?: string[]; badge?: boolean; maxActions?: number | null; chromium?: boolean };
+type Boot = { version?: string; precache?: string[]; badge?: boolean; maxActions?: number | null; chromium?: boolean; userAgent?: string; mobile?: boolean };
 type Win = {
   url: string; postMessage: (m: unknown, ports?: MessagePort[]) => void; focus: () => Promise<unknown>;
   focused?: boolean; visibilityState?: "visible" | "hidden";
@@ -17,7 +17,7 @@ type Win = {
 type Shown = { title: string; options: Record<string, unknown>; close: ReturnType<typeof vi.fn>; closed: boolean };
 
 /** Runs sw.js the way a browser would: its own global, an in-memory Cache API, a scripted fetch. */
-function boot({ version = "t1", precache = [], badge = true, maxActions = 2, chromium = false }: Boot = {}) {
+function boot({ version = "t1", precache = [], badge = true, maxActions = 2, chromium = false, userAgent, mobile = false }: Boot = {}) {
   const handlers = new Map<string, Handler>();
   const stores = new Map<string, Map<string, Response>>();
   const keyOf = (r: Request | string) => new URL(typeof r === "string" ? r : r.url, ORIGIN).pathname + new URL(typeof r === "string" ? r : r.url, ORIGIN).search;
@@ -48,7 +48,8 @@ function boot({ version = "t1", precache = [], badge = true, maxActions = 2, chr
   const nav = { setAppBadge: vi.fn(async () => undefined), clearAppBadge: vi.fn(async () => undefined) };
   // Chromium's WorkerNavigator has userAgentData; WebKit's and Firefox's do not.
   const workerNav: Record<string, unknown> = badge ? nav : {};
-  if (chromium) workerNav.userAgentData = { brands: [{ brand: "Chromium", version: "158" }], mobile: false, platform: "macOS" };
+  if (chromium) workerNav.userAgentData = { brands: [{ brand: "Chromium", version: "158" }], mobile, platform: mobile ? "Android" : "macOS" };
+  if (userAgent) workerNav.userAgent = userAgent;
   const self: Record<string, unknown> = {
     location: { origin: ORIGIN },
     addEventListener: (type: string, fn: Handler) => handlers.set(type, fn),
@@ -530,6 +531,23 @@ describe("push while Rasa is open and in front: the app shows its own banner", (
     expect(sw.shown[0].options).toMatchObject({ renotify: true });
   });
 
+  it("on a phone, asks the visible window even when it does not report focus (Android's installed app can say focused: false)", async () => {
+    for (const opts of [{ chromium: true, mobile: true }, { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)" }]) {
+      const sw = boot(opts);
+      const { w } = win(sw, { focused: false, reply: { shown: true } });
+      await sw.push(sent());
+      expect(w.postMessage, JSON.stringify(opts)).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("on a phone, still never asks a hidden window", async () => {
+    const sw = boot({ chromium: true, mobile: true });
+    const { w } = win(sw, { focused: false, visibilityState: "hidden", reply: { shown: true } });
+    await sw.push(sent());
+    expect(w.postMessage).not.toHaveBeenCalled();
+    expect(sw.shown[0].options).toMatchObject({ renotify: true });
+  });
+
   it("asks only the focused window when several are open", async () => {
     const sw = boot();
     const back = win(sw, { focused: false, reply: { shown: true } });
@@ -556,6 +574,30 @@ describe("push while Rasa is open and in front: the app shows its own banner", (
     (sw.self.clients as { matchAll: () => Promise<unknown> }).matchAll = async () => { throw new Error("no clients"); };
     await sw.push(sent());
     expect(sw.shown).toHaveLength(1);
+  });
+});
+
+describe("a tap that has to bring Rasa to the front", () => {
+  it("a window that cannot be focused does not swallow the tap: a new window opens at the target", async () => {
+    const sw = boot();
+    const postMessage = vi.fn(), focus = vi.fn(async () => { throw new Error("InvalidAccessError"); });
+    sw.windows.push({ url: `${ORIGIN}/`, postMessage, focus });
+    await sw.click({ url: "/?checkin=1" }, "checkin");
+    expect(focus).toHaveBeenCalled();
+    expect(postMessage).not.toHaveBeenCalled();
+    expect(sw.opened).toEqual([`${ORIGIN}/?checkin=1&via=notification`]);
+  });
+
+  it("tries the visible window first, then the others, and tells the one it focused where to go", async () => {
+    const sw = boot();
+    const hidden = { url: `${ORIGIN}/?tab=history`, visibilityState: "hidden" as const, postMessage: vi.fn(), focus: vi.fn(async () => { throw new Error("no"); }) };
+    const seen = { url: `${ORIGIN}/`, visibilityState: "visible" as const, postMessage: vi.fn(), focus: vi.fn(async () => { throw new Error("no"); }) };
+    const last = { url: `${ORIGIN}/?tab=settings`, visibilityState: "hidden" as const, postMessage: vi.fn(), focus: vi.fn(async () => undefined) };
+    sw.windows.push(hidden, seen, last);
+    await sw.click({ url: "/?checkin=1" });
+    expect(seen.focus.mock.invocationCallOrder[0]).toBeLessThan(hidden.focus.mock.invocationCallOrder[0]);
+    expect(last.postMessage).toHaveBeenCalledWith({ type: "open", url: `${ORIGIN}/?checkin=1&via=notification` });
+    expect(sw.opened).toEqual([]);
   });
 });
 

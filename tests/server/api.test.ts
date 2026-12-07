@@ -616,7 +616,7 @@ describe("POST /api/push/test", () => {
     db.addDevice({ endpoint: FCM });
     await test(call);
     expect(sent[0].options).toMatchObject({
-      TTL: 3600, urgency: "normal", timeout: 10_000,
+      TTL: 3600, urgency: "high", timeout: 10_000,
       vapidDetails: { subject: ENV.VAPID_SUBJECT, publicKey: ENV.VAPID_PUBLIC_KEY, privateKey: ENV.VAPID_PRIVATE_KEY },
     });
   });

@@ -126,6 +126,7 @@ export default function Settings() {
           {/* Status regions are in the page before their text appears, so it is announced (WCAG 4.1.3). */}
           <div role="status">{reminderMsg && <p className="note">{reminderMsg}</p>}</div>
           {reminderError && <p className="form-error" role="alert">{reminderError}</p>}
+          {push === "on" && android && <p className="note">{t.pushAndroidPopup}</p>}
           {push === "on" && <p className="hint">{t.pushTroubleshoot}</p>}
         </section>
 

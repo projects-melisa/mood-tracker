@@ -297,7 +297,8 @@ export function createApp(deps: ApiDeps): Hono {
     }
     try {
       await deps.sendNotification(sub, JSON.stringify({ ...payload, sentAt: deps.now().getTime() } satisfies PushPayload), {
-        TTL: 3600, urgency: "normal", timeout: 10_000,
+        // High: a reminder is due now. Android holds normal-priority pushes while the phone dozes, so it would come late.
+        TTL: 3600, urgency: "high", timeout: 10_000,
         vapidDetails: { subject: env.VAPID_SUBJECT, publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY },
       });
       return { ok: true };

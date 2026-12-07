@@ -70,6 +70,7 @@ const base = {
   pushDenied: "Notifikasi diblokir. Izinkan lewat pengaturan browser atau sistem.",
   pushOn: "Pengingat aktif di perangkat ini. Notifikasi konfirmasi sedang dikirim.",
   pushTestSent: "Uji coba terkirim. Notifikasinya muncul dalam beberapa detik. Kalau Rasa sedang di depan, munculnya di atas layar ini.",
+  pushAndroidPopup: "Di Android, pengingat hanya masuk ke baki notifikasi kecuali tampilan pop-up dinyalakan. Buka Setelan HP, Aplikasi, Rasa (atau Chrome kalau Rasa belum dipasang), Notifikasi, lalu nyalakan \"Muncul di layar\" atau \"Pop-up\" untuk notifikasi Rasa.",
   pushTroubleshoot: "Tidak muncul? Cek izin notifikasi untuk browser ini di pengaturan HP atau komputer, dan matikan mode Fokus atau Jangan Ganggu.",
   // A reminder that arrives while Rasa is open shows as a banner at the top (src/views/PushBanner.tsx). The two action words are
   // mirrored in public/sw.js for the system notification's buttons; a test keeps them equal.

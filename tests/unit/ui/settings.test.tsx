@@ -234,3 +234,22 @@ describe("Settings: installing without the browser's prompt", () => {
     expect(screen.getByText(t.installOther)).toBeInTheDocument();
   });
 });
+
+describe("Settings: reminders on Android", () => {
+  const realUa = navigator.userAgent;
+  afterEach(() => { Object.defineProperty(navigator, "userAgent", { value: realUa, configurable: true }); });
+
+  it("with reminders on, says how to make them pop up on screen instead of only reaching the tray", async () => {
+    Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36", configurable: true });
+    fn.pushState.mockResolvedValue("on");
+    renderWithStore(<Settings />);
+    expect(await screen.findByText(t.pushAndroidPopup)).toBeInTheDocument();
+  });
+
+  it("not on other systems", async () => {
+    fn.pushState.mockResolvedValue("on");
+    renderWithStore(<Settings />);
+    await screen.findByText(t.pushTroubleshoot);
+    expect(screen.queryByText(t.pushAndroidPopup)).not.toBeInTheDocument();
+  });
+});
