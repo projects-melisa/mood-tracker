@@ -458,7 +458,10 @@ Gunakan jendela privat dan email milikmu sendiri.
 - [ ] Tambahkan satu jam pengingat dua sampai tiga menit dari sekarang (zona waktu perangkat). Dalam beberapa menit notifikasi datang dari job cron, dan `net._http_response` menunjukkan status 200 ([langkah 5](#5-pengingat-pg_cron-ke-vercel)).
 - [ ] Isi notifikasi generik. Tidak pernah memuat mood atau catatan.
 - [ ] Mengetuk notifikasi membuka Rasa pada layar check-in (`/?checkin=1`).
-- [ ] Dengan Rasa terbuka dan fokus di Pengaturan, **Kirim uji**: banner muncul di kanan atas aplikasi ("Rasa · sekarang"), dan tidak ada notifikasi Rasa yang tertinggal di pusat notifikasi. Banner hilang sendiri setelah sekitar 6 detik, tetap ada selama kursor di atasnya, dan mengekliknya membuka Hari ini dengan check-in.
+- [ ] Dengan Rasa terbuka dan fokus di Pengaturan, **Kirim uji**: banner muncul di kanan atas aplikasi ("Rasa · sekarang"), dan tidak ada notifikasi Rasa yang tertinggal di pusat notifikasi. Banner hilang sendiri setelah sekitar 8 detik, tetap ada selama kursor di atasnya, dan mengekliknya membuka Hari ini dengan check-in.
+- [ ] Ulangi tiga kali, dengan Rasa fokus, sambil memperhatikan pojok layar: **tidak ada** banner macOS atau toast Windows yang sempat berkedip sebelum banner di dalam aplikasi. Di Chrome dan Edge worker tidak memanggil `showNotification` sama sekali di jalur ini (Chromium tidak mewajibkannya selama ada tab Rasa yang terlihat). Bila toast tetap berkedip, atau Chrome menampilkan "Situs ini telah diperbarui di latar belakang", catat versinya: deteksi Chromium di `public/sw.js` (`userAgentData`) atau pemeriksaan tab terlihat tidak berlaku di sana.
+- [ ] Ulangi di Firefox atau Safari macOS bila tersedia: notifikasi senyap boleh sempat tampil sekejap (jalur WebKit dan Firefox tetap menampilkan satu notifikasi). Catat apa yang terlihat.
+- [ ] Badge: biarkan satu pengingat masuk saat Rasa di latar belakang (badge muncul di ikon terpasang), lalu buka Rasa dan **Kirim uji**: pengingat lama di pusat notifikasi tertutup dan badge hilang.
 - [ ] Dengan aplikasi lain yang fokus, **Kirim uji**: notifikasi sistem muncul dengan dua tombol, "Check-in sekarang" dan "Nanti saja" (di macOS ada di menu "Options"). "Nanti saja" menutupnya tanpa membuka Rasa; "Check-in sekarang" membuka check-in.
 - [ ] Simpan check-in saat masih ada pengingat di pusat notifikasi: pengingat itu tertutup, dan badge di ikon aplikasi terpasang hilang.
 
@@ -484,7 +487,7 @@ Syarat: iOS atau iPadOS **16.4 atau lebih baru**, dan Rasa dipasang ke Home Scre
 - [ ] Notifikasi datang dari cron pada jam yang diatur, juga saat aplikasi tertutup dan layar mati. Catat bila hemat daya (Doze) menundanya.
 - [ ] Mengetuk notifikasi saat aplikasi tertutup membuka Rasa pada layar check-in (`/?checkin=1`).
 - [ ] Notifikasi heads-up menampilkan dua tombol ("Check-in sekarang", "Nanti saja") dan waktu relatif ("5 mnt"). "Nanti saja" menutupnya; mengusapnya pergi menghapus titik badge.
-- [ ] Dengan Rasa terbuka di depan, Kirim uji: hanya banner di dalam aplikasi, tanpa heads-up atau bunyi. Chrome tidak mendokumentasikan apakah notifikasi `silent` tetap boleh tampil sebagai heads-up; catat bila heads-up tetap muncul sekejap.
+- [ ] Dengan Rasa terbuka di depan, Kirim uji: hanya banner di dalam aplikasi, tanpa heads-up atau bunyi. Di Chrome Android worker tidak menampilkan notifikasi sistem di jalur ini; catat bila heads-up atau "Situs ini telah diperbarui di latar belakang" tetap muncul.
 - [ ] Ikon badge di bilah status tampil sebagai smiley putih, bukan kotak polos. Tes e2e menemukan `public/icons/badge-96.png` dulu tanpa piksel transparan; sekarang berkas itu smiley putih di latar transparan dan ada tes unitnya (`tests/unit/lib/badge-icon.test.ts`). Bentuk di bilah status hanya terlihat di ponsel, jadi tetap lihat sendiri.
 - [ ] Tekan lama ikon aplikasi: dua pintasan ("Check in now", "Insights") muncul dan membuka layar yang benar. iOS tidak mendukung pintasan manifest.
 - [ ] Ganti zona waktu perangkat (mis. ke Asia/Jakarta) dan periksa pengingat tetap datang pada jam setempat yang diatur.
