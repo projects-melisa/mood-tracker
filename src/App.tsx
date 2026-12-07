@@ -13,6 +13,7 @@ import Insights from "./views/Insights";
 import InstallSheet from "./views/InstallSheet";
 import LocalDataDialog from "./views/LocalData";
 import Privacy from "./views/Privacy";
+import PushBanner from "./views/PushBanner";
 import Settings from "./views/Settings";
 import SignIn from "./views/SignIn";
 import Summary from "./views/Summary";
@@ -136,16 +137,19 @@ export default function App() {
     if (from !== "loading" && gate !== "loading") focusHeading();
   }, [gate, focusHeading]);
 
+  // A reminder opened while the app is already open: a tapped system notification, or the in-app banner.
+  const openFromNotification = useCallback((href: string) => {
+    const url = new URL(href, location.origin);
+    history.replaceState(null, "", url.pathname + url.search);
+    setTab(tabFromUrl());
+    window.dispatchEvent(new Event("rasa:checkin"));
+  }, []);
+
   useEffect(() => {
     const on = () => setOnline(true), off = () => setOnline(false);
     addEventListener("online", on); addEventListener("offline", off);
-    // A notification tapped while the app is already open.
     const onMsg = (e: MessageEvent) => {
-      if (e.data?.type !== "open") return;
-      const url = new URL(e.data.url);
-      history.replaceState(null, "", url.pathname + url.search);
-      setTab(tabFromUrl());
-      window.dispatchEvent(new Event("rasa:checkin"));
+      if (e.data?.type === "open" && typeof e.data.url === "string") openFromNotification(e.data.url);
     };
     navigator.serviceWorker?.addEventListener("message", onMsg);
     // A sign-in link that was opened: only a changed email address or a failure needs saying.
@@ -168,7 +172,7 @@ export default function App() {
       removeEventListener("online", on); removeEventListener("offline", off); navigator.serviceWorker?.removeEventListener("message", onMsg);
       removeEventListener(EVENTS.authLink, onLink); removeEventListener(EVENTS.dbUpgradeNeeded, onDbBlocked); removeEventListener(EVENTS.dbError, onDbError);
     };
-  }, []);
+  }, [openFromNotification]);
 
   const go = useCallback((next: Tab) => {
     // Privacy and the summary are pages you step into and back out of.
@@ -204,6 +208,8 @@ export default function App() {
           <Notice alert text={{ "link-error": t.authLinkError, "db-blocked": t.dbUpgradeNeeded, "db-error": t.dbError }[banner]} dismiss={t.dismiss} onDismiss={() => setBanner(null)}
             reload={banner === "db-blocked" || banner === "db-error" ? t.reload : undefined} />
         )}
+        {/* A reminder that arrives while Rasa is open and in front. Fixed at the top; its buttons come before help in Tab order only while it shows. */}
+        <PushBanner enabled={gate === null && !showConsent && !helpOpen && !decideLocalData} onOpen={openFromNotification} onFocusLost={focusHeading} />
         {/* One DOM order at every width: help, then navigation, then the screen. From 1024px CSS turns .rail into a side column;
             below that it is display: contents, so the top bar and the fixed tab bar behave as before. */}
         <div className="rail no-print">

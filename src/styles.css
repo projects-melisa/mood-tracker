@@ -30,6 +30,10 @@
   --face-ink: #1a1d33;
   --radius: 20px;
   --shadow: 0 1px 0 rgb(28 35 80 / 0.04), 0 12px 28px -14px rgb(28 35 80 / 0.18);
+  /* What floats over the page for a moment (the in-app notification banner): a card, lifted by the install sheet's shadow.
+     Dark has no shadows, so it steps up to the raised tone instead, which also parts it from the cards under it. */
+  --float: var(--surface);
+  --float-shadow: 0 12px 32px rgb(28 35 80 / 0.18), 0 2px 6px rgb(28 35 80 / 0.08);
   --grain-o: 0.5;
   --font: "Atkinson Hyperlegible Next Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
   --serif: "Young Serif", Georgia, serif;
@@ -42,6 +46,7 @@
     --ink: #f2ecdf; --ink-2: #cbc5b8; --muted: #a19c92; --accent: #f0b440; --accent-ink: #11121c;
     --danger: #ff8b78; --m1: #9b80d6; --m2: #6a95dc; --m3: #8d92a5; --m4: #5fb884; --m5: #efb340; --field: #77736d; --up: #62c08a; --edge-w: 0px;
     --glow: #f0b440; --grain-o: 0.25; --shadow: none; color-scheme: dark;
+    --float: var(--raised); --float-shadow: none;
   }
 }
 :root[data-theme="dark"] {
@@ -49,6 +54,7 @@
   --ink: #f2ecdf; --ink-2: #cbc5b8; --muted: #a19c92; --accent: #f0b440; --accent-ink: #11121c;
   --danger: #ff8b78; --m1: #9b80d6; --m2: #6a95dc; --m3: #8d92a5; --m4: #5fb884; --m5: #efb340; --field: #77736d; --up: #62c08a; --edge-w: 0px;
   --glow: #f0b440; --grain-o: 0.25; --shadow: none; color-scheme: dark;
+  --float: var(--raised); --float-shadow: none;
 }
 
 * { box-sizing: border-box; }
@@ -483,6 +489,43 @@ html:has(.install-sheet) { scroll-padding-bottom: calc(env(safe-area-inset-botto
   .mood .mood-mark { width: 36px; height: 36px; }
 }
 
+/* In-app notification banner (src/views/PushBanner.tsx): a reminder that arrives while Rasa is open, shown as a phone shows a
+   notification over an app in use. Above the status bar (9), the tab bar (10) and the install sheet (11); below dialogs and the skip link.
+   --pb-dy is set while a finger drags it (style.setProperty, allowed by style-src 'self'). */
+.push-banner {
+  position: fixed; z-index: 12; top: calc(env(safe-area-inset-top) + 8px); left: 0; right: 0; margin-inline: auto;
+  width: min(560px, calc(100% - 16px));
+  display: grid; grid-template-columns: minmax(0, 1fr) 36px; align-items: start; padding: 4px;
+  background: var(--float); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius);
+  box-shadow: var(--float-shadow); touch-action: none; user-select: none; -webkit-user-select: none;
+  transform: translateY(var(--pb-dy, 0px));
+  animation: drop 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s;
+}
+.push-banner.dragging { transition: none; }
+.push-banner.leaving { opacity: 0; transform: translateY(calc(-100% - 16px)); pointer-events: none; }
+@keyframes drop { from { opacity: 0; transform: translateY(-16px); } }
+.pb-open {
+  display: grid; grid-template-columns: 36px minmax(0, 1fr); column-gap: 12px; align-items: start; min-width: 0; text-align: start;
+  padding: 10px 4px 12px 10px; border: 0; border-radius: 16px; background: none; color: inherit; transition: background 0.15s;
+}
+.pb-open:hover, .pb-close:hover { background: color-mix(in srgb, var(--line) 45%, var(--float)); }
+.pb-icon { grid-row: 1 / span 3; display: block; width: 36px; height: 36px; border-radius: 10px; -webkit-user-drag: none; }
+.pb-meta { display: flex; align-items: baseline; gap: 6px; font: 600 13px/1.3 var(--font); color: var(--muted); font-variant-numeric: tabular-nums; }
+.pb-app { color: var(--ink); font-weight: 700; }
+.pb-title { margin-top: 2px; font: 700 16px/1.35 var(--font); overflow-wrap: anywhere; }
+.pb-body { font-size: 15px; line-height: 1.4; color: var(--ink-2); text-wrap: pretty; overflow-wrap: anywhere; }
+.pb-close { margin-top: 4px; }
+.pb-grabber { display: none; grid-column: 1 / -1; justify-self: center; width: 36px; height: 4px; margin-bottom: 4px; border-radius: 999px; background: color-mix(in srgb, var(--field) 45%, var(--float)); }
+/* A grabber says "swipe me" only where there is a finger to swipe with. */
+@media (pointer: coarse) { .pb-grabber { display: block; } }
+/* After the banner's own `animation` shorthand. The finger still moves it (movement the person makes); everything else only fades,
+   and a banner that leaves fades out where it is. */
+@media (prefers-reduced-motion: reduce) {
+  .push-banner { animation-name: fade; transition: opacity 0.2s; }
+  .push-banner.leaving { transform: translateY(var(--pb-dy, 0px)); }
+}
+
 /* Shared stroke icons (src/views/Icon.tsx). */
 .icon { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .icon-btn .icon { width: 17px; height: 17px; stroke-width: 1.8; }
@@ -584,6 +627,8 @@ html:has(.install-sheet) { scroll-padding-bottom: calc(env(safe-area-inset-botto
   .install-sheet { left: calc(50% + var(--rail-w) / 2); bottom: calc(env(safe-area-inset-bottom) + 24px); width: min(560px, calc(100vw - var(--rail-w) - 2 * var(--gutter))); }
   /* A check-in in progress is never covered: while its details are open the sheet steps aside and comes back after saving. */
   .app:has(.checkin .details) .install-sheet { display: none; }
+  /* The banner sits top-right inside the shell, 24px in, lined up with the 1512px edge on a wide window. */
+  .push-banner { top: 24px; left: auto; right: max(24px, calc((100% - 1512px) / 2 + 24px)); margin: 0; width: 360px; }
 
   /* Save stays in reach when the open check-in is taller than the window, so choosing a mood and saving never needs a scroll.
      Opaque, so the label's contrast does not depend on what scrolls under it. */

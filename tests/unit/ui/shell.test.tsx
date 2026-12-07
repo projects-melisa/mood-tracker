@@ -220,3 +220,70 @@ describe("shell: the consent screen inside main", () => {
     for (const row of rows) expect([...row.children].map((c) => c.tagName)).toEqual(["DT", "DD"]);
   });
 });
+
+describe("shell: a reminder while Rasa is open (the in-app banner)", () => {
+  let worker: EventTarget;
+  beforeEach(() => {
+    worker = new EventTarget();
+    Object.defineProperty(navigator, "serviceWorker", { value: worker, configurable: true });
+  });
+  afterEach(() => { Reflect.deleteProperty(navigator, "serviceWorker"); });
+  const push = () => {
+    const port = { postMessage: vi.fn() };
+    const data = { type: "rasa:push", v: 1, title: "Lagi merasa apa?", body: "Luangkan sepuluh detik untuk check-in.", url: `${location.origin}/?checkin=1`, tag: "checkin", sentAt: Date.now() };
+    act(() => { worker.dispatchEvent(Object.assign(new Event("message"), { data, ports: [port] })); });
+    return port.postMessage;
+  };
+  const banner = () => screen.queryByRole("region", { name: t.pushBannerLabel });
+
+  it("keeps the skip link the first Tab stop; the banner's two buttons come next, then help", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    expect(push()).toHaveBeenCalledWith({ shown: true });
+    await user.tab();
+    expect(screen.getByRole("link", { name: t.skipToContent })).toHaveFocus();
+    await user.tab();
+    expect(within(banner()!).getAllByRole("button")[0]).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("button", { name: t.pushBannerClose })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("button", { name: t.helpNow })).toHaveFocus();
+  });
+
+  it("sits after the status messages and before the help and navigation wrapper", () => {
+    render(<App />);
+    push();
+    expect(follows(document.querySelector(".statusbar")!, banner()!)).toBe(true);
+    expect(follows(banner()!, document.querySelector(".rail")!)).toBe(true);
+  });
+
+  it("tapped on another screen: opens Hari ini with the check-in, the same way a tapped notification does", async () => {
+    history.replaceState(null, "", "/?tab=settings");
+    const user = userEvent.setup();
+    const checkin = vi.fn();
+    addEventListener("rasa:checkin", checkin);
+    render(<App />);
+    push();
+    await user.click(within(banner()!).getAllByRole("button")[0]);
+    expect(banner()).toBeNull();
+    expect(location.search).toBe("?checkin=1");
+    expect(screen.getByRole("button", { name: t.today })).toHaveAttribute("aria-current", "page");
+    expect(checkin).toHaveBeenCalled();
+    removeEventListener("rasa:checkin", checkin);
+  });
+
+  it("is not shown while Help is open: the worker hears shown: false, and the system notification shows instead", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole("button", { name: t.helpNow }));
+    expect(push()).toHaveBeenCalledWith({ shown: false });
+    expect(banner()).toBeNull();
+  });
+
+  it("is not shown on the sign-in screen", () => {
+    fake.auth.set({ ...fake.auth.get(), status: "signed-out", userId: null });
+    render(<App />);
+    expect(screen.queryByRole("navigation")).toBeNull();
+    expect(push()).toHaveBeenCalledWith({ shown: false });
+  });
+});

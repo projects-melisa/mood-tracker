@@ -191,3 +191,34 @@ describe("source hygiene for the shell", () => {
     expect(src.filter((f) => directive.test(readFileSync(f, "utf8")))).toEqual([]);
   });
 });
+
+describe("the in-app notification banner (src/views/PushBanner.tsx)", () => {
+  const z = (source: string, selector: string) => Number(/z-index:\s*(\d+)/.exec(rule(source, selector) ?? "")?.[1] ?? NaN);
+
+  it("floats above the status bar, the tab bar and the install sheet, and under dialogs and the skip link", () => {
+    const banner = z(plain, ".push-banner");
+    for (const below of [".statusbar", ".install-sheet"]) expect(banner, below).toBeGreaterThan(z(plain, below));
+    expect(banner).toBeGreaterThan(Number(/\.tabbar\s*\{[^}]*z-index:\s*(\d+)/.exec(plain)![1]));
+    for (const above of [".dialog-root", ".skip-link"]) expect(banner, above).toBeLessThan(z(plain, above));
+  });
+
+  it("sits under the top safe-area inset on phones, at most 560px wide with 8px either side", () => {
+    const r = rule(plain, ".push-banner")!;
+    expect(r).toMatch(/position:\s*fixed/);
+    expect(r).toMatch(/top:\s*calc\(env\(safe-area-inset-top\) \+ 8px\)/);
+    expect(r).toMatch(/width:\s*min\(560px, calc\(100% - 16px\)\)/);
+  });
+
+  it("from 1024px sits top-right, 24px in from the shell's edge, 360px wide (inside the screen-only desktop block)", () => {
+    const r = rule(desktop.body, ".push-banner")!;
+    expect(r).toMatch(/top:\s*24px/);
+    expect(r).toMatch(/right:\s*max\(24px, calc\(\(100% - 1512px\) \/ 2 \+ 24px\)\)/);
+    expect(r).toMatch(/width:\s*360px/);
+  });
+
+  it("shows the grabber only where there is a finger to swipe with", () => {
+    expect(rule(plain, ".pb-grabber")).toMatch(/display:\s*none/);
+    const coarse = blocks.find((b) => b.query === "(pointer: coarse)")!;
+    expect(rule(coarse.body, ".pb-grabber")).toMatch(/display:\s*block/);
+  });
+});

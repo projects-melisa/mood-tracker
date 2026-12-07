@@ -1,0 +1,212 @@
+import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type PointerEvent } from "react";
+import { tpl } from "../i18n";
+import { BANNER_MS, clearReminders, readNotice, SWIPE, whenLabel, type Notice } from "../lib/notify";
+import { useStore } from "../store";
+import { Icon } from "./Icon";
+
+type Props = {
+  /** False on loading, sign-in and consent, and while Help or the local-data question is open: the system notification shows instead. */
+  enabled: boolean;
+  /** Opens the reminder's address the way a tapped system notification does (App: openFromNotification). */
+  onOpen: (url: string) => void;
+  /** Where focus goes when the banner closes with focus inside and the element focused before it is gone: the screen heading. */
+  onFocusLost: () => void;
+};
+
+/** Matches the 0.2s fade or slide in src/styles.css (.push-banner.leaving). */
+const LEAVE_MS = 200;
+const dialogOpen = () => document.querySelector(".dialog-root") !== null;
+const NO_HOLD = { hover: false, focus: false, touch: false };
+
+/**
+ * A reminder that arrives while Rasa is open and in front, shown the way a phone shows a notification over an app in use:
+ * a card at the top that drops in, goes away by itself after a while, and can be closed, swiped up or tapped to check in.
+ *
+ * The service worker asks first (public/sw.js, message v1) and this answers on the port it sent: `{ shown: true }` only when the
+ * banner is really up, so the system notification stays quiet only then. The card never takes focus; a polite status region
+ * that is always in the page says what arrived (WCAG 4.1.3). The timer pauses while it is hovered, touched, focused or the tab is
+ * hidden, and starts again from the beginning (2.2.1). Swiping has a single-pointer alternative, the close button (2.5.1).
+ */
+export default function PushBanner({ enabled, onOpen, onFocusLost }: Props) {
+  const { t } = useStore();
+  const [notice, setNotice] = useState<Notice | null>(null);
+  // Bumped by every push shown: restarts the timer when a second one replaces the text in place.
+  const [arrival, setArrival] = useState(0);
+  const [leaving, setLeaving] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [said, setSaid] = useState("");
+  const [hold, setHold] = useState(NO_HOLD);
+  const [hidden, setHidden] = useState(() => document.visibilityState === "hidden");
+  const card = useRef<HTMLElement>(null);
+  /** The element that had focus before focus came into the banner, to go back to when it closes. */
+  const before = useRef<HTMLElement | null>(null);
+  const leaveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const drag = useRef<{ id: number; y0: number; t0: number; dy: number; moved: boolean } | null>(null);
+  /** A swipe ends with a click on the button under the finger; that click must not open the check-in. */
+  const swallowClick = useRef(false);
+
+  /** Gone at once, no animation: the screen is about to change, or something more important took over. */
+  function remove() {
+    clearTimeout(leaveTimer.current);
+    drag.current = null;
+    setNotice(null); setLeaving(false); setDragging(false); setHold(NO_HOLD); setSaid("");
+  }
+
+  /** The banner closes with focus inside: put focus back where it was, or on the screen heading. Never leave it on the body. */
+  function returnFocus() {
+    if (!card.current?.contains(document.activeElement)) return;
+    if (before.current?.isConnected && !card.current.contains(before.current)) before.current.focus({ preventScroll: true });
+    else onFocusLost();
+  }
+
+  function dismiss() {
+    if (!notice || leaving) return;
+    returnFocus();
+    setLeaving(true);
+    leaveTimer.current = setTimeout(remove, LEAVE_MS);
+  }
+
+  function open() {
+    if (swallowClick.current) { swallowClick.current = false; return; }
+    if (!notice) return;
+    const url = notice.url;
+    remove();
+    onOpen(url);
+    void clearReminders();
+  }
+
+  // Timers and listeners call the latest versions without re-subscribing.
+  const latest = useRef({ dismiss, remove, enabled, t });
+  latest.current = { dismiss, remove, enabled, t };
+
+  useEffect(() => {
+    const sw = navigator.serviceWorker;
+    if (!sw) return;
+    const onMessage = (e: MessageEvent) => {
+      const data: unknown = e.data;
+      if (typeof data !== "object" || data === null || (data as { type?: unknown }).type !== "rasa:push") return;
+      const n = readNotice(data, location.origin);
+      const show = n !== null && latest.current.enabled && document.visibilityState === "visible" && !dialogOpen();
+      if (show) {
+        clearTimeout(leaveTimer.current);
+        setNotice(n); setLeaving(false); setArrival((a) => a + 1);
+        setSaid(tpl(latest.current.t.pushBannerSr, { title: n.title, body: n.body }));
+      }
+      // Answered right away, after the update is scheduled. A page that cannot show it says so, and the system notification shows.
+      try { e.ports?.[0]?.postMessage({ shown: show }); } catch { /* the worker stopped waiting */ }
+    };
+    sw.addEventListener("message", onMessage);
+    return () => sw.removeEventListener("message", onMessage);
+  }, []);
+
+  useEffect(() => {
+    const onVisibility = () => setHidden(document.visibilityState === "hidden");
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => { document.removeEventListener("visibilitychange", onVisibility); clearTimeout(leaveTimer.current); };
+  }, []);
+
+  // Help, signing out or the local-data question took over: the banner goes at once.
+  const up = notice !== null;
+  useEffect(() => { if (up && !enabled) latest.current.remove(); }, [up, enabled]);
+  // So does any other dialog (a confirmation in Riwayat or Pengaturan), which is added at the end of the body.
+  useEffect(() => {
+    if (!up) return;
+    const watch = new MutationObserver(() => { if (dialogOpen()) latest.current.remove(); });
+    watch.observe(document.body, { childList: true });
+    return () => watch.disconnect();
+  }, [up]);
+
+  const held = hold.hover || hold.focus || hold.touch || hidden;
+  useEffect(() => {
+    if (!up || leaving || held) return;
+    const id = setTimeout(() => latest.current.dismiss(), BANNER_MS);
+    return () => clearTimeout(id);
+  }, [up, arrival, leaving, held]);
+
+  function onFocus(e: FocusEvent<HTMLElement>) {
+    const from = e.relatedTarget as HTMLElement | null;
+    if (!card.current?.contains(from)) before.current = from && from !== document.body ? from : null;
+    setHold((h) => ({ ...h, focus: true }));
+  }
+  function onBlur(e: FocusEvent<HTMLElement>) {
+    if (!card.current?.contains(e.relatedTarget as Node | null)) setHold((h) => ({ ...h, focus: false }));
+  }
+  function onKeyDown(e: KeyboardEvent<HTMLElement>) {
+    if (e.key === "Escape") { e.preventDefault(); dismiss(); }
+  }
+
+  function onPointerDown(e: PointerEvent<HTMLElement>) {
+    swallowClick.current = false;
+    setHold((h) => ({ ...h, touch: true }));
+    if ((e.pointerType === "mouse" && e.button !== 0) || (e.target as Element).closest(".pb-close")) return;
+    drag.current = { id: e.pointerId, y0: e.clientY, t0: e.timeStamp, dy: 0, moved: false };
+  }
+  function onPointerMove(e: PointerEvent<HTMLElement>) {
+    const d = drag.current;
+    if (!d || e.pointerId !== d.id || !card.current) return;
+    d.dy = e.clientY - d.y0;
+    if (!d.moved && Math.abs(d.dy) >= SWIPE.tap) {
+      // Captured only once it is a swipe, so a plain tap still clicks the button under it.
+      d.moved = true;
+      // Also straight on the element: the transition must stop now, not one render later.
+      card.current.classList.add("dragging");
+      setDragging(true);
+      try { card.current.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
+    }
+    if (!d.moved) return;
+    // Up follows the finger; down gives a little and stops, as a notification does.
+    const shift = d.dy < 0 ? d.dy : Math.min(12, d.dy * 0.2);
+    card.current.style.setProperty("--pb-dy", `${shift}px`);
+  }
+  function onPointerUp(e: PointerEvent<HTMLElement>) {
+    setHold((h) => ({ ...h, touch: false }));
+    const d = drag.current;
+    drag.current = null;
+    if (!d || e.pointerId !== d.id || !d.moved) return;
+    d.dy = e.clientY - d.y0;
+    card.current?.classList.remove("dragging");
+    setDragging(false);
+    // The click that ends this gesture comes right after, in the same task; a later Enter must still open.
+    swallowClick.current = true;
+    setTimeout(() => { swallowClick.current = false; }, 0);
+    const height = card.current?.offsetHeight || 1;
+    const speed = -d.dy / Math.max(1, e.timeStamp - d.t0);
+    if (-d.dy > SWIPE.share * height || speed > SWIPE.speed) dismiss();
+    else card.current?.style.setProperty("--pb-dy", "0px");
+  }
+  function onPointerCancel(e: PointerEvent<HTMLElement>) {
+    setHold((h) => ({ ...h, touch: false }));
+    if (drag.current?.id !== e.pointerId) return;
+    drag.current = null;
+    card.current?.classList.remove("dragging");
+    setDragging(false);
+    card.current?.style.setProperty("--pb-dy", "0px");
+  }
+
+  const when = notice ? whenLabel(notice.sentAt, Date.now(), t.pushBannerNow) : "";
+  return (
+    <>
+      <p className="sr-only" role="status">{said}</p>
+      {notice && (
+        <section ref={card} className={`push-banner no-print${leaving ? " leaving" : ""}${dragging ? " dragging" : ""}`} aria-label={t.pushBannerLabel}
+          onFocus={onFocus} onBlur={onBlur} onKeyDown={onKeyDown}
+          onPointerEnter={() => setHold((h) => ({ ...h, hover: true }))} onPointerLeave={() => setHold((h) => ({ ...h, hover: false }))}
+          onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel}>
+          <button type="button" className="pb-open" onClick={open}>
+            <img className="pb-icon" src="/icons/icon.svg" alt="" width={36} height={36} draggable={false} />
+            <span className="pb-meta">
+              <span className="pb-app">{t.appName}</span>{" "}
+              <span aria-hidden="true">·</span>{" "}
+              <time dateTime={new Date(notice.sentAt).toISOString()}>{when}</time>
+            </span>{" "}
+            <span className="pb-title">{notice.title}</span>{" "}
+            <span className="pb-body">{notice.body}</span>
+            {" "}<span className="sr-only">{t.pushBannerOpen}</span>
+          </button>
+          <button type="button" className="icon-btn pb-close" aria-label={t.pushBannerClose} onClick={dismiss}><Icon name="close" /></button>
+          <span className="pb-grabber" aria-hidden="true" />
+        </section>
+      )}
+    </>
+  );
+}

@@ -362,6 +362,23 @@ describe("axe: no WCAG 2.2 A/AA violations", () => {
       await expectNoAxeViolations();
     });
 
+    it.each(["light", "dark"])("a reminder shown inside the app on Hari ini (%s theme)", async (theme) => {
+      document.documentElement.dataset.theme = theme;
+      fake.signIn({ consent: "unknown" });
+      const worker = new EventTarget();
+      Object.defineProperty(navigator, "serviceWorker", { value: worker, configurable: true });
+      try {
+        render(<App />);
+        const data = { type: "rasa:push", v: 1, title: "Lagi merasa apa?", body: "Luangkan sepuluh detik untuk check-in.", url: `${location.origin}/?checkin=1`, tag: "checkin", sentAt: Date.now() };
+        act(() => { worker.dispatchEvent(Object.assign(new Event("message"), { data, ports: [{ postMessage: vi.fn() }] })); });
+        expect(screen.getByRole("region", { name: local.pushBannerLabel })).toBeInTheDocument();
+        await expectNoAxeViolations();
+      } finally {
+        Reflect.deleteProperty(navigator, "serviceWorker");
+        delete document.documentElement.dataset.theme;
+      }
+    });
+
     it("offline banner and the 'waiting to sync' pill", async () => {
       fake.signIn();
       fake.sync.set({ state: "idle", pending: 2, lastSyncedAt: null, errorCode: null, paused: false });
