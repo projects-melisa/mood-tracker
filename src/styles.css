@@ -431,11 +431,13 @@ input[type="time"] { width: auto; }
 .note-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .summary-footer { margin-top: 20px; }
 /* Laporan PDF: the second card under the summary controls. Two optional names (one column in a phone or the 300px column, two when the
-   card is wide), their shared hint, then the screen's one primary action at full width with a polite status line under it. */
+   card is wide), an example under "Untuk", the privacy hint they share, then the screen's one primary action at full width with a
+   polite status line under it. */
 .summary-pdf { margin-top: 16px; }
 .pdf-names { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px 16px; margin-top: 14px; }
 .pdf-names .legend { margin-bottom: 0; }
-.hint.pdf-names-hint { margin: 8px 0 0; }
+.hint.pdf-for-hint { margin: 6px 0 0; }
+.hint.pdf-names-hint { margin: 12px 0 0; }
 .pdf-actions { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 18px; }
 .pdf-actions .btn.primary { width: 100%; min-height: 44px; }
 .pdf-actions .btn[aria-busy="true"] { cursor: progress; }

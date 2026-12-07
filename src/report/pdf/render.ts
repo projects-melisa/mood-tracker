@@ -3,13 +3,15 @@ import { STRINGS, tpl } from "../../i18n";
 import { MOODS } from "../../moods";
 import { dateLong, dayLabel, keyDate, monthShort, num1, pct, signed1, timeOf } from "../fmt";
 import { DAILY_CHART_MAX_DAYS, type DayRow, type ReportModel, type Stretch } from "../model";
-import { Surface, type Fonts } from "./draw";
+import { RESOURCE, Surface, type Fonts } from "./draw";
 import { loadFont, type Font } from "./font";
 import { baseline, C, CONTENT_W, cellLines, drawRow, Flow, LEFT, RIGHT, rowHeight, table, type Col } from "./layout";
 import { FontUse, PAGE, writePdf } from "./writer";
 
-export type ReportFonts = { regular: Uint8Array; bold: Uint8Array; serif: Uint8Array };
-export type Rendered = { bytes: Uint8Array; pages: number; text: string[] };
+/** The font files: Atkinson 400 and 700, each with its latin-ext subset, and Young Serif for the title and headings. */
+export type ReportFonts = { regular: Uint8Array; regularExt: Uint8Array; bold: Uint8Array; boldExt: Uint8Array; serif: Uint8Array };
+/** `text` is every string drawn, in order; `pageText` is the same, per page. */
+export type Rendered = { bytes: Uint8Array; pages: number; text: string[]; pageText: string[][] };
 
 const t = STRINGS, p = STRINGS.pdf;
 /** The light-theme mood dyes (DESIGN.md), used only as dot fills with a black edge and as legend swatches beside words. */
@@ -23,11 +25,12 @@ const cache = new WeakMap<Uint8Array, Promise<Font>>();
 const font = (b: Uint8Array) => { let f = cache.get(b); if (!f) { f = loadFont(b); cache.set(b, f); } return f; };
 
 export async function renderReport(model: ReportModel, fonts: ReportFonts, opts: { compress?: boolean } = {}): Promise<Rendered> {
-  const [regular, bold, serif] = await Promise.all([font(fonts.regular), font(fonts.bold), font(fonts.serif)]);
+  const [regular, regularExt, bold, boldExt, serif] = await Promise.all(
+    [fonts.regular, fonts.regularExt, fonts.bold, fonts.boldExt, fonts.serif].map(font));
   const used: Fonts = {
-    regular: new FontUse(regular, "AtkinsonHyperlegibleNext-Regular"),
-    bold: new FontUse(bold, "AtkinsonHyperlegibleNext-Bold"),
-    serif: new FontUse(serif, "YoungSerif-Regular", true),
+    regular: { main: new FontUse(regular, "AtkinsonHyperlegibleNext-Regular"), ext: new FontUse(regularExt, "AtkinsonHyperlegibleNext-Regular-LatinExt") },
+    bold: { main: new FontUse(bold, "AtkinsonHyperlegibleNext-Bold"), ext: new FontUse(boldExt, "AtkinsonHyperlegibleNext-Bold-LatinExt") },
+    serif: { main: new FontUse(serif, "YoungSerif-Regular", true) },
   };
   const s = new Surface(used);
   const f = new Flow(s);
@@ -56,9 +59,11 @@ export async function renderReport(model: ReportModel, fonts: ReportFonts, opts:
     s.text("regular", 9, RIGHT, y, tpl(p.footerRight, { i: i + 1, n: total }), C.soft, "right");
   }
 
-  const bytes = await writePdf(s.pages.map((pg) => pg.ops.join("\n")), { F1: used.regular, F2: used.bold, F3: used.serif },
-    { compress: opts.compress, title: p.title, createdAt: model.generatedAt });
-  return { bytes, pages: total, text: s.pages.flatMap((pg) => pg.text) };
+  // The latin-ext fallbacks are embedded only when a character needed them.
+  const embed: Record<string, FontUse> = { F1: used.regular.main, F2: used.bold.main, F3: used.serif.main };
+  for (const fk of ["regular", "bold"] as const) { const ext = used[fk].ext!; if (ext.used.size) embed[RESOURCE[fk][1]] = ext; }
+  const bytes = await writePdf(s.pages.map((pg) => pg.ops.join("\n")), embed, { compress: opts.compress, title: p.title, createdAt: model.generatedAt });
+  return { bytes, pages: total, text: s.pages.flatMap((pg) => pg.text), pageText: s.pages.map((pg) => pg.text) };
 }
 
 function header(f: Flow, m: ReportModel) {
@@ -111,25 +116,26 @@ function about(f: Flow) {
 
 type Fig = { label: string; value: string; notes: string[] };
 
+/** Nine figures in three rows of three. Values are Atkinson 700 (lining figures: Young Serif's old-style 1 and 0 read as I and o). */
 function figures(f: Flow, m: ReportModel) {
   const g = m.figures, s = f.s;
+  const share = (n: number) => [tpl(p.fShareOfLogged, { p: pct(n, g.daysLogged) })];
   const fig: Fig[] = [
     { label: p.fCheckins, value: String(g.checkins), notes: [] },
     { label: p.fDays, value: tpl(p.fDaysValue, { d: g.daysLogged, n: m.daysInPeriod }), notes: [`${pct(g.daysLogged, m.daysInPeriod)}%`] },
     { label: p.fMean, value: m.empty ? NONE : tpl(p.fMeanValue, { m: num1(g.moodMean) }), notes: m.empty ? [] : [moodWord(g.moodMean)] },
+    { label: p.fRange, value: g.moodMin === null ? NONE : `${g.moodMin} – ${g.moodMax}`, notes: [] },
     { label: p.fSpread, value: g.spreadSd === null ? NONE : num1(g.spreadSd), notes: [p.fSpreadNote] },
     { label: p.fChange, value: g.meanChange === null ? NONE : tpl(p.fChangeValue, { v: num1(g.meanChange) }), notes: [tpl(p.fChangeNote, { k: g.changePairs })] },
-    { label: p.fRange, value: g.moodMin === null ? NONE : `${g.moodMin} – ${g.moodMax}`, notes: [] },
     { label: p.fEnergy, value: g.energyMean === null ? NONE : energyWord(g.energyMean), notes: g.energyMean === null ? [] : [tpl(p.fEnergyNote, { m: num1(g.energyMean), k: g.energyCount })] },
-    {
-      label: p.fLow, value: tpl(p.fDaysCount, { n: g.lowDays }),
-      notes: [tpl(p.fShareOfLogged, { p: pct(g.lowDays, g.daysLogged) }), tpl(p.fHighNote, { n: g.highDays, p: pct(g.highDays, g.daysLogged) })],
-    },
+    // The low and high counts side by side at the same weight (PRODUCT.md: a count of days at 4 or higher beside every count at 2 or lower).
+    { label: p.fLow, value: tpl(p.fDaysCount, { n: g.lowDays }), notes: share(g.lowDays) },
+    { label: p.fHigh, value: tpl(p.fDaysCount, { n: g.highDays }), notes: share(g.highDays) },
   ];
-  const cw = CONTENT_W / 4, inner = cw - 14;
-  const laid = fig.map((x) => ({ label: s.wrap("bold", 9, inner, x.label), value: s.wrap("serif", 16, inner, x.value), notes: x.notes.flatMap((n) => s.wrap("regular", 9, inner, n)) }));
-  const cellH = (c: (typeof laid)[number]) => 6 + c.label.length * 12 + 4 + c.value.length * 19 + c.notes.length * 12 + 6;
-  const rows = [laid.slice(0, 4), laid.slice(4)];
+  const COLS = 3, cw = CONTENT_W / COLS, inner = cw - 14;
+  const laid = fig.map((x) => ({ label: s.wrap("bold", 9, inner, x.label), value: s.wrap("bold", 16, inner, x.value), notes: x.notes.flatMap((n) => s.wrap("regular", 9, inner, n)) }));
+  const cellH = (c: (typeof laid)[number]) => 6 + c.label.length * 12 + 4 + c.value.length * 20 + c.notes.length * 12 + 6;
+  const rows = Array.from({ length: Math.ceil(laid.length / COLS) }, (_, i) => laid.slice(i * COLS, i * COLS + COLS));
   const hs = rows.map((r) => Math.max(...r.map(cellH)));
   f.heading(p.figuresTitle, hs[0]);
   rows.forEach((r, ri) => {
@@ -140,7 +146,7 @@ function figures(f: Flow, m: ReportModel) {
       let y = top + 6;
       for (const l of c.label) { s.text("bold", 9, x, baseline(y, 9, 12), l); y += 12; }
       y += 4;
-      for (const l of c.value) { s.text("serif", 16, x, baseline(y, 16, 19), l); y += 19; }
+      for (const l of c.value) { s.text("bold", 16, x, baseline(y, 16, 20), l); y += 20; }
       for (const l of c.notes) { s.text("regular", 9, x, baseline(y, 9, 12), l, C.soft); y += 12; }
       if (i) s.line(LEFT + i * cw, top + 4, LEFT + i * cw, top + hs[ri] - 4, { width: 0.4, color: C.hair });
     });
@@ -161,7 +167,7 @@ function xLabels(f: Flow, days: DayRow[], cx: (i: number) => number, y: number) 
     const date = keyDate(d.key);
     if (n > 14 && date.getDay() !== 1 && i !== 0) return;
     const label = n <= 14 ? dayLabel(d.key).replace(/ \S+$/, "") : n <= 35 ? dayLabel(d.key) : dayLabel(d.key).replace(/^\S+ /, "");
-    const w = s.width("regular", 9, label), x = Math.max(cx(i) - w / 2, LEFT + LABEL_COL);
+    const w = s.width("regular", 9, label), x = Math.min(Math.max(cx(i) - w / 2, LEFT + LABEL_COL), RIGHT - w);
     if (x < lastRight + 6) return;
     s.line(cx(i), y - 6, cx(i), y - 3, { width: 0.6 });
     s.text("regular", 9, x, y + 7, label, C.soft);
@@ -256,15 +262,27 @@ function monthlyMood(f: Flow, m: ReportModel) {
   const prev = f.onPage;
   f.onPage = legend;
   const px = LEFT + LABEL_COL, slot = (RIGHT - px) / 31, cx = (i: number) => px + slot * (i + 0.5);
-  for (const [mk, rows] of months) {
+  const monthName = (mk: string) => { const md = keyDate(`${mk}-01`); return `${monthShort(md)} ${md.getFullYear()}`; };
+  const list = [...months];
+  for (let i = 0; i < list.length; i++) {
+    const [mk, rows] = list[i];
+    if (rows.every((d) => d.n === 0)) { // a month without check-ins, or a run of them, is one line rather than empty grids
+      let j = i;
+      while (j + 1 < list.length && list[j + 1][1].every((d) => d.n === 0)) j++;
+      const line = j > i ? tpl(p.monthsEmpty, { from: monthName(mk), to: monthName(list[j][0]), n: j - i + 1 }) : tpl(p.monthEmpty, { month: monthName(mk) });
+      f.need(22);
+      s.text("regular", 9, LEFT, baseline(f.y + 4, 9, 12), line, C.soft);
+      f.y += 22;
+      i = j;
+      continue;
+    }
     f.need(PANEL);
     const top = f.y;
     const ly = (v: number) => top + 6 + (5 - v) * ((PLOT - 12) / 4);
     const slots: (DayRow | null)[] = Array.from({ length: 31 }, () => null);
     for (const d of rows) slots[Number(d.key.slice(8)) - 1] = d;
     grid(f, px, top, PLOT, [1, 2, 3, 4, 5], ly);
-    const md = keyDate(`${mk}-01`);
-    s.text("bold", 9, LEFT, top + 9, `${monthShort(md)} ${md.getFullYear()}`);
+    s.text("bold", 9, LEFT, top + 9, monthName(mk));
     for (let v = 1; v <= 5; v++) s.text("regular", 9, px - 6, ly(v) + 3, String(v), C.ink, "right");
     moodMarks(f, slots, cx, ly, Math.min(3, slot * 0.35));
     for (const day of [1, 8, 15, 22, 29]) {
@@ -279,7 +297,17 @@ function monthlyMood(f: Flow, m: ReportModel) {
 }
 
 function monthlyEnergy(f: Flow, m: ReportModel) {
-  const rows = (m.monthlyEnergy ?? []).map((x) => [x.month, x.mean === null ? NONE : `${energyWord(x.mean)} (${num1(x.mean)} dari 3)`, String(x.n)]);
+  // As in the mood panels, a run of months without energy is one row.
+  const months = m.monthlyEnergy ?? [], rows: string[][] = [];
+  for (let i = 0; i < months.length; i++) {
+    const x = months[i];
+    if (x.n === 0) {
+      let j = i;
+      while (j + 1 < months.length && months[j + 1].n === 0) j++;
+      rows.push([j > i ? tpl(p.monthRange, { from: x.month, to: months[j].month }) : x.month, NONE, "0"]);
+      i = j;
+    } else rows.push([x.month, tpl(p.energyMonthlyValue, { w: energyWord(x.mean!), m: num1(x.mean!) }), String(x.n)]);
+  }
   f.heading(p.energyChartTitle, 40);
   table(f, [{ w: 160 }, { w: 200, align: "right" }, { w: CONTENT_W - 360, align: "right" }], [p.energyMonthly, p.energyMonthlyMean, p.energyMonthlyCount], rows);
 }
@@ -336,6 +364,14 @@ function patterns(f: Flow, m: ReportModel) {
     { title: p.weekdayTitle, cols: [{ w: 70 }, { w: 105, align: "right" }, { w: half - 175, align: "right" }] as Col[], head: [p.patternDay, ...p.patternCols], rows: m.weekdays.map((d) => [d.label, mean(d), String(d.n)]) },
     { title: p.timeTitle, cols: [{ w: 118 }, { w: 80, align: "right" }, { w: half - 198, align: "right" }] as Col[], head: [p.patternTime, ...p.patternCols], rows: m.timesOfDay.map((d) => [d.label, mean(d), String(d.n)]) },
   ].map((x) => ({ ...x, head: cellLines(s, x.cols, x.head, "bold"), rows: x.rows.map((r) => cellLines(s, x.cols, r)) }));
+  // Side by side, row i of one table sits level with row i of the other: every cell gets the taller row's line count. Header cells
+  // are padded above, so the labels share one bottom line over the black rule; body cells are padded below.
+  const level = (a: string[][], b: string[][], head: boolean) => {
+    const n = Math.max(...a.map((c) => c.length), ...b.map((c) => c.length));
+    for (const c of [...a, ...b]) { const pad = Array.from({ length: n - c.length }, () => ""); if (head) c.unshift(...pad); else c.push(...pad); }
+  };
+  level(sides[0].head, sides[1].head, true);
+  for (let i = 0; i < Math.min(sides[0].rows.length, sides[1].rows.length); i++) level(sides[0].rows[i], sides[1].rows[i], false);
   const heights = sides.map((x) => rowHeight(x.head) + x.rows.reduce((a, r) => a + rowHeight(r), 0));
   f.section(Math.max(...heights)); // two headings side by side, each over its own table
   const top = f.y;
@@ -362,22 +398,36 @@ function stretchText(x: Stretch): string {
   }
 }
 
+/** The most stretches listed one by one; the count per rule is always printed in full. */
 export const STRETCH_CAP = 20;
 
 function stretches(f: Flow, m: ReportModel) {
   const s = f.s;
+  const count = (k: Stretch["kind"]) => String(m.stretches.filter((x) => x.kind === k).length);
+  const counts = [
+    [p.stretchRuleLow, count("low")], [p.stretchRuleHigh, count("high")], [p.stretchRuleSwing, count("swing")],
+    [p.stretchRuleWide, count("wide")], [p.stretchRuleGap, count("gap")],
+  ];
   const rules = s.wrap("regular", 9, CONTENT_W, p.stretchRules);
-  f.heading(p.stretchTitle, rules.length * 12 + 18);
+  f.heading(p.stretchTitle, rules.length * 12 + 4 + 5 * 18 + 18);
   f.para(p.stretchRules, { size: 9, lead: 12, color: C.soft });
   f.y += 4;
+  table(f, [{ w: CONTENT_W - 70 }, { w: 70, align: "right" }], p.stretchCountCols, counts);
+  f.y += 10;
   if (!m.stretches.length) { f.para(p.stretchNone); return; }
-  for (const x of m.stretches.slice(0, STRETCH_CAP)) {
+  // Sorted oldest first; past the cap the most recent ones are listed, since they are the ones nearest the appointment.
+  const shown = m.stretches.slice(-STRETCH_CAP);
+  if (shown.length < m.stretches.length) {
+    const first = shown[0], from = first.kind === "swing" ? first.a : first.kind === "wide" ? first.day : first.from;
+    f.para(tpl(p.stretchRecent, { k: shown.length, n: m.stretches.length, from: dateLong(from) }), { size: 9, lead: 12, color: C.soft });
+    f.y += 4;
+  }
+  for (const x of shown) {
     const lines = s.wrap("regular", 10, CONTENT_W - 12, stretchText(x));
     f.need(lines.length * 14);
     s.text("regular", 10, LEFT, baseline(f.y, 10, 14), "•");
     for (const l of lines) { s.text("regular", 10, LEFT + 12, baseline(f.y, 10, 14), l); f.y += 14; }
   }
-  if (m.stretches.length > STRETCH_CAP) f.para(tpl(p.stretchMore, { n: m.stretches.length - STRETCH_CAP }), { color: C.soft });
 }
 
 // ---- Daily log -----------------------------------------------------------------------------------------------------
@@ -393,7 +443,7 @@ function dailyLog(f: Flow, m: ReportModel) {
   const spanCols = (withDate: boolean): Col[] => (withDate ? [LOG_COLS[0], { w: CONTENT_W - LOG_COLS[0].w }] : [{ w: CONTENT_W }]);
 
   // Rows: a logged day, one empty day, or a run of 2 or more empty days collapsed into one line.
-  type Row = { cols: Col[]; cells: string[]; soft?: boolean; notes: DayRow["notes"] };
+  type Row = { cols: Col[]; cells: string[]; soft?: boolean; day?: string; notes: DayRow["notes"] };
   const rows: Row[] = [];
   for (let i = 0; i < m.days.length; i++) {
     const d = m.days[i];
@@ -406,7 +456,7 @@ function dailyLog(f: Flow, m: ReportModel) {
       continue;
     }
     rows.push({
-      cols: LOG_COLS, notes: d.notes,
+      cols: LOG_COLS, notes: d.notes, day: label(d.key),
       cells: [
         label(d.key), String(d.n), `${num1(d.mean!)} ${moodWord(d.mean!)}`,
         d.min === d.max ? String(d.min) : `${d.min}–${d.max}`,
@@ -416,33 +466,53 @@ function dailyLog(f: Flow, m: ReportModel) {
     });
   }
 
-  f.heading(p.logTitle, rowHeight(head) + (rows[0] ? rowHeight(cellLines(s, rows[0].cols, rows[0].cells)) : 0));
+  // The heading keeps its header row and the first day, with that day's first note line when it has one (as each day does below).
+  const firstRow = rows[0] ? rowHeight(cellLines(s, rows[0].cols, rows[0].cells)) + (rows[0].notes.length ? 12 + 6 : 0) : 0;
+  f.heading(p.logTitle, rowHeight(head) + firstRow);
   drawHead();
   const prev = f.onPage;
   f.onPage = drawHead;
   const NOTE_X = LEFT + 14, NOTE_W = CONTENT_W - 20;
+  // A note that starts a page, or carries on there, first says which day it belongs to: the day's row is on an earlier page.
+  const carry = (text: string) => {
+    f.y += 4; // clear of the repeated header's rule
+    s.text("bold", 9, NOTE_X, baseline(f.y, 9, 12), text, C.soft);
+    f.y += 12;
+  };
   for (const r of rows) {
     const lines = cellLines(s, r.cols, r.cells);
-    const notes = r.notes.map((n) => ({ time: timeOf(n.ts), lines: s.wrap("regular", 9, NOTE_W, `${tpl(p.logNote, { time: timeOf(n.ts) })}: ${n.text}`) }));
+    const day = r.day ?? "";
+    const notes = r.notes.map((n) => ({
+      time: timeOf(n.ts),
+      lines: s.wrap("regular", 9, NOTE_W, `${tpl(p.logNote, { time: timeOf(n.ts) })}: ${n.text}`),
+      // Said beside the note itself, not only on the last page: a marked gap in a clinical note should be explained where it is.
+      lost: s.lossy("regular", n.text) ? s.wrap("bold", 9, NOTE_W, p.logNoteGlyphs) : [],
+    }));
     f.need(rowHeight(lines) + (notes.length ? 12 + 6 : 0)); // a day keeps at least the first line of its first note
     drawRow(f, r.cols, lines, { color: r.soft ? C.soft : C.ink, rule: notes.length ? "none" : "row" });
     for (const note of notes) {
-      const h = note.lines.length * 12;
+      const h = (note.lines.length + note.lost.length) * 12;
       const splittable = h > (f.bottom - 48) / 2;
-      if (!splittable) f.need(h + 4);
+      const page = s.current;
+      f.need(splittable ? 16 + 12 : h + 4); // a long note may split, but not before its first line
+      if (s.current !== page) carry(tpl(p.logDayMore, { day }));
       let start = f.y;
       for (const l of note.lines) {
         if (f.y + 12 > f.bottom) {
-          s.line(NOTE_X - 6, start, NOTE_X - 6, f.y, { width: 0.6, color: C.soft });
+          s.line(NOTE_X - 6, start + 1, NOTE_X - 6, f.y - 1, { width: 0.6, color: C.soft });
           f.newPage();
+          carry(tpl(p.logNoteMore, { day, time: note.time }));
           start = f.y;
-          s.text("regular", 9, NOTE_X, baseline(f.y, 9, 12), tpl(p.logNoteMore, { time: note.time }), C.soft);
-          f.y += 12;
         }
         s.text("regular", 9, NOTE_X, baseline(f.y, 9, 12), l, C.soft);
         f.y += 12;
       }
       s.line(NOTE_X - 6, start + 1, NOTE_X - 6, f.y - 1, { width: 0.6, color: C.soft });
+      for (const l of note.lost) {
+        if (f.y + 12 > f.bottom) { f.newPage(); carry(tpl(p.logNoteMore, { day, time: note.time })); }
+        s.text("bold", 9, NOTE_X, baseline(f.y, 9, 12), l, C.soft);
+        f.y += 12;
+      }
       f.y += 4;
     }
     if (notes.length) { f.y += 2; s.line(LEFT, f.y, RIGHT, f.y, { width: 0.4, color: C.hair }); }

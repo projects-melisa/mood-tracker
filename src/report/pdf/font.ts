@@ -140,21 +140,22 @@ export async function loadFont(woff: Uint8Array): Promise<Font> {
   return parseFont(await woffToSfnt(woff));
 }
 
-/** Width of `text` at `size` pt. No kerning, so measuring and drawing always agree. */
-export function measure(font: Font, text: string, size: number): number {
-  let w = 0;
-  for (const ch of text) w += font.advances[font.cmap.get(ch.codePointAt(0)!) ?? 0];
-  return (w / font.upm) * size;
-}
-
 const DROP = /\p{Extended_Pictographic}|\p{Emoji_Modifier}|[\u{1F1E6}-\u{1F1FF}\u{E0020}-\u{E007F}︎️‍⃣]/gu;
 const SPACES = /[ -   　\t]/g;
 
+/** What stands in for a run of characters no embedded font can draw (other scripts): visibly not the person's own text. */
+export const MISSING_MARK = "[…]";
+const HOLE = "\u0000"; // a control character, which never survives into `text` otherwise (they become spaces)
+const HOLES = /\u0000(?:[ \p{P}\p{M}]*\u0000)*/gu;
+
 /**
- * Makes a string drawable with `font`: emoji, variation selectors and joiners are removed, unusual spaces become spaces,
- * and any other character without a glyph becomes "?". `dropped` says whether anything was lost.
+ * Makes a string drawable with `fonts` (a font and its fallbacks, e.g. the latin-ext subset): emoji, variation selectors and
+ * joiners are removed, unusual spaces become spaces, and each run of other characters without a glyph (with the spaces and
+ * punctuation between them) becomes one MISSING_MARK, never "?", which would read as the person's own question mark.
+ * `dropped` says whether anything was lost.
  */
-export function fit(font: Font, s: string): { text: string; dropped: boolean } {
+export function fit(fonts: Font | Font[], s: string): { text: string; dropped: boolean } {
+  const list = Array.isArray(fonts) ? fonts : [fonts];
   let dropped = false;
   const base = s.normalize("NFC").replace(SPACES, " ").replace(/\r\n?/g, "\n").replace(DROP, (m) => {
     if (m.codePointAt(0)! <= 0xff) return m; // © and ® are pictographic too, and the font has them
@@ -164,9 +165,9 @@ export function fit(font: Font, s: string): { text: string; dropped: boolean } {
   let text = "";
   for (const ch of base) {
     const c = ch.codePointAt(0)!;
-    if (c === 10 || font.cmap.has(c)) text += ch;
+    if (c === 10 || list.some((f) => f.cmap.has(c))) text += ch;
     else if (c < 32) text += " ";
-    else { text += "?"; dropped = true; }
+    else { text += HOLE; dropped = true; }
   }
-  return { text, dropped };
+  return { text: dropped ? text.replace(HOLES, MISSING_MARK) : text, dropped };
 }

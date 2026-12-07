@@ -1,10 +1,13 @@
 // Drawing primitives on A4 pages. Coordinates are in pt from the top-left corner; the PDF's bottom-left origin is applied here.
-import { fit, measure } from "./font";
+import { fit, type Font } from "./font";
 import { PAGE, type FontUse } from "./writer";
 
 export type FontKey = "regular" | "bold" | "serif";
-export type Fonts = Record<FontKey, FontUse>;
-export const RESOURCE: Record<FontKey, string> = { regular: "F1", bold: "F2", serif: "F3" };
+/** A typeface as the report uses it: the Latin font, and optionally its latin-ext subset for the letters Latin lacks (Ł, ş, ğ, Đ). */
+export type Face = { main: FontUse; ext?: FontUse };
+export type Fonts = Record<FontKey, Face>;
+/** PDF resource names: the main font, then its fallback. */
+export const RESOURCE: Record<FontKey, [string, string]> = { regular: ["F1", "F4"], bold: ["F2", "F5"], serif: ["F3", "F6"] };
 
 const n = (x: number) => String(Math.round(x * 100) / 100);
 const rgb = (hex: string) => [1, 3, 5].map((i) => n(parseInt(hex.slice(i, i + 2), 16) / 255)).join(" ");
@@ -25,41 +28,74 @@ export class Surface {
   get page() { return this.pages[this.current]; }
   addPage() { this.pages.push({ ops: [], text: [] }); this.current = this.pages.length - 1; }
 
-  /** The text as it will be drawn in this font. */
+  private list(fk: FontKey): Font[] { const f = this.fonts[fk]; return f.ext ? [f.main.font, f.ext.font] : [f.main.font]; }
+
+  /** The text as it will be drawn in this face. */
   fit(fk: FontKey, s: string): string {
-    const r = fit(this.fonts[fk].font, s);
+    const r = fit(this.list(fk), s);
     if (r.dropped) this.dropped = true;
     return r.text;
   }
 
-  width(fk: FontKey, size: number, s: string): number { return measure(this.fonts[fk].font, this.fit(fk, s), size); }
+  /** Whether drawing `s` would lose characters (emoji removed, other scripts marked), without recording it. */
+  lossy(fk: FontKey, s: string): boolean { return fit(this.list(fk), s).dropped; }
+
+  /** Splits already-fitted text into runs, each drawn with the font of the face that has its glyphs. */
+  private runs(fk: FontKey, str: string): { use: FontUse; text: string }[] {
+    const { main, ext } = this.fonts[fk];
+    const out: { use: FontUse; text: string }[] = [];
+    for (const ch of str) {
+      const use = ext && !main.font.cmap.has(ch.codePointAt(0)!) && ext.font.cmap.has(ch.codePointAt(0)!) ? ext : main;
+      const last = out.at(-1);
+      if (last && last.use === use) last.text += ch;
+      else out.push({ use, text: ch });
+    }
+    return out;
+  }
+
+  /** Width of already-fitted text. No kerning, so measuring and drawing always agree. */
+  private measure(fk: FontKey, str: string, size: number): number {
+    let w = 0;
+    for (const r of this.runs(fk, str)) {
+      const f = r.use.font;
+      let units = 0;
+      for (const ch of r.text) units += f.advances[f.cmap.get(ch.codePointAt(0)!) ?? 0];
+      w += (units / f.upm) * size;
+    }
+    return w;
+  }
+
+  width(fk: FontKey, size: number, s: string): number { return this.measure(fk, this.fit(fk, s), size); }
 
   /** One line of text with its baseline at `y`. With align "right", `x` is the right edge; with "center", the middle. */
   text(fk: FontKey, size: number, x: number, y: number, s: string, color = "#000000", align: "left" | "right" | "center" = "left") {
     const str = this.fit(fk, s).replace(/\n/g, " ");
     if (!str) return;
-    const w = measure(this.fonts[fk].font, str, size);
-    const x0 = align === "right" ? x - w : align === "center" ? x - w / 2 : x;
-    this.page.ops.push(`BT ${rgb(color)} rg /${RESOURCE[fk]} ${n(size)} Tf ${n(x0)} ${Y(y)} Td <${this.fonts[fk].hex(str)}> Tj ET`);
+    const w = this.measure(fk, str, size);
+    let x0 = align === "right" ? x - w : align === "center" ? x - w / 2 : x;
+    for (const r of this.runs(fk, str)) {
+      const res = RESOURCE[fk][r.use === this.fonts[fk].main ? 0 : 1];
+      this.page.ops.push(`BT ${rgb(color)} rg /${res} ${n(size)} Tf ${n(x0)} ${Y(y)} Td <${r.use.hex(r.text)}> Tj ET`);
+      x0 += this.measure(fk, r.text, size);
+    }
     this.page.text.push(str);
   }
 
   /** Greedy line breaking on spaces; a word wider than the line is broken between characters. Explicit newlines are kept. */
   wrap(fk: FontKey, size: number, width: number, s: string): string[] {
-    const font = this.fonts[fk].font;
     const lines: string[] = [];
     for (const para of this.fit(fk, s).split("\n")) {
       let line = "";
       for (const word of para.split(/ +/)) {
         const tryLine = line ? `${line} ${word}` : word;
-        if (measure(font, tryLine, size) <= width) { line = tryLine; continue; }
+        if (this.measure(fk, tryLine, size) <= width) { line = tryLine; continue; }
         if (line) lines.push(line);
         line = "";
         let rest = word;
-        while (measure(font, rest, size) > width) {
+        while (this.measure(fk, rest, size) > width) {
           let cut = 1;
           const chars = [...rest];
-          while (cut < chars.length && measure(font, chars.slice(0, cut + 1).join(""), size) <= width) cut++;
+          while (cut < chars.length && this.measure(fk, chars.slice(0, cut + 1).join(""), size) <= width) cut++;
           lines.push(chars.slice(0, cut).join(""));
           rest = chars.slice(cut).join("");
         }

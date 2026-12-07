@@ -5,7 +5,7 @@ import { DEFAULT_TAGS } from "../../../src/moods";
 import { reportFileName } from "../../../src/report/deliver";
 import { dateLong } from "../../../src/report/fmt";
 import { buildReport, type ReportInput } from "../../../src/report/model";
-import { fit, loadFont, parseFont, sfntTables, tableChecksum, woffToSfnt, type Font } from "../../../src/report/pdf/font";
+import { fit, loadFont, MISSING_MARK, parseFont, sfntTables, tableChecksum, woffToSfnt, type Font } from "../../../src/report/pdf/font";
 import { renderReport, type ReportFonts } from "../../../src/report/pdf/render";
 import { at, entry, generateEntries } from "../helpers";
 
@@ -13,7 +13,9 @@ const p = STRINGS.pdf;
 const file = (pkg: string, name: string) => new Uint8Array(readFileSync(`node_modules/@fontsource/${pkg}/files/${name}`));
 const FONTS: ReportFonts = {
   regular: file("atkinson-hyperlegible-next", "atkinson-hyperlegible-next-latin-400-normal.woff"),
+  regularExt: file("atkinson-hyperlegible-next", "atkinson-hyperlegible-next-latin-ext-400-normal.woff"),
   bold: file("atkinson-hyperlegible-next", "atkinson-hyperlegible-next-latin-700-normal.woff"),
+  boldExt: file("atkinson-hyperlegible-next", "atkinson-hyperlegible-next-latin-ext-700-normal.woff"),
   serif: file("young-serif", "young-serif-latin-400-normal.woff"),
 };
 const latin1 = (b: Uint8Array) => Buffer.from(b).toString("latin1");
@@ -73,7 +75,7 @@ describe("WOFF to sfnt", () => {
   }
 
   it("the cmap has Latin, the en dash and the middle dot, but not ≤", async () => {
-    for (const woff of Object.values(FONTS)) {
+    for (const woff of [FONTS.regular, FONTS.bold, FONTS.serif]) {
       const f = await loadFont(woff);
       for (const ch of "Aé–·") expect(f.cmap.get(ch.codePointAt(0)!), ch).toBeGreaterThan(0);
       expect(f.cmap.has(0x2264)).toBe(false);
@@ -85,11 +87,23 @@ describe("fit()", () => {
   let font: Font;
   beforeAll(async () => { font = parseFont(await woffToSfnt(FONTS.regular)); });
 
-  it("removes emoji, variation selectors and joiners, and turns other missing characters into ?", () => {
+  it("removes emoji, variation selectors and joiners, and marks other missing characters with […], never ?", () => {
     expect(fit(font, "tenang 😌 hari ini")).toEqual({ text: "tenang  hari ini", dropped: true });
     expect(fit(font, "👩‍👩‍👧 keluarga ❤️").text).toBe(" keluarga ");
-    expect(fit(font, "skor ≤ 2")).toEqual({ text: "skor ? 2", dropped: true });
+    expect(fit(font, "skor ≤ 2")).toEqual({ text: `skor ${MISSING_MARK} 2`, dropped: true });
     expect(fit(font, "kafé – teh · © 2026")).toEqual({ text: "kafé – teh · © 2026", dropped: false });
+  });
+
+  it("a run of another script, with its spaces and punctuation, becomes one marker; the person's own ? stays", () => {
+    expect(fit(font, "Saya? أنا بخير، شكرا. Lalu tidur")).toEqual({ text: `Saya? ${MISSING_MARK}. Lalu tidur`, dropped: true });
+    expect(fit(font, "我很好").text).toBe(MISSING_MARK);
+    expect(fit(font, "Привет, мир!").text).toBe(`${MISSING_MARK}!`);
+  });
+
+  it("with the latin-ext subset as a fallback, Ł, ş, ğ and Đ are kept", async () => {
+    const ext = await loadFont(FONTS.regularExt);
+    expect(fit([font, ext], "Łódź, ş, ğ, Đông")).toEqual({ text: "Łódź, ş, ğ, Đông", dropped: false });
+    expect(fit(font, "Łódź").text).toBe(`${MISSING_MARK}ód${MISSING_MARK}`);
   });
 });
 
@@ -209,5 +223,105 @@ describe("renderReport: a full year", () => {
   it("an empty period still renders, with the whole period as one gap", async () => {
     const r = await renderReport(buildReport(input({ entries: [] })), FONTS);
     expect(r.text.join(" ")).toContain(tpl(p.stretchGap, { from: dateLong("2026-11-01"), to: dateLong("2026-11-30"), n: 30 }));
+  });
+});
+
+describe("renderReport: review fixes (t-pdf-review)", () => {
+  const joined = (r: { text: string[] }) => r.text.join(" ").replace(/\s+/g, " ");
+
+  it("draws the figure values in Atkinson 700 at 16pt (lining numerals), not Young Serif", async () => {
+    const r = await renderReport(buildReport(input()), FONTS, { compress: false });
+    const s = latin1(r.bytes);
+    expect(s).toMatch(/\/F2 16 Tf/);
+    expect(s).not.toMatch(/\/F3 16 Tf/);
+  });
+
+  it("gives the low-day and high-day counts the same weight, side by side", async () => {
+    const r = await renderReport(buildReport(input()), FONTS);
+    const page = r.pageText[0];
+    const low = page.indexOf(p.fLow), high = page.indexOf(p.fHigh);
+    expect(low).toBeGreaterThan(-1);
+    expect(high).toBe(low + 3); // neighbouring cells: label, value and share of logged days each
+    for (const i of [low, high]) {
+      expect(page[i + 1]).toMatch(/^\d+ hari$/);
+      expect(page[i + 2]).toMatch(/^\d+% dari hari tercatat$/);
+    }
+  });
+
+  it("prints Ł, ş and ğ from the latin-ext subset, embedded only when used, and marks other scripts instead of printing ?", async () => {
+    const plain = await renderReport(buildReport(input()), FONTS, { compress: false });
+    expect(latin1(plain.bytes).match(/\/Subtype \/Type0 /g)).toHaveLength(3);
+
+    const r = await renderReport(buildReport(input({ personName: "Łukasz Şahin Doğan", entries: [
+      entry(at("2026-11-10T09:00"), { mood: 3, note: "Saya? أنا بخير. Pergi ke Łódź 😌" }),
+    ] })), FONTS, { compress: false });
+    const s = latin1(r.bytes);
+    expect(s.match(/\/Subtype \/Type0 /g)).toHaveLength(4); // F4: the regular weight's latin-ext subset
+    expect(decodeText(readPdf(r.bytes)).replace(/\n/g, "")).toContain("Łukasz Şahin Doğan");
+    expect(r.text).toContain("Łukasz Şahin Doğan");
+    const all = joined(r);
+    expect(all).toContain(`Saya? ${MISSING_MARK}. Pergi ke Łódź`);
+    expect(all).not.toMatch(/\?{2,}/);
+    expect(all).toContain(p.logNoteGlyphs); // beside the note
+    expect(all).toContain(p.glyphsDropped); // and once at the end
+  });
+
+  it("the daily log's heading never ends a page on its own, even when the first day has a note", async () => {
+    const heavy = generateEntries("2026-12-07", 366).map((e, i) => ({ ...e, note: i % 2 ? `Catatan ${i}. ${"Hari ini cukup berat. ".repeat(1 + (i % 5))}` : e.note }));
+    const r = await renderReport(buildReport(input({ entries: heavy, from: "2025-12-07", to: "2026-12-07" })), FONTS);
+    const page = r.pageText.find((x) => x.includes(p.logTitle))!;
+    expect(page.at(-3)).not.toBe(p.logCols.at(-1));
+  });
+
+  it("over 92 days, a run of months without check-ins is one line instead of empty panels", async () => {
+    const entries = [entry(at("2025-12-03T09:00"), { mood: 4 }), entry(at("2026-11-20T09:00"), { mood: 2 })];
+    const r = await renderReport(buildReport(input({ entries, from: "2025-12-01", to: "2026-11-30" })), FONTS);
+    const month = (k: string) => { const d = new Date(`${k}-01T12:00`); return `${d.toLocaleDateString("id-ID", { month: "short" })} ${d.getFullYear()}`; };
+    expect(r.text).toContain(tpl(p.monthsEmpty, { from: month("2026-01"), to: month("2026-10"), n: 10 }));
+    expect(r.text).toContain(month("2025-12"));
+    expect(r.text).toContain(month("2026-11"));
+  });
+
+  it("prints a count for every stretch rule, and past the cap lists the most recent ones and says so", async () => {
+    const model = buildReport(input({ entries: generateEntries("2026-11-30", 366), from: "2025-11-30", to: "2026-11-30" }));
+    expect(model.stretches.length).toBeGreaterThan(20);
+    const r = await renderReport(model, FONTS);
+    for (const [rule, kind] of [[p.stretchRuleLow, "low"], [p.stretchRuleHigh, "high"], [p.stretchRuleSwing, "swing"], [p.stretchRuleWide, "wide"], [p.stretchRuleGap, "gap"]] as const) {
+      const i = r.text.indexOf(rule);
+      expect(i, rule).toBeGreaterThan(-1);
+      expect(r.text[i + 1]).toBe(String(model.stretches.filter((x) => x.kind === kind).length));
+    }
+    const shown = model.stretches.slice(-20), first = shown[0];
+    const from = first.kind === "swing" ? first.a : first.kind === "wide" ? first.day : first.from;
+    expect(joined(r)).toContain(tpl(p.stretchRecent, { k: 20, n: model.stretches.length, from: dateLong(from) }));
+    const oldest = model.stretches[0];
+    const oldestDate = dateLong(oldest.kind === "swing" ? oldest.a : oldest.kind === "wide" ? oldest.day : oldest.from);
+    const list = r.text.slice(r.text.indexOf(p.stretchTitle), r.text.indexOf(p.logTitle));
+    expect(list.some((x) => x.startsWith(`${oldestDate} `) || x.startsWith(`${oldestDate}:`))).toBe(false);
+  });
+
+  it("a note that starts a page, or carries on there, first names its day, never opening with a bare note", async () => {
+    const long = (i: number) => `Hari ke-${i}. ${"Banyak yang terjadi hari ini dan semuanya terasa penting untuk dicatat. ".repeat(6)}`;
+    const entries = [];
+    for (let d = 1; d <= 20; d++) {
+      const key = `2026-11-${String(d).padStart(2, "0")}`;
+      for (const h of ["08:00", "13:00", "19:00"]) entries.push(entry(at(`${key}T${h}`), { mood: 3, note: long(d) }));
+    }
+    entries.push(entry(at("2026-11-21T09:30"), { mood: 3, note: "Sangat panjang. ".repeat(450) })); // longer than half a page: it splits
+    const r = await renderReport(buildReport(input({ entries })), FONTS);
+    const lastHead = p.logCols.at(-1)!;
+    const notePrefix = tpl(p.logNote, { time: "" }).trim();
+    let carried = 0;
+    r.pageText.forEach((page, i) => {
+      expect(page.at(-3), `page ${i + 1} ends with a bare table header`).not.toBe(lastHead); // the last two are the footer
+      const h = page.lastIndexOf(lastHead);
+      if (i === 0 || h < 0 || !r.pageText[i - 1].includes(lastHead)) return; // only pages the log continues onto
+      const first = page[h + 1];
+      expect(first.startsWith(notePrefix), `page ${i + 1} opens with "${first}"`).toBe(false);
+      if (/\(lanjutan\)$/.test(first)) carried++;
+    });
+    expect(carried).toBeGreaterThan(0);
+    const day21 = tpl(p.logNoteMore, { day: "Sab 21 Nov", time: "09.30" });
+    expect(r.text).toContain(day21);
   });
 });

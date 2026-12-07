@@ -8,13 +8,16 @@ describe("precacheUrls", () => {
     "assets/atkinson-hyperlegible-next-latin-wght-normal-HASH.woff2", "assets/atkinson-hyperlegible-next-latin-ext-wght-normal-HASH.woff2",
     "assets/young-serif-latin-400-normal-HASH.woff2", "assets/young-serif-latin-400-normal-HASH.woff", "fonts/OFL-YoungSerif.txt", "robots.txt",
     "assets/atkinson-hyperlegible-next-latin-400-normal-HASH.woff", "assets/atkinson-hyperlegible-next-latin-700-normal-HASH.woff",
-    "assets/young-serif-latin-ext-400-normal-HASH.woff",
+    "assets/atkinson-hyperlegible-next-latin-ext-400-normal-HASH.woff", "assets/atkinson-hyperlegible-next-latin-ext-700-normal-HASH.woff",
+    "assets/young-serif-latin-ext-400-normal-HASH.woff", "assets/atkinson-hyperlegible-next-cyrillic-400-normal-HASH.woff",
   ];
 
   it("lists the shell, the hashed code and style, the icons, and only the Latin fonts", () => {
     expect(precacheUrls(dist)).toEqual([
       "/assets/atkinson-hyperlegible-next-latin-400-normal-HASH.woff",
       "/assets/atkinson-hyperlegible-next-latin-700-normal-HASH.woff",
+      "/assets/atkinson-hyperlegible-next-latin-ext-400-normal-HASH.woff",
+      "/assets/atkinson-hyperlegible-next-latin-ext-700-normal-HASH.woff",
       "/assets/atkinson-hyperlegible-next-latin-wght-normal-HASH.woff2",
       "/assets/index-abc123.css",
       "/assets/index-abc123.js",
@@ -28,12 +31,15 @@ describe("precacheUrls", () => {
     ]);
   });
 
-  // D32: the three static .woff files the PDF report embeds are precached so a report can be made offline; other scripts are not.
-  it("lists the PDF report's three Latin .woff fonts and no latin-ext .woff", () => {
+  // D32: the five static .woff files the PDF report embeds are precached so a report can be made offline: Atkinson 400 and 700 with
+  // their latin-ext subsets (for Ł, ş, ğ, Đ), and Young Serif's Latin file. Young Serif's latin-ext and other scripts are not.
+  it("lists the PDF report's five .woff fonts and no other .woff", () => {
     const woff = precacheUrls(dist).filter((u) => u.endsWith(".woff"));
     expect(woff).toEqual([
       "/assets/atkinson-hyperlegible-next-latin-400-normal-HASH.woff",
       "/assets/atkinson-hyperlegible-next-latin-700-normal-HASH.woff",
+      "/assets/atkinson-hyperlegible-next-latin-ext-400-normal-HASH.woff",
+      "/assets/atkinson-hyperlegible-next-latin-ext-700-normal-HASH.woff",
       "/assets/young-serif-latin-400-normal-HASH.woff",
     ]);
   });

@@ -167,7 +167,7 @@ describe("Laporan PDF (D32)", () => {
   const pdfButton = () => screen.getByRole("button", { name: new RegExp(`^(${t.pdfDownload}|${t.pdfShare}|${t.pdfShareAgain}|${t.pdfBusy})$`) });
   const status = () => screen.getAllByRole("status").find((el) => el.classList.contains("pdf-status"))!;
 
-  it("a card with two optional names, their shared hint, and the screen's only primary button", () => {
+  it("a card with two optional names, their hints, and the screen's only primary button", () => {
     renderWithStore(<Summary />);
     const card = screen.getByRole("region", { name: t.pdfTitle });
     const name = within(card).getByLabelText(t.pdfName), forName = within(card).getByLabelText(t.pdfFor);
@@ -175,19 +175,34 @@ describe("Laporan PDF (D32)", () => {
       expect(input).toHaveAttribute("type", "text");
       expect(input).toHaveAttribute("autocomplete", "off");
       expect(input).toHaveAttribute("maxlength", "80");
-      expect(input).toHaveAccessibleDescription(t.pdfNamesHint);
       expect(input.closest("form")).toBeNull();
     }
+    // The doctor example belongs to "Untuk" only; the privacy sentence to both. Neither is part of a field's name.
+    expect(name).toHaveAccessibleDescription(t.pdfNamesHint);
+    expect(forName).toHaveAccessibleDescription(`${t.pdfForHint} ${t.pdfNamesHint}`);
+    expect(name).toHaveAccessibleName(t.pdfName);
+    expect(forName).toHaveAccessibleName(t.pdfFor);
+    expect(pdfButton()).not.toHaveAttribute("aria-describedby"); // nothing to explain while it can be used
     expect(within(card).getByText(t.pdfIntro)).toBeInTheDocument();
     expect(document.querySelectorAll(".btn.primary")).toHaveLength(1);
     expect(pdfButton()).toHaveClass("primary");
     expect(pdfButton()).toBeEnabled();
   });
 
-  it("is disabled for a period without check-ins", () => {
+  it("is disabled for a period without check-ins, and says why", () => {
     fake.setEntries([]);
     renderWithStore(<Summary />);
     expect(pdfButton()).toBeDisabled();
+    expect(pdfButton()).toHaveAccessibleDescription(t.pdfEmpty);
+  });
+
+  it("is disabled while the custom dates are the wrong way round, described by that error", async () => {
+    renderWithStore(<Summary />);
+    await userEvent.click(screen.getByRole("button", { name: t.rangeCustom }));
+    fireEvent.change(screen.getByLabelText(t.rangeFrom), { target: { value: "2026-12-02" } });
+    fireEvent.change(screen.getByLabelText(t.rangeTo), { target: { value: "2026-11-02" } });
+    expect(pdfButton()).toBeDisabled();
+    expect(pdfButton()).toHaveAccessibleDescription(t.rangeInvalid);
   });
 
   it("is disabled for a period over 366 days, and says why", async () => {
@@ -212,7 +227,7 @@ describe("Laporan PDF (D32)", () => {
     expect(pdfButton()).toHaveTextContent(t.pdfBusy);
     expect(pdfButton()).toHaveAttribute("aria-disabled", "true");
     expect(pdfButton()).not.toBeDisabled(); // focus stays on it
-    expect(status()).toHaveTextContent(t.pdfBusy);
+    expect(status()).toBeEmptyDOMElement(); // the button says it; announced once, not twice
     await userEvent.click(pdfButton()); // a second tap while busy does nothing
     expect(pdfMock.buildReport).toHaveBeenCalledTimes(1);
     expect(pdfMock.buildReport.mock.calls[0][0]).toMatchObject({ from: "2026-11-26", to: "2026-12-02", withNotes: false, personName: "Dewi", forName: "" });

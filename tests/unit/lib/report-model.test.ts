@@ -139,9 +139,12 @@ describe("Rentang yang perlu dicatat: the fixed rules", () => {
   });
   it("the thresholds are the ones printed in the rules text", () => {
     expect(RULES).toEqual({ lowMax: 2, highMin: 4, runMin: 3, swingMin: 2, wideMin: 3, gapMin: 3 });
-    expect(STRINGS.pdf.stretchRules).toMatch(/3 hari berturut-turut atau lebih dengan rata-rata harian 2 atau lebih rendah, atau 4 atau lebih tinggi/);
-    expect(STRINGS.pdf.stretchRules).toMatch(/perubahan 2 poin atau lebih/);
-    expect(STRINGS.pdf.stretchRules).toMatch(/selisih 3 poin atau lebih dalam satu hari/);
+    // Each rule is printed as a row of the count table.
+    expect(STRINGS.pdf.stretchRuleLow).toBe("3 hari berturut-turut atau lebih dengan rata-rata harian 2 atau lebih rendah");
+    expect(STRINGS.pdf.stretchRuleHigh).toBe("3 hari berturut-turut atau lebih dengan rata-rata harian 4 atau lebih tinggi");
+    expect(STRINGS.pdf.stretchRuleSwing).toMatch(/2 poin atau lebih antara dua hari berurutan/);
+    expect(STRINGS.pdf.stretchRuleWide).toMatch(/^Selisih 3 poin atau lebih .* dalam satu hari$/);
+    expect(STRINGS.pdf.stretchRuleGap).toBe("3 hari berturut-turut atau lebih tanpa check-in");
     expect(REPORT_MAX_DAYS).toBe(366);
   });
 });

@@ -53,7 +53,8 @@ export default function Summary() {
   const sig = JSON.stringify([from, to, withNotes, personName, forName]);
   const current = pdf.kind === "idle" || pdf.kind === "busy" || pdf.sig === sig ? pdf : { kind: "idle" as const };
   const tooLong = spanDays > REPORT_MAX_DAYS;
-  const pdfBlocked = !sum || sum.checkins === 0 || tooLong || !pdfSupported;
+  const emptyPeriod = Boolean(sum) && sum!.checkins === 0;
+  const pdfBlocked = !sum || emptyPeriod || tooLong || !pdfSupported;
   const settle = (result: Delivery, file: File, at: string) => {
     if (!mounted.current) return;
     if (result === "needs-tap") setPdf({ kind: "needs-tap", sig: at, file });
@@ -83,8 +84,11 @@ export default function Summary() {
   }
 
   const pdfLabel = current.kind === "busy" ? t.pdfBusy : current.kind === "needs-tap" ? t.pdfShareAgain : viaShare ? t.pdfShare : t.pdfDownload;
-  const pdfStatus = current.kind === "busy" ? t.pdfBusy : current.kind === "done" ? tpl(t.pdfReady, { file: current.name }) : current.kind === "needs-tap" ? t.pdfReadyTap : "";
-  const pdfDescribedBy = [`${ids}-pdf-names`, tooLong ? `${ids}-pdf-long` : "", !pdfSupported ? `${ids}-pdf-unsupported` : ""].filter(Boolean).join(" ");
+  // While busy the button's own label says so; the status line stays quiet, so a screen reader hears it once.
+  const pdfStatus = current.kind === "done" ? tpl(t.pdfReady, { file: current.name }) : current.kind === "needs-tap" ? t.pdfReadyTap : "";
+  // Only the reasons the button cannot be used; the names hint describes the name fields, not the button.
+  const pdfDescribedBy = [!valid ? errId : "", emptyPeriod ? `${ids}-pdf-empty` : "", tooLong ? `${ids}-pdf-long` : "", !pdfSupported ? `${ids}-pdf-unsupported` : ""]
+    .filter(Boolean).join(" ") || undefined;
 
   return (
     <div className="summary-layout">
@@ -124,9 +128,12 @@ export default function Summary() {
               <label className="field"><span className="legend">{t.pdfName}</span>
                 <input type="text" value={personName} maxLength={80} autoComplete="off" spellCheck={false} aria-describedby={`${ids}-pdf-names`}
                   onChange={(e) => setPersonName(e.target.value)} /></label>
-              <label className="field"><span className="legend">{t.pdfFor}</span>
-                <input type="text" value={forName} maxLength={80} autoComplete="off" spellCheck={false} aria-describedby={`${ids}-pdf-names`}
-                  onChange={(e) => setForName(e.target.value)} /></label>
+              <div>
+                <label className="field"><span className="legend">{t.pdfFor}</span>
+                  <input type="text" value={forName} maxLength={80} autoComplete="off" spellCheck={false} aria-describedby={`${ids}-pdf-for ${ids}-pdf-names`}
+                    onChange={(e) => setForName(e.target.value)} /></label>
+                <small id={`${ids}-pdf-for`} className="hint block pdf-for-hint">{t.pdfForHint}</small>
+              </div>
             </div>
             <p id={`${ids}-pdf-names`} className="hint pdf-names-hint">{t.pdfNamesHint}</p>
             <div className="pdf-actions">
@@ -136,6 +143,7 @@ export default function Summary() {
                 <button type="button" className="link" onClick={() => settle(download(current.file), current.file, sig)}>{t.pdfDownloadInstead}</button>
               )}
             </div>
+            {emptyPeriod && <p id={`${ids}-pdf-empty`} className="hint pdf-note">{t.pdfEmpty}</p>}
             {tooLong && <p id={`${ids}-pdf-long`} className="form-error">{t.pdfTooLong}</p>}
             {!pdfSupported && <p id={`${ids}-pdf-unsupported`} className="hint pdf-note">{t.pdfUnsupported}</p>}
             <p role="status" className="hint pdf-status">{pdfStatus}</p>
