@@ -17,6 +17,8 @@ type Props = {
 const LEAVE_MS = 200;
 const dialogOpen = () => document.querySelector(".dialog-root") !== null;
 const NO_HOLD = { hover: false, focus: false, touch: false };
+/** Long enough for a screen reader to notice the status region was emptied before the same text comes back. */
+const REANNOUNCE_MS = 100;
 
 /**
  * A reminder that arrives while Rasa is open and in front, shown the way a phone shows a notification over an app in use:
@@ -24,8 +26,11 @@ const NO_HOLD = { hover: false, focus: false, touch: false };
  *
  * The service worker asks first (public/sw.js, message v1) and this answers on the port it sent: `{ shown: true }` only when the
  * banner is really up, so the system notification stays quiet only then. The card never takes focus; a polite status region
- * that is always in the page says what arrived (WCAG 4.1.3). The timer pauses while it is hovered, touched, focused or the tab is
- * hidden, and starts again from the beginning (2.2.1). Swiping has a single-pointer alternative, the close button (2.5.1).
+ * that is always in the page says what arrived (WCAG 4.1.3), even when the same text comes twice.
+ *
+ * It goes by itself after BANNER_MS. That meets 2.2.1 because the banner is not essential: the same check-in is always on
+ * Hari ini, and the status region has already said the text. Pausing while it is hovered, touched, focused or the tab is
+ * hidden is a courtesy on top, not the reason it conforms. Swiping has a single-pointer alternative, the close button (2.5.1).
  */
 export default function PushBanner({ enabled, onOpen, onFocusLost }: Props) {
   const { t } = useStore();
@@ -44,12 +49,30 @@ export default function PushBanner({ enabled, onOpen, onFocusLost }: Props) {
   const drag = useRef<{ id: number; y0: number; t0: number; dy: number; moved: boolean } | null>(null);
   /** A swipe ends with a click on the button under the finger; that click must not open the check-in. */
   const swallowClick = useRef(false);
+  /** Stops listening for the end of a press anywhere in the window (see onPointerDown). */
+  const stopWatchingRelease = useRef<(() => void) | null>(null);
+  /** What the status region says now, and the timer that puts the same text back after emptying it. */
+  const saying = useRef("");
+  const sayTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  /** A live region is only read when its text changes, so the same text again is emptied first and put back a moment later. */
+  function say(text: string) {
+    clearTimeout(sayTimer.current);
+    if (text && text === saying.current) {
+      setSaid("");
+      sayTimer.current = setTimeout(() => setSaid(text), REANNOUNCE_MS);
+    } else {
+      setSaid(text);
+    }
+    saying.current = text;
+  }
 
   /** Gone at once, no animation: the screen is about to change, or something more important took over. */
   function remove() {
     clearTimeout(leaveTimer.current);
+    stopWatchingRelease.current?.();
     drag.current = null;
-    setNotice(null); setLeaving(false); setDragging(false); setHold(NO_HOLD); setSaid("");
+    setNotice(null); setLeaving(false); setDragging(false); setHold(NO_HOLD); say("");
   }
 
   /** The banner closes with focus inside: put focus back where it was, or on the screen heading. Never leave it on the body. */
@@ -76,8 +99,8 @@ export default function PushBanner({ enabled, onOpen, onFocusLost }: Props) {
   }
 
   // Timers and listeners call the latest versions without re-subscribing.
-  const latest = useRef({ dismiss, remove, enabled, t });
-  latest.current = { dismiss, remove, enabled, t };
+  const latest = useRef({ dismiss, remove, say, enabled, t });
+  latest.current = { dismiss, remove, say, enabled, t };
 
   useEffect(() => {
     const sw = navigator.serviceWorker;
@@ -89,8 +112,10 @@ export default function PushBanner({ enabled, onOpen, onFocusLost }: Props) {
       const show = n !== null && latest.current.enabled && document.visibilityState === "visible" && !dialogOpen();
       if (show) {
         clearTimeout(leaveTimer.current);
+        // A swipe that just dismissed the last one left its offset on the card; this one starts where a banner rests.
+        if (!drag.current?.moved) card.current?.style.removeProperty("--pb-dy");
         setNotice(n); setLeaving(false); setArrival((a) => a + 1);
-        setSaid(tpl(latest.current.t.pushBannerSr, { title: n.title, body: n.body }));
+        latest.current.say(tpl(latest.current.t.pushBannerSr, { title: n.title, body: n.body }));
       }
       // Answered right away, after the update is scheduled. A page that cannot show it says so, and the system notification shows.
       try { e.ports?.[0]?.postMessage({ shown: show }); } catch { /* the worker stopped waiting */ }
@@ -102,7 +127,12 @@ export default function PushBanner({ enabled, onOpen, onFocusLost }: Props) {
   useEffect(() => {
     const onVisibility = () => setHidden(document.visibilityState === "hidden");
     document.addEventListener("visibilitychange", onVisibility);
-    return () => { document.removeEventListener("visibilitychange", onVisibility); clearTimeout(leaveTimer.current); };
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      clearTimeout(leaveTimer.current);
+      clearTimeout(sayTimer.current);
+      stopWatchingRelease.current?.();
+    };
   }, []);
 
   // Help, signing out or the local-data question took over: the banner goes at once.
@@ -135,9 +165,32 @@ export default function PushBanner({ enabled, onOpen, onFocusLost }: Props) {
     if (e.key === "Escape") { e.preventDefault(); dismiss(); }
   }
 
+  /**
+   * A mouse that presses on the card and lets go outside it sends pointerup to whatever is under it, not to the card (only a
+   * swipe captures the pointer). So the end of the press is heard on the window as well; otherwise the timer stays paused.
+   */
+  function watchRelease(id: number) {
+    stopWatchingRelease.current?.();
+    const end = (ev: globalThis.PointerEvent) => {
+      if (ev.pointerId !== id) return;
+      stop();
+      setHold((h) => ({ ...h, touch: false }));
+      if (drag.current?.id === id && !drag.current.moved) drag.current = null;
+    };
+    const stop = () => {
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      stopWatchingRelease.current = null;
+    };
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+    stopWatchingRelease.current = stop;
+  }
+
   function onPointerDown(e: PointerEvent<HTMLElement>) {
     swallowClick.current = false;
     setHold((h) => ({ ...h, touch: true }));
+    watchRelease(e.pointerId);
     if ((e.pointerType === "mouse" && e.button !== 0) || (e.target as Element).closest(".pb-close")) return;
     drag.current = { id: e.pointerId, y0: e.clientY, t0: e.timeStamp, dy: 0, moved: false };
   }
@@ -197,7 +250,7 @@ export default function PushBanner({ enabled, onOpen, onFocusLost }: Props) {
             <span className="pb-meta">
               <span className="pb-app">{t.appName}</span>{" "}
               <span aria-hidden="true">·</span>{" "}
-              <time dateTime={new Date(notice.sentAt).toISOString()}>{when}</time>
+              <time dateTime={new Date(Math.min(notice.sentAt, Date.now())).toISOString()}>{when}</time>
             </span>{" "}
             <span className="pb-title">{notice.title}</span>{" "}
             <span className="pb-body">{notice.body}</span>

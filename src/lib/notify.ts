@@ -5,8 +5,12 @@ import type { InAppPushMessage } from "../../shared/api-contract";
 /** A reminder the banner can show: the same fixed, generic text as the system notification (never mood data). */
 export type Notice = { title: string; body: string; url: string; tag: InAppPushMessage["tag"]; sentAt: number };
 
-/** How long the banner stays when nobody is touching, hovering over or focused in it (WCAG 2.2.1: it pauses for all of those). */
-export const BANNER_MS = 6000;
+/**
+ * How long the banner stays when nobody is touching, hovering over or focused in it. Long enough to read two short lines at an
+ * unhurried pace. WCAG 2.2.1 does not apply to the timeout itself: the banner is not essential (the same check-in is always on
+ * Hari ini, and the status region has said the text), so nothing is lost when it goes.
+ */
+export const BANNER_MS = 8000;
 /** Swipe up to dismiss: past this share of the card's height, or faster than this many px/ms. Under `tap` px it was a tap. */
 export const SWIPE = { share: 0.4, speed: 0.5, tap: 8 } as const;
 
@@ -14,14 +18,19 @@ const CHECKIN = "/?checkin=1";
 const TITLE_MAX = 120;
 const BODY_MAX = 300;
 
-/** Checks a message from the service worker. Anything that is not a well-formed v1 push message is null. */
-export function readNotice(data: unknown, origin: string): Notice | null {
+/**
+ * Checks a message from the service worker. Anything that is not a well-formed v1 push message is null, and so is one that
+ * arrives after its `respondBy`: the worker has stopped waiting and alerts on its own, so showing it here too would alert twice.
+ */
+export function readNotice(data: unknown, origin: string, now = Date.now()): Notice | null {
   if (typeof data !== "object" || data === null) return null;
   const m = data as Partial<Record<keyof InAppPushMessage, unknown>>;
   if (m.type !== "rasa:push" || m.v !== 1) return null;
   if (typeof m.title !== "string" || !m.title.trim() || typeof m.body !== "string" || !m.body.trim()) return null;
   if (m.tag !== "checkin" && m.tag !== "test") return null;
   if (typeof m.sentAt !== "number" || !Number.isFinite(m.sentAt)) return null;
+  // Optional, so a page still works with a worker from before respondBy was added (it waits the same 1 s).
+  if (m.respondBy !== undefined && (typeof m.respondBy !== "number" || !(now <= m.respondBy))) return null;
   return { title: m.title.slice(0, TITLE_MAX), body: m.body.slice(0, BODY_MAX), url: sameOrigin(m.url, origin), tag: m.tag, sentAt: m.sentAt };
 }
 
@@ -38,9 +47,12 @@ function sameOrigin(raw: unknown, origin: string): string {
 
 const TIME = new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit" });
 
-/** "sekarang" within a minute either side of now, otherwise the local clock time ("08.00"). A push lives at most an hour. */
+/**
+ * "sekarang" within a minute, otherwise the local clock time ("08.00"). A time ahead of now (this device's clock is behind the
+ * server's) is also "sekarang": a reminder that just arrived never shows a later time.
+ */
 export function whenLabel(sentAt: number, now: number, nowWord: string): string {
-  return Math.abs(now - sentAt) < 60_000 ? nowWord : TIME.format(sentAt);
+  return now - sentAt < 60_000 ? nowWord : TIME.format(sentAt);
 }
 
 /**

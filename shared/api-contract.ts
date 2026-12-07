@@ -31,9 +31,13 @@ export type CronSummary = { claimed: number; sent: number; removed: number; fail
 export type PushPayload = { title: string; body: string; url: string; tag: "checkin" | "test"; sentAt?: number };
 /**
  * Service worker to the open, focused Rasa window when a push arrives (public/sw.js, src/views/PushBanner.tsx). The window
- * answers `{ shown: boolean }` on the transferred port within 1 s; only `shown: true` keeps the system notification silent.
+ * answers `{ shown: boolean }` on the transferred port within 1 s; only `shown: true` keeps the system notification quiet.
+ * `respondBy` (ms since epoch, this device's clock) is when the page must have decided: a page that gets to it later shows
+ * nothing and answers `shown: false`, because the worker has stopped waiting and alerts on its own.
  */
-export type InAppPushMessage = { type: "rasa:push"; v: 1; title: string; body: string; url: string; tag: PushPayload["tag"]; sentAt: number };
+export type InAppPushMessage = {
+  type: "rasa:push"; v: 1; title: string; body: string; url: string; tag: PushPayload["tag"]; sentAt: number; respondBy: number;
+};
 
 /**
  * Email and password sign-in, checked by the API against Rasa's own table (D29). The answer is an ordinary Supabase session,

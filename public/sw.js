@@ -53,7 +53,8 @@ self.addEventListener("fetch", (e) => {
 });
 
 // Payload (shared/api-contract.ts, PushPayload): { title, body, url, tag, sentAt? }. Safari revokes the subscription if a push
-// shows nothing, so every push shows a notification, even one that arrives empty or malformed, and even one the open app shows itself.
+// shows nothing, so every push shows a notification, even one that arrives empty or malformed. The one exception is Chromium
+// while the open app showed the push as its own banner (see deliver()).
 const SENT_AT_PAST_MS = 2 * 3600_000;
 const SENT_AT_FUTURE_MS = 5 * 60_000;
 
@@ -70,10 +71,13 @@ function readPayload(e) {
   };
 }
 
-/** The server's send time, shown as the notification's time. Anything odd (missing, stale, a clock far ahead) becomes now. */
+/**
+ * The server's send time, shown as the notification's time. Anything odd (missing, stale, a clock far ahead) becomes now, and so
+ * does a time a few minutes ahead (this device's clock is behind the server's): a reminder that just arrived never shows a later time.
+ */
 function sentAtOf(raw) {
   const now = Date.now();
-  return typeof raw === "number" && Number.isFinite(raw) && raw >= now - SENT_AT_PAST_MS && raw <= now + SENT_AT_FUTURE_MS ? raw : now;
+  return typeof raw === "number" && Number.isFinite(raw) && raw >= now - SENT_AT_PAST_MS && raw <= now + SENT_AT_FUTURE_MS ? Math.min(raw, now) : now;
 }
 
 function sameOriginPath(raw) {
@@ -115,6 +119,19 @@ const options = (p, inApp) => ({
 
 // How long the open app has to answer. Only a window that says it showed the banner keeps the system notification quiet.
 const FOREGROUND_WAIT_MS = 1000;
+// The page must have decided this long before the wait runs out, so its answer still reaches the worker in time. A page that
+// is later than that (a busy main thread) shows nothing, because the worker is about to alert on its own (no double alert).
+const REPLY_MARGIN_MS = 150;
+
+// Chromium (Chrome, Edge, Android Chrome) does not require a notification while a tab of this origin is visible: it shows its
+// own "updated in the background" notice only when none is. WebKit counts any push without a notification against the
+// subscription, and Firefox's rules are not documented, so they still get one. userAgentData exists only in Chromium.
+const isChromium = () => typeof self.navigator === "object" && self.navigator !== null && "userAgentData" in self.navigator;
+
+async function anyVisibleWindow() {
+  const list = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  return list.some((c) => c.visibilityState === "visible" && new URL(c.url).origin === ORIGIN);
+}
 
 async function focusedWindow() {
   const list = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
@@ -136,7 +153,10 @@ function offerToWindow(client, p) {
     timer = setTimeout(() => done(false), FOREGROUND_WAIT_MS);
     ch.port1.onmessage = (m) => done(m.data !== null && typeof m.data === "object" && m.data.shown === true);
     try {
-      client.postMessage({ type: "rasa:push", v: 1, title: p.title, body: p.body, url: new URL(p.url, ORIGIN).href, tag: p.tag, sentAt: p.sentAt }, [ch.port2]);
+      client.postMessage({
+        type: "rasa:push", v: 1, title: p.title, body: p.body, url: new URL(p.url, ORIGIN).href, tag: p.tag, sentAt: p.sentAt,
+        respondBy: Date.now() + FOREGROUND_WAIT_MS - REPLY_MARGIN_MS,
+      }, [ch.port2]);
     } catch {
       done(false);
     }
@@ -151,12 +171,16 @@ async function deliver(p) {
   } catch {
     inApp = false;
   }
-  // Always, on every path: WebKit counts a push that shows nothing against the subscription.
-  await self.registration.showNotification(p.title, options(p, inApp));
+  // The banner is the alert, as in a native app in front. On Chromium nothing else is shown, so no desktop toast or Android
+  // heads-up flashes behind it; checked again here, because Chromium decides when this handler ends. Everywhere else a silent
+  // notification is shown and closed at once: WebKit counts a push that shows nothing against the subscription.
+  const quiet = inApp && isChromium() && await anyVisibleWindow().catch(() => false);
+  if (!quiet) await self.registration.showNotification(p.title, options(p, inApp));
   if (inApp) {
-    // The banner is the alert, as in a native app in front: nothing stays in the tray and no badge is set.
+    // Nothing stays in the tray, older reminders included, and so no badge is left with nothing behind it.
     const shown = typeof self.registration.getNotifications === "function" ? await self.registration.getNotifications({ tag: p.tag }).catch(() => []) : [];
     for (const n of shown) n.close();
+    if (p.tag === "checkin") await badge("clearAppBadge");
   } else if (p.tag === "checkin") {
     await badge("setAppBadge");
   }

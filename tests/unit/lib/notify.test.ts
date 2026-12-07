@@ -22,8 +22,18 @@ describe("readNotice", () => {
     ["an unknown tag", { ...good, tag: "mood" }],
     ["no time", { ...good, sentAt: undefined }],
     ["a time that is not finite", { ...good, sentAt: Number.NaN }],
+    ["a respondBy that is not a number", { ...good, respondBy: "soon" }],
+    ["a respondBy that is not a time", { ...good, respondBy: Number.NaN }],
   ])("refuses %s", (_name, data) => {
     expect(readNotice(data, ORIGIN)).toBeNull();
+  });
+
+  it("takes a message up to its respondBy, and refuses one after it (the worker has stopped waiting and alerts itself)", () => {
+    const at = 1_765_000_001_000;
+    expect(readNotice({ ...good, respondBy: at }, ORIGIN, at)).not.toBeNull();
+    expect(readNotice({ ...good, respondBy: at }, ORIGIN, at + 1)).toBeNull();
+    // A worker from before respondBy existed sends none: still shown.
+    expect(readNotice(good, ORIGIN, at)).not.toBeNull();
   });
 
   it("caps long text at the same lengths as the service worker (120 and 300)", () => {
@@ -43,12 +53,15 @@ describe("readNotice", () => {
 
 describe("whenLabel", () => {
   const at = new Date(2026, 11, 7, 8, 0).getTime();
-  it.each([0, 59_000, -59_000])("says 'sekarang' when it was sent %i ms from now", (d) => {
+  it.each([0, 59_000])("says 'sekarang' when it was sent %i ms ago", (d) => {
     expect(whenLabel(at, at + d, "sekarang")).toBe("sekarang");
   });
-  it("gives the local clock time after a minute, and for a clock far ahead", () => {
+  it.each([1, 59_000, 2 * 60_000, 5 * 60_000])("says 'sekarang', never a later time, for a send time %i ms ahead (this clock is behind)", (d) => {
+    expect(whenLabel(at, at - d, "sekarang")).toBe("sekarang");
+  });
+  it("gives the local clock time from a minute ago", () => {
+    expect(whenLabel(at, at + 60_000, "sekarang")).toBe("08.00");
     expect(whenLabel(at, at + 61_000, "sekarang")).toBe("08.00");
-    expect(whenLabel(at, at - 61_000, "sekarang")).toBe("08.00");
   });
 });
 

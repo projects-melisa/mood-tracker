@@ -9,7 +9,7 @@ const SOURCE = readFileSync(join(import.meta.dirname, "../../../public/sw.js"), 
 const ORIGIN = "https://rasa.example";
 
 type Handler = (event: Record<string, unknown>) => void;
-type Boot = { version?: string; precache?: string[]; badge?: boolean; maxActions?: number | null };
+type Boot = { version?: string; precache?: string[]; badge?: boolean; maxActions?: number | null; chromium?: boolean };
 type Win = {
   url: string; postMessage: (m: unknown, ports?: MessagePort[]) => void; focus: () => Promise<unknown>;
   focused?: boolean; visibilityState?: "visible" | "hidden";
@@ -17,7 +17,7 @@ type Win = {
 type Shown = { title: string; options: Record<string, unknown>; close: ReturnType<typeof vi.fn>; closed: boolean };
 
 /** Runs sw.js the way a browser would: its own global, an in-memory Cache API, a scripted fetch. */
-function boot({ version = "t1", precache = [], badge = true, maxActions = 2 }: Boot = {}) {
+function boot({ version = "t1", precache = [], badge = true, maxActions = 2, chromium = false }: Boot = {}) {
   const handlers = new Map<string, Handler>();
   const stores = new Map<string, Map<string, Response>>();
   const keyOf = (r: Request | string) => new URL(typeof r === "string" ? r : r.url, ORIGIN).pathname + new URL(typeof r === "string" ? r : r.url, ORIGIN).search;
@@ -46,6 +46,9 @@ function boot({ version = "t1", precache = [], badge = true, maxActions = 2 }: B
   const focus = vi.fn(async () => undefined);
   const windows: Win[] = [];
   const nav = { setAppBadge: vi.fn(async () => undefined), clearAppBadge: vi.fn(async () => undefined) };
+  // Chromium's WorkerNavigator has userAgentData; WebKit's and Firefox's do not.
+  const workerNav: Record<string, unknown> = badge ? nav : {};
+  if (chromium) workerNav.userAgentData = { brands: [{ brand: "Chromium", version: "158" }], mobile: false, platform: "macOS" };
   const self: Record<string, unknown> = {
     location: { origin: ORIGIN },
     addEventListener: (type: string, fn: Handler) => handlers.set(type, fn),
@@ -64,7 +67,7 @@ function boot({ version = "t1", precache = [], badge = true, maxActions = 2 }: B
       },
       getNotifications: async ({ tag }: { tag?: string } = {}) => shown.filter((n) => !n.closed && (tag === undefined || n.options.tag === tag)),
     },
-    navigator: badge ? nav : {},
+    navigator: workerNav,
   };
   if (maxActions !== null) self.Notification = { maxActions };
   const source = stampServiceWorker(SOURCE, precache, version);
@@ -339,9 +342,15 @@ describe("push: the send time and the action buttons", () => {
 
   it("keeps the server's time inside the window (a delayed push still says when it was sent)", async () => {
     const sw = boot();
-    for (const at of ["2026-12-07T06:00:01Z", "2026-12-07T08:04:59Z"]) {
+    await sw.push({ ...payload, sentAt: Date.parse("2026-12-07T06:00:01Z") });
+    expect(sw.shown.at(-1)!.options.timestamp).toBe(Date.parse("2026-12-07T06:00:01Z"));
+  });
+
+  it("never shows a time after it arrived: a send time up to five minutes ahead (this clock is behind) becomes now", async () => {
+    const sw = boot();
+    for (const at of ["2026-12-07T08:02:00Z", "2026-12-07T08:04:59Z"]) {
       await sw.push({ ...payload, sentAt: Date.parse(at) });
-      expect(sw.shown.at(-1)!.options.timestamp).toBe(Date.parse(at));
+      expect(sw.shown.at(-1)!.options.timestamp).toBe(Date.parse("2026-12-07T08:00:00Z"));
     }
   });
 
@@ -393,15 +402,70 @@ describe("push while Rasa is open and in front: the app shows its own banner", (
     return { w, messages };
   }
 
-  it("sends the v1 message to the focused, visible window with an absolute same-origin URL", async () => {
-    const sw = boot();
-    const { messages } = win(sw, { reply: { shown: true } });
-    const p = sent();
-    await sw.push(p);
-    expect(messages).toEqual([{ type: "rasa:push", v: 1, title: p.title, body: p.body, url: `${ORIGIN}/?checkin=1`, tag: "checkin", sentAt: p.sentAt }]);
+  it("sends the v1 message to the focused, visible window with an absolute same-origin URL and a deadline to answer by", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-12-07T08:00:00Z"));
+      const sw = boot();
+      const { messages } = win(sw, { reply: { shown: true } });
+      const p = sent();
+      await sw.push(p);
+      // 1 s of waiting, less 150 ms for the answer to travel back.
+      const respondBy = Date.parse("2026-12-07T08:00:00Z") + 850;
+      expect(messages).toEqual([{ type: "rasa:push", v: 1, title: p.title, body: p.body, url: `${ORIGIN}/?checkin=1`, tag: "checkin", sentAt: p.sentAt, respondBy }]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
-  it("on {shown: true} still shows the notification (WebKit's quota), silently, then closes it and sets no badge", async () => {
+  it("on {shown: true} also closes older reminders in the tray and clears the badge they set", async () => {
+    const sw = boot();
+    await sw.push(sent());
+    expect(sw.nav.setAppBadge).toHaveBeenCalledWith(1);
+    win(sw, { reply: { shown: true } });
+    await sw.push(sent());
+    expect(await (sw.self.registration as { getNotifications: (o: object) => Promise<unknown[]> }).getNotifications({ tag: "checkin" })).toEqual([]);
+    expect(sw.nav.clearAppBadge).toHaveBeenCalled();
+  });
+
+  it("on {shown: true} for a test push leaves the badge alone", async () => {
+    const sw = boot();
+    win(sw, { reply: { shown: true } });
+    await sw.push({ ...sent(), tag: "test" });
+    expect(sw.nav.clearAppBadge).not.toHaveBeenCalled();
+    expect(sw.nav.setAppBadge).not.toHaveBeenCalled();
+  });
+
+  it("on Chromium, {shown: true} shows no system notification at all (no toast or heads-up behind the banner)", async () => {
+    const sw = boot({ chromium: true });
+    win(sw, { reply: { shown: true } });
+    await sw.push(sent());
+    expect(sw.shown).toHaveLength(0);
+    expect(sw.nav.setAppBadge).not.toHaveBeenCalled();
+  });
+
+  it("on Chromium, a window that went hidden before the push was handled gets the quiet notification after all", async () => {
+    const sw = boot({ chromium: true });
+    const { w } = win(sw, { reply: { shown: true } });
+    // Chromium checks for a visible tab when the handler ends; this one went to the background while it answered.
+    w.postMessage = vi.fn((_m: unknown, ports?: MessagePort[]) => { w.visibilityState = "hidden"; ports?.[0]?.postMessage({ shown: true }); });
+    await sw.push(sent());
+    expect(sw.shown).toHaveLength(1);
+    expect(sw.shown[0].options).toMatchObject({ silent: true });
+    expect(sw.shown[0].close).toHaveBeenCalled();
+  });
+
+  it("on Chromium, every path without the banner still shows a normal notification", async () => {
+    for (const opts of [{ reply: { shown: false } }, { throws: true }, { focused: false }]) {
+      const sw = boot({ chromium: true });
+      win(sw, opts);
+      await sw.push(sent());
+      expect(sw.shown, JSON.stringify(opts)).toHaveLength(1);
+      expect(sw.shown[0].options, JSON.stringify(opts)).toMatchObject({ renotify: true });
+    }
+  });
+
+  it("on {shown: true} (WebKit, Firefox) still shows the notification (WebKit's quota), silently, then closes it and sets no badge", async () => {
     const sw = boot();
     win(sw, { reply: { shown: true } });
     await sw.push(sent());
@@ -468,7 +532,7 @@ describe("push while Rasa is open and in front: the app shows its own banner", (
     expect(front.w.postMessage).toHaveBeenCalledTimes(1);
   });
 
-  it("shows exactly one notification on every path (WebKit removes a subscription after pushes that show nothing)", async () => {
+  it("outside Chromium, shows exactly one notification on every path (WebKit removes a subscription after pushes that show nothing)", async () => {
     for (const opts of [{ reply: { shown: true } }, { reply: { shown: false } }, { throws: true }, { focused: false }]) {
       const sw = boot();
       win(sw, opts);
